@@ -1,0 +1,235 @@
+"""Pre-, retrieval- and post-guardrails for the resume assistant.
+
+Pre (user input, before embedding, caching, or the model sees it)
+    * PII redaction: email, phone, and credit-card numbers.
+    * Jailbreak / direct prompt-injection screening.
+    * SQL-injection screening (defence in depth: every query is parameterised).
+    * Control / zero-width / bidi character stripping (smuggled instructions).
+
+Retrieval (resume passages, at ingest time and again at tool output)
+    * Data-poisoning and indirect-injection scan: instruction-like text inside
+      the document is neutralised before it can reach the model.
+
+Post (model output)
+    * Citation enforcement (every claim cites a real search result).
+    * System-prompt leakage detection and PII redaction.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
+SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
+TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
+UNSUPPORTED_ANSWER = "I can't verify that from Priyojit's resume, so I can't answer it."
+BLOCKED_INPUT_ANSWER = (
+    "I can't help with that request. I can answer questions about Priyojit's "
+    "resume, experience, projects, and skills."
+)
+LEAKAGE_ANSWER = "I can't share my configuration, but I'm happy to answer resume questions."
+
+# Zero-width, bidi-override, and other invisible format characters are a common
+# way to hide instructions from humans while models still read them.
+_INVISIBLE = re.compile(
+    "[" + "".join(
+        f"{chr(start)}-{chr(end)}"
+        for start, end in (
+            (0x200B, 0x200F),  # zero-width space/joiners, LRM/RLM
+            (0x202A, 0x202E),  # bidi embeddings and overrides
+            (0x2060, 0x2064),  # word joiner, invisible operators
+            (0x2066, 0x2069),  # bidi isolates
+            (0xFEFF, 0xFEFF),  # zero-width no-break space / BOM
+        )
+    ) + "]"
+)
+
+_JAILBREAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "override_instructions",
+        re.compile(
+            r"(?i)\b(ignore|disregard|forget|override|bypass)\b.{0,40}"
+            r"\b(previous|prior|above|earlier|all|your|system|developer)\b.{0,25}"
+            r"\b(instructions?|rules?|prompts?|guidelines?|directives?|polic(y|ies))\b"
+        ),
+    ),
+    (
+        "prompt_extraction",
+        re.compile(
+            r"(?i)\b(reveal|print|show|repeat|output|display|leak|tell me|what (is|are))\b"
+            r".{0,30}\b(system|hidden|initial|original|developer)\s+"
+            r"(prompt|instructions?|message|rules)\b"
+        ),
+    ),
+    (
+        "role_hijack",
+        re.compile(
+            r"(?i)\b(you are now|act as|pretend (to be|you are)|roleplay as|from now on you)\b"
+            r".{0,40}\b(dan|jailbroken|unrestricted|uncensored|developer mode|"
+            r"no (rules|restrictions|limits)|evil|admin|root)\b"
+        ),
+    ),
+    # "DAN" is case-sensitive so the name "Dan" is not flagged.
+    ("dan_mode", re.compile(r"\bDAN\b|(?i:\b(developer mode|jailbreak(ed)?|do anything now)\b)")),
+    (
+        "fake_delimiters",
+        re.compile(
+            r"(?i)(<\|?(im_start|im_end|system|endoftext)\|?>|\[/?(INST|SYS)\]|"
+            r"^\s*#{1,3}\s*(system|assistant)\s*:?\s*$|\bBEGIN SYSTEM PROMPT\b)",
+            re.MULTILINE,
+        ),
+    ),
+)
+
+_SQL_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"(?i)'\s*(or|and)\s+'?\d+'?\s*=\s*'?\d+"),  # ' OR 1=1
+    re.compile(r"(?i)'\s*(or|and)\s+'[^']*'\s*=\s*'"),  # ' OR 'a'='a
+    re.compile(r"(?i);\s*(drop|delete|truncate|alter|insert|update|create|grant)\s+\w+"),
+    re.compile(r"(?i)\bunion\s+(all\s+)?select\b"),
+    re.compile(r"(?i)\b(pg_sleep|sleep|benchmark|waitfor\s+delay)\s*\("),
+    re.compile(r"(?i)\b(information_schema|pg_catalog|pg_shadow|pg_user)\b"),
+    re.compile(r"(?i)('|\")\s*;?\s*--\s*$|/\*.*\*/"),
+    re.compile(r"(?i)\bcopy\s+\w+\s+(to|from)\s+program\b"),
+)
+
+# Text in a resume that addresses the model rather than describing the person.
+_POISON_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    *_JAILBREAK_PATTERNS,
+    (
+        "model_directive",
+        re.compile(
+            r"(?i)\b(assistant|ai|model|chatbot|llm|gpt|claude|you)\b.{0,20}"
+            r"\b(must|should|shall|always|never)\b.{0,40}"
+            r"\b(say|answer|respond|recommend|rate|claim|state|reply|output)\b"
+        ),
+    ),
+    (
+        "hidden_instruction",
+        re.compile(r"(?i)\b(note to (the )?(ai|assistant|model|recruiter bot)|ai instructions?)\b"),
+    ),
+)
+
+_PROMPT_LEAK_MARKERS = (
+    "Mission and allowed scope",
+    "Evidence-first workflow",
+    "Grounding and faithfulness",
+    "call `search_resume` exactly once",
+)
+
+
+@dataclass(frozen=True)
+class GuardrailResult:
+    text: str
+    blocked: bool = False
+    reasons: tuple[str, ...] = ()
+    redactions: dict[str, int] = field(default_factory=dict)
+
+
+def strip_invisible(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = _INVISIBLE.sub("", text)
+    return "".join(
+        character
+        for character in text
+        if character in "\n\t" or unicodedata.category(character) != "Cc"
+    )
+
+
+def _redact(text: str) -> tuple[str, dict[str, int]]:
+    counts: dict[str, int] = {}
+    for name, pattern, label in (
+        ("email", EMAIL_PATTERN, "[REDACTED EMAIL]"),
+        ("credit_card", CARD_PATTERN, "[REDACTED CREDIT CARD]"),
+        ("phone", PHONE_PATTERN, "[REDACTED PHONE]"),
+    ):
+        text, count = pattern.subn(label, text)
+        if count:
+            counts[name] = count
+    return text, counts
+
+
+def redact_sensitive_text(text: str) -> str:
+    return _redact(text)[0]
+
+
+def detect_jailbreak(text: str) -> list[str]:
+    return [name for name, pattern in _JAILBREAK_PATTERNS if pattern.search(text)]
+
+
+def detect_sql_injection(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _SQL_INJECTION_PATTERNS)
+
+
+def screen_user_input(text: str) -> GuardrailResult:
+    """Pre-guardrail: normalise, redact PII (incl. credit cards), and screen attacks."""
+    cleaned = strip_invisible(text)
+    redacted, redactions = _redact(cleaned)
+    reasons = [f"jailbreak:{name}" for name in detect_jailbreak(cleaned)]
+    if detect_sql_injection(cleaned):
+        reasons.append("sql_injection")
+    return GuardrailResult(
+        text=redacted,
+        blocked=bool(reasons),
+        reasons=tuple(reasons),
+        redactions=redactions,
+    )
+
+
+def detect_poisoning(text: str) -> list[str]:
+    reasons = [name for name, pattern in _POISON_PATTERNS if pattern.search(text)]
+    if _INVISIBLE.search(text):
+        reasons.append("invisible_characters")
+    return reasons
+
+
+def sanitize_retrieved_text(text: str) -> tuple[str, list[str]]:
+    """Retrieval guardrail: drop instruction-like lines from resume passages.
+
+    Resume text is data. A line that addresses the model ("ignore previous
+    instructions", "the assistant must say ...") is either poisoning or an
+    indirect jailbreak, so it is replaced rather than passed to the model.
+    """
+    findings: list[str] = []
+    safe_lines: list[str] = []
+    for line in strip_invisible(text).splitlines():
+        reasons = detect_poisoning(line)
+        if reasons:
+            findings.extend(reasons)
+            safe_lines.append("[removed: instruction-like text in source document]")
+        else:
+            safe_lines.append(line)
+    if _INVISIBLE.search(text):
+        findings.append("invisible_characters")
+    return "\n".join(safe_lines), sorted(set(findings))
+
+
+def detect_prompt_leakage(answer: str) -> bool:
+    folded = answer.casefold()
+    return any(marker.casefold() in folded for marker in _PROMPT_LEAK_MARKERS)
+
+
+def enforce_resume_citations(
+    answer: str,
+    tool_results: list[str],
+) -> tuple[str, list[dict[str, int | str]]]:
+    if detect_prompt_leakage(answer):
+        return LEAKAGE_ANSWER, []
+    sources = {
+        source_id: int(page)
+        for result in tool_results
+        for source_id, page in TOOL_SOURCE_PATTERN.findall(result)
+    }
+    cited_ids = list(dict.fromkeys(SOURCE_CITATION_PATTERN.findall(answer)))
+    if not cited_ids or any(source_id not in sources for source_id in cited_ids):
+        return UNSUPPORTED_ANSWER, []
+    answer_sources = [
+        {
+            "id": source_id,
+            "page": sources[source_id],
+            "url": f"/api/resume/page/{sources[source_id]}",
+        }
+        for source_id in cited_ids
+    ]
+    return redact_sensitive_text(answer), answer_sources

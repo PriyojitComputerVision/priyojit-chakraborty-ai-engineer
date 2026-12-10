@@ -1,0 +1,287 @@
+# Priyojit Chakraborty — Resume site
+
+A responsive resume portfolio with a resume-only AI assistant. Visitors can read the
+resume, download the PDF, browse certificates, leave a message, and ask the
+assistant questions that it answers with page-level citations.
+
+- **Assistant:** LangChain `create_agent` on OpenRouter, with one read-only resume
+  search tool. Answers stream live and show the agent's thought process (guardrails,
+  scope, cache, search, evidence, draft, verify).
+- **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
+  full-text search fused with reciprocal rank fusion).
+- **Admin panel:** read contact messages, replace the resume PDF (re-indexed
+  automatically), and review certificates.
+- **Built for a 512 MB host** (Render free tier): memory-aware HTTP 429 load
+  shedding, bounded queues and caches.
+
+## Contents
+
+1. [Requirements](#requirements)
+2. [Run locally](#run-locally)
+3. [How a question is answered](#how-a-question-is-answered)
+4. [Limits and the daily budget](#limits-and-the-daily-budget)
+5. [Running on 512 MB (Render)](#running-on-512-mb-render)
+6. [Guardrails and access control](#guardrails-and-access-control)
+7. [Admin panel](#admin-panel)
+8. [Resume PDF delivery (S3 or local)](#resume-pdf-delivery-s3-or-local)
+9. [Evaluation and drift](#evaluation-and-drift)
+10. [Docker](#docker)
+11. [Checks](#checks)
+
+## Requirements
+
+- Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker (for PostgreSQL)
+- Two OpenRouter API keys (chat and embeddings) from <https://openrouter.ai/settings/keys>
+- Optional: an S3 bucket you own, and SMTP credentials for email notifications
+
+Default models (both free tier): LLM `nvidia/nemotron-3-ultra-550b-a55b:free`,
+embeddings `nvidia/nemotron-3.5-embed-1b:free` (2,048 dimensions). The free tier
+allows 50 requests a day across all free models; buying OpenRouter credits raises
+that to 1,000.
+
+## Run locally
+
+1. Install dependencies:
+
+   ```powershell
+   uv sync
+   ```
+
+2. Start PostgreSQL with pgvector:
+
+   ```powershell
+   docker volume create resume-postgres-data
+   docker run -d --name resume-postgres `
+     -e POSTGRES_DB=resume -e POSTGRES_USER=resume -e POSTGRES_PASSWORD=resume `
+     -p 5432:5432 `
+     --mount source=resume-postgres-data,target=/var/lib/postgresql/data `
+     pgvector/pgvector:pg16
+   ```
+
+3. Copy `.env.example` to `.env` and fill in at least both OpenRouter keys and a
+   long random `SESSION_SECRET`. Every setting is documented in
+   [`.env.example`](./.env.example). `.env` is git-ignored; never commit it.
+
+4. Set the admin login (stores only a PBKDF2 hash in `.env`):
+
+   ```powershell
+   uv run python -m scripts.set_admin_password --username you@example.com
+   ```
+
+5. Index the resume (`--skip-upload` skips the S3 upload):
+
+   ```powershell
+   uv run python -m app.ingest
+   ```
+
+   The PDF is split into 2,000-character chunks with 500-character overlap,
+   embedded, and stored with full-text vectors. After this, the app re-indexes by
+   itself whenever the PDF's SHA-256 changes (`AUTO_REINDEX=true`).
+
+6. Start the site:
+
+   ```powershell
+   uv run resume
+   ```
+
+   It opens <http://127.0.0.1:8000>. Press Ctrl+C to stop.
+
+## How a question is answered
+
+1. **Queue.** The question goes on a Kafka-style in-process log (`chat.requests`).
+   It is keyed by session, so one visitor's questions stay in order, and is
+   consumed by a fixed number of partitions. Visitors see their queue position.
+2. **Pre-guardrails.** Invisible characters are stripped. Emails, phone numbers and
+   credit-card numbers are redacted. Jailbreak and SQL-injection attempts are
+   blocked.
+3. **Personal topics.** Questions about salary, notice period or job switching get:
+   "Priyojit is the right person to answer this, not me…"
+4. **Scope gate.** The question is embedded. If its best similarity to the resume is
+   below `RESUME_RELEVANCE_THRESHOLD` (0.12), it is refused. Follow-ups are
+   retried with the previous question as context.
+5. **Caches.** An exact-repeat TTL cache (1 h) is checked first, then the PostgreSQL
+   semantic cache (similarity ≥ 0.96, 72 h TTL). Query embeddings are cached for
+   24 h.
+6. **Agent.** One resume search per turn (at most 1 tool call and 3 model calls).
+   Retrieved passages are sanitised against data poisoning and fenced as untrusted
+   text.
+7. **Post-guardrails.** Prompt leakage is blocked. Every factual claim must cite a
+   real source, or the answer fails closed.
+
+Conversation memory is per signed browser session (LangGraph `InMemorySaver` with
+summarization middleware). It resets when the process restarts, so run a single
+app worker.
+
+## Limits and the daily budget
+
+| Limit | Default | What the visitor sees |
+| --- | --- | --- |
+| Questions per session | 5 (`SESSION_QUESTION_LIMIT`) | "Unfortunately the number of calls for this session has expired, you can try with a new session or call Priyojit and get more details" |
+| Site-wide model calls per day | 50 (`OPENROUTER_DAILY_MAX_CALLS`) | Remaining count and reset time in IST. When used up, the chatbot shuts down (a sleeping-agent animation) and asks visitors to contact Priyojit. |
+| Contact messages per session | 3 | HTTP 429 |
+| Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |
+
+**The day is India Standard Time.** The site counter resets at 12:00 AM IST.
+OpenRouter's own free quota resets at 00:00 UTC (5:30 AM IST). If OpenRouter runs
+out first, the chatbot pauses until then and the UI shows that time. Cache hits,
+FAQ answers and refusals do not use the daily budget.
+
+## Running on 512 MB (Render)
+
+If a Render free instance goes over 512 MB, it is killed and every visitor loses
+their conversation. To avoid that, the app refuses *new* expensive work before
+memory runs out:
+
+- Chat, contact and resume-upload requests get **HTTP 429** with `Retry-After: 30`
+  once resident memory passes `MEMORY_SOFT_LIMIT_MB` (420). Garbage is collected
+  before refusing. Pages, session info and PDF downloads keep working.
+- The visitor sees: "Unfortunately, the assistant is handling more requests than
+  this small server can take right now. Your question was not counted…". Their
+  question stays in the input box, and a countdown re-enables Send.
+- A refused or queue-full question is **not** counted against the visitor's 5.
+- At most 2 questions run at once (`CHAT_QUEUE_PARTITIONS`), with up to 10 waiting
+  per partition (`CHAT_QUEUE_CAPACITY`).
+- At most 200 conversations are kept in memory (`MAX_CONVERSATION_SESSIONS`); the
+  least recently used one is dropped.
+- Caches are bounded: 512 query vectors stored as float32, 512 answers, 48
+  certificate icons.
+
+Recommended Render settings: one instance, one worker (`uv run resume`), and the
+defaults above. Lower `MEMORY_SOFT_LIMIT_MB` if you still see restarts.
+
+## Guardrails and access control
+
+- **RBAC/ABAC, only where it matters:** at the agent's tool boundary
+  (`tool:search_resume`, visitor role, resume-question purpose) and in the admin
+  panel (admin role, plus a login younger than 8 hours). Access is denied by
+  default.
+- **AST-based SQL guard:** every SQL statement is parsed with `sqlglot` before it
+  runs. Only one statement is allowed, only the app's tables, and no dangerous
+  functions. `DROP`, `TRUNCATE`, `CREATE` and `ALTER` are allowed only inside the
+  ingestion maintenance context. `DELETE` and `UPDATE` need a `WHERE` clause.
+- **Audit trail:** each event records the actor, a hashed session ID, the action
+  and the outcome. Question and answer text is never stored. Events are kept for
+  180 days.
+- **Web security:** CSP, COOP/COEP/CORP and CSRF tokens on admin forms. CORS is
+  same-origin by default. `/docs` and the OpenAPI schema are disabled.
+
+## Admin panel
+
+Open `/admin` and sign in with the credentials set in step 4. Login is locked after
+5 failures.
+
+- **Messages:** every contact-form submission is stored in PostgreSQL and listed
+  here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
+  by email. Messages can also be listed from the terminal with
+  `uv run python -m scripts.list_contacts`.
+- **Replace the resume:** upload a new PDF (max 10 MB, validated). It is swapped in
+  atomically and re-indexed in the background. Meanwhile, visitors see a "new resume
+  coming soon within 10 minutes" page with contact details. If indexing fails, the
+  previous PDF is restored.
+- **Certificates:** certificates found in the resume's CERTIFICATIONS section are
+  extracted with Pydantic v2 models as *pending*. They appear on the site only after
+  you approve them. You can also add certificates by URL. Icons are fetched from the
+  certificate's site through an SSRF-safe proxy, with a letter badge as fallback.
+
+## Resume PDF delivery (S3 or local)
+
+`RESUME_PDF_DELIVERY` controls how the PDF and citation links are served:
+
+- `auto` (default): short-lived S3 presigned URLs (SigV4) when a cached HeadObject
+  check succeeds. Otherwise the app serves the PDF itself.
+- `s3`: always use S3.
+- `local`: always serve from the app. No AWS needed.
+
+Presigned URLs only work when the bucket exists in `S3_REGION`, your account owns
+it, and the keys are valid. Otherwise `auto` falls back to local serving, so
+downloads keep working.
+
+## Evaluation and drift
+
+All run outputs go to the git-ignored `eval/results/` folder: reports,
+`baseline.json`, and the embedding cache.
+
+**Golden dataset**
+([`eval/golden_dataset.jsonl`](./eval/golden_dataset.jsonl), 46 items): answers,
+refusals, not-in-resume, social, deferrals, follow-ups and adversarial inputs.
+
+```powershell
+uv run python -m scripts.evaluate_golden --smoke                  # small daily subset
+uv run python -m scripts.evaluate_golden --max-calls 45 --save-baseline
+uv run python -m scripts.evaluate_golden --retrieval-only         # embeddings only
+```
+
+- **Retrieval:** Precision@5, Recall@5, MRR and Hit@5, measured separately on the
+  raw **vector DB** ranking and on the **hybrid** ranking. Retrieved chunks are
+  labelled relevant by page. Because the index can hold fewer than 5 chunks,
+  Precision@5 divides by the number of chunks actually returned.
+- **LLM-as-judge:** a Pydantic v2 model validates integer scores from 1 to 10 for
+  correctness, groundedness, relevance, citation quality and overall. An item
+  passes at overall ≥ 8 (`JUDGE_PASS_THRESHOLD`).
+- **Budget:** runs are budget-aware. `--max-calls` stops before the daily quota
+  runs out, and cached embeddings make re-runs nearly free.
+
+**Admin evaluation** (offline, no API calls; 34 cases covering auth, ABAC, PDF
+upload, certificate extraction and the SQL guard):
+
+```powershell
+uv run python -m scripts.evaluate_admin
+```
+
+**FAQ retrieval** (vector DB vs hybrid, @5):
+
+```powershell
+uv run python -m scripts.evaluate_retrieval
+```
+
+**Drift check.** It prints one verdict: embedding drift, data drift, model drift,
+or no drift.
+
+```powershell
+uv run python -m scripts.check_drift                 # embedding + data drift
+uv run python -m scripts.check_drift --model         # + golden smoke run vs baseline
+uv run python -m scripts.check_drift --json | jq .label
+```
+
+| Verdict | Evidence |
+| --- | --- |
+| Embedding drift | Re-embedded chunks no longer match the stored vectors, the embedding model changed, or vector-DB Precision@5/Recall@5/MRR fell below the baseline |
+| Data drift | The index is stale or empty, the similarity of production questions shifted (PSI/KS), or production outcome rates moved |
+| Model drift | Golden pass rate, judge scores or citations fell below the baseline, or the LLM changed |
+
+The exit code says which drift was found, so CI can act on it:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No drift |
+| 4 | Embedding drift |
+| 8 | Data drift |
+| 16 | Model drift |
+| 1 / 2 | Crash / bad command-line arguments |
+
+Combinations add up: 20 means embedding + model drift, and 28 means all three.
+With `--json`, stdout holds only the JSON (`verdict`, `label`, `exit_code`,
+`checks`); logs go to stderr.
+
+Scripts log through Python `logging`. Set the level with `LOG_LEVEL` (default
+`INFO`).
+
+## Docker
+
+```powershell
+docker build -t resume-portfolio .
+docker run --rm -p 8000:8000 --env-file .env `
+  -e DATABASE_URL=postgresql://resume:resume@host.docker.internal:5432/resume `
+  resume-portfolio
+```
+
+## Checks
+
+```powershell
+uv run pytest
+uv run ruff check .
+uv run bandit -r app
+```
+
+Tests stub the model, database, S3 and memory probes. They need no credentials and
+make no API calls.

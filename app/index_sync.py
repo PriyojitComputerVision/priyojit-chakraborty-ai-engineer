@@ -1,0 +1,114 @@
+"""Keep the retrieval index in sync with the resume PDF.
+
+Every chunk stores the SHA-256 of the PDF it came from. When the PDF on disk no
+longer matches (or the index is empty), the old index and the semantic answer
+cache are dropped and the resume is re-ingested. `replace_resume_chunks`
+truncates and inserts in one transaction, so readers see either the old or the
+new index, never a mix.
+
+The per-request check is a file `stat`; the PDF is only re-hashed when its size
+or modification time changes.
+"""
+
+import hashlib
+import logging
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+
+import psycopg
+
+from app.settings import Settings
+from app.sql_guard import guarded_execute
+
+logger = logging.getLogger(__name__)
+
+_sync_lock = threading.Lock()
+_verified_fingerprint: tuple[str, int, int, str] | None = None
+
+
+@dataclass(frozen=True)
+class IndexStatus:
+    pdf_sha256: str
+    indexed_sha256: frozenset[str]
+    chunk_count: int
+
+    @property
+    def is_current(self) -> bool:
+        return self.chunk_count > 0 and self.indexed_sha256 == {self.pdf_sha256}
+
+
+def pdf_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _fingerprint(settings: Settings) -> tuple[str, int, int, str]:
+    stat = settings.resume_pdf_path.stat()
+    return (
+        str(settings.resume_pdf_path.resolve()),
+        stat.st_size,
+        stat.st_mtime_ns,
+        settings.database_url,
+    )
+
+
+def read_index_status(settings: Settings) -> IndexStatus:
+    with psycopg.connect(settings.database_url) as connection:
+        exists = guarded_execute(connection, 
+            "SELECT to_regclass('resume_chunks') IS NOT NULL"
+        ).fetchone()
+        rows = (
+            guarded_execute(connection, 
+                """
+                SELECT metadata->>'document_sha256', count(*)
+                FROM resume_chunks GROUP BY 1
+                """
+            ).fetchall()
+            if exists and exists[0]
+            else []
+        )
+    return IndexStatus(
+        pdf_sha256=pdf_sha256(settings.resume_pdf_path),
+        indexed_sha256=frozenset(digest for digest, _ in rows if digest),
+        chunk_count=sum(count for _, count in rows),
+    )
+
+
+def ensure_index_current(settings: Settings, force: bool = False) -> str:
+    """Re-ingest when the PDF changed. Returns "current", "reindexed", or "skipped"."""
+    global _verified_fingerprint
+    if not settings.auto_reindex and not force:
+        return "skipped"
+    if not settings.resume_pdf_path.is_file():
+        logger.warning("Resume PDF missing; cannot verify the index.")
+        return "skipped"
+    fingerprint = _fingerprint(settings)
+    if not force and fingerprint == _verified_fingerprint:
+        return "current"
+    with _sync_lock:
+        fingerprint = _fingerprint(settings)
+        if not force and fingerprint == _verified_fingerprint:
+            return "current"
+        status = read_index_status(settings)
+        if status.is_current and not force:
+            _verified_fingerprint = fingerprint
+            return "current"
+        logger.info(
+            "Resume PDF changed or index empty (chunks=%d); rebuilding the index.",
+            status.chunk_count,
+        )
+        from app.ingest import ingest_resume
+
+        count = ingest_resume(settings)
+        from app.retrieval import ANSWER_CACHE
+
+        ANSWER_CACHE.clear()  # answers from the old PDF must not be served
+        logger.info("Re-indexed %d resume chunks.", count)
+        _verified_fingerprint = fingerprint
+        return "reindexed"
+
+
+def reset_index_sync_cache() -> None:
+    global _verified_fingerprint
+    with _sync_lock:
+        _verified_fingerprint = None

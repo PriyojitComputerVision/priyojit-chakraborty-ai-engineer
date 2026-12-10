@@ -1,0 +1,72 @@
+from itertools import pairwise
+from typing import Any
+
+import pytest
+
+import app.ingest as ingest_module
+from app.ingest import read_resume_chunks
+from app.settings import Settings
+
+
+def test_resume_pdf_is_split_into_page_cited_chunks() -> None:
+    chunks = read_resume_chunks(Settings().resume_pdf_path)
+
+    assert chunks
+    assert any("priyojit chakraborty" in content.casefold() for content, _ in chunks)
+    assert all(len(content) <= 2000 for content, _ in chunks)
+    assert all("page" in metadata for _, metadata in chunks)
+    overlaps = [
+        int(left_metadata["start_index"])
+        + len(left_content)
+        - int(right_metadata["start_index"])
+        for (left_content, left_metadata), (right_content, right_metadata) in pairwise(
+            chunks
+        )
+        if left_metadata["page"] == right_metadata["page"]
+    ]
+    assert overlaps
+    assert all(350 <= overlap <= 500 for overlap in overlaps)
+    first_metadata = chunks[0][1]
+    assert {"title", "author", "subject", "creator", "producer"} <= first_metadata.keys()
+    assert {
+        "source",
+        "document_sha256",
+        "page_count",
+        "chunk_index",
+    } <= first_metadata.keys()
+
+
+def test_ingestion_uses_the_embedding_specific_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakeEmbeddings:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+        def embed_documents(self, _texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0]]
+
+    monkeypatch.setattr(
+        ingest_module,
+        "read_resume_chunks",
+        lambda _path: [("resume text", {"page": 1})],
+    )
+    monkeypatch.setattr(ingest_module, "upload_resume_pdf", lambda _settings: None)
+    monkeypatch.setattr(ingest_module, "OpenRouterEmbeddings", FakeEmbeddings)
+    monkeypatch.setattr(ingest_module, "initialize_database", lambda *_args: None)
+    monkeypatch.setattr(
+        ingest_module,
+        "replace_resume_chunks",
+        lambda _settings, chunks: len(chunks),
+    )
+
+    result = ingest_module.ingest_resume(
+        Settings(
+            openrouter_embedding_api_key="embedding-only-key",
+        )
+    )
+
+    assert result == 1
+    assert captured["api_key"] == "embedding-only-key"

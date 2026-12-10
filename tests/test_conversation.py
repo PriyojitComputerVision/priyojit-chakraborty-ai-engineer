@@ -1,0 +1,108 @@
+from types import SimpleNamespace
+
+import pytest
+
+from app.conversation import (
+    is_conversation_summary_request,
+    is_resume_overview_request,
+    prepare_conversational_message,
+    summarize_conversation,
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_fragment"),
+    [
+        ("Hi!", "Hi!"),
+        ("Good morning", "Good morning!"),
+        ("How are you?", "thanks for asking"),
+        ("Thanks!", "You're welcome!"),
+        ("Bye", "Thanks for stopping by"),
+    ],
+)
+def test_social_messages_get_a_natural_reply(
+    question: str,
+    expected_fragment: str,
+) -> None:
+    _, response = prepare_conversational_message(question)
+
+    assert response is not None
+    assert expected_fragment in response
+
+
+def test_greeting_prefix_is_removed_from_a_resume_question() -> None:
+    question, response = prepare_conversational_message(
+        "Hi, what are some of Priyojit's recent projects?"
+    )
+
+    assert question == "what are some of Priyojit's recent projects?"
+    assert response is None
+
+
+def test_unrelated_question_is_not_treated_as_small_talk() -> None:
+    _, response = prepare_conversational_message("What is the weather?")
+
+    assert response is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Tell me about Priyojit",
+        "What can you tell me about Priyojit Chakraborty?",
+        "Who is Priyojit?",
+        "Describe him",
+        "Give me a professional overview of Priyojit",
+    ],
+)
+def test_profile_overview_questions_are_resume_related(question: str) -> None:
+    assert is_resume_overview_request(question)
+
+
+def test_specific_unrelated_personal_question_is_not_a_profile_overview() -> None:
+    assert not is_resume_overview_request("Is Priyojit married?")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Summarize our conversation",
+        "Can you summarize the conversation so far?",
+        "Summarize our chat",
+        "Please summarize the conversation too.",
+        "Give me a summary of the conversation",
+        "What have we discussed?",
+    ],
+)
+def test_summary_requests_are_recognized(question: str) -> None:
+    assert is_conversation_summary_request(question)
+
+
+def test_conversation_summary_keeps_prior_citations() -> None:
+    messages = [
+        SimpleNamespace(type="human", content="What projects has Priyojit built?"),
+        SimpleNamespace(
+            type="tool",
+            content="[S1] [Resume page 2] Project planning assistant",
+        ),
+        SimpleNamespace(
+            type="ai",
+            content="He built a project planning assistant [S1].",
+            tool_calls=[],
+        ),
+    ]
+
+    summary, sources = summarize_conversation(messages)
+
+    assert "What projects has Priyojit built?" in summary
+    assert "project planning assistant [S1]" in summary
+    assert sources == [
+        {"id": "S1", "page": 2, "url": "/api/resume/page/2"}
+    ]
+
+
+def test_empty_conversation_has_a_helpful_summary() -> None:
+    summary, sources = summarize_conversation([])
+
+    assert "haven't discussed any resume questions" in summary
+    assert sources == []

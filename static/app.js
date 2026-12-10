@@ -1,0 +1,560 @@
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+const chatMessages = document.querySelector("#chat-messages");
+const faqList = document.querySelector("#faq-list");
+const callUsage = document.querySelector("#call-usage");
+const contactForm = document.querySelector("#contact-form");
+let activeSpeechButton;
+
+function animateHeroIntro() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const lines = [...document.querySelectorAll(".hero-typed")];
+  const overview = document.querySelector(".hero-overview");
+  if (!lines.length || !overview) return;
+
+  let delay = 180;
+  for (const line of lines) {
+    const steps = Array.from(line.textContent.trim()).length;
+    const duration = Math.max(650, steps * 38);
+    line.style.setProperty("--typing-steps", steps);
+    line.style.setProperty("--typing-duration", `${duration}ms`);
+    line.style.setProperty("--typing-delay", `${delay}ms`);
+    delay += duration + 180;
+  }
+  overview.style.setProperty("--overview-delay", `${delay}ms`);
+  document.documentElement.classList.add("hero-typing-enabled");
+}
+
+animateHeroIntro();
+
+const mobileDisclosureQuery = window.matchMedia("(max-width: 700px)");
+document.querySelectorAll("[data-mobile-disclosure]").forEach((container) => {
+  const button = document.querySelector(`[aria-controls="${container.id}"]`);
+  if (!button) return;
+
+  const items = [...container.querySelectorAll("[data-disclosure-item]")];
+  const previewCount = Number(container.dataset.previewCount);
+  const label = button.querySelector(".disclosure-label");
+  const icon = button.querySelector(".disclosure-icon");
+
+  function updateDisclosure() {
+    const expanded = button.getAttribute("aria-expanded") === "true";
+    const isMobile = mobileDisclosureQuery.matches;
+    button.hidden = !isMobile;
+    if (!isMobile) button.setAttribute("aria-expanded", "true");
+    items.forEach((item, index) => {
+      item.hidden = isMobile && !expanded && index >= previewCount;
+    });
+    if (label) {
+      label.textContent = isMobile && !expanded ? button.dataset.moreLabel : button.dataset.lessLabel;
+    }
+    if (icon) icon.textContent = isMobile && !expanded ? "+" : "−";
+  }
+
+  button.addEventListener("click", () => {
+    button.setAttribute(
+      "aria-expanded",
+      String(button.getAttribute("aria-expanded") !== "true"),
+    );
+    updateDisclosure();
+  });
+  mobileDisclosureQuery.addEventListener("change", updateDisclosure);
+  updateDisclosure();
+});
+
+function addMessage(text, role, error = false) {
+  const message = document.createElement("div");
+  message.className = `chat-message ${role}-message${error ? " is-error" : ""}`;
+  const content = document.createElement("div");
+  content.className = "message-content";
+  content.textContent = text;
+  message.append(content);
+  if (role === "assistant" && "speechSynthesis" in window) {
+    const speechButton = document.createElement("button");
+    speechButton.className = "speech-button";
+    speechButton.type = "button";
+    speechButton.textContent = "▶ Listen";
+    speechButton.setAttribute("aria-label", "Read answer aloud");
+    speechButton.addEventListener("click", () => speak(content.textContent || "", speechButton));
+    message.append(speechButton);
+  }
+  chatMessages.append(message);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return message;
+}
+
+function speak(text, button) {
+  if (!("speechSynthesis" in window)) return;
+  if (activeSpeechButton === button && window.speechSynthesis.speaking) {
+    window.speechSynthesis.cancel();
+    button.textContent = "▶ Listen";
+    activeSpeechButton = undefined;
+    return;
+  }
+  window.speechSynthesis.cancel();
+  if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
+  const utterance = new SpeechSynthesisUtterance(text.replace(/\[S\d+\]/g, ""));
+  utterance.lang = "en-IN";
+  utterance.rate = 0.96;
+  utterance.onend = () => {
+    button.textContent = "▶ Listen";
+    activeSpeechButton = undefined;
+  };
+  utterance.onerror = () => {
+    button.textContent = "▶ Listen";
+    activeSpeechButton = undefined;
+  };
+  activeSpeechButton = button;
+  button.textContent = "■ Stop";
+  window.speechSynthesis.speak(utterance);
+}
+
+document.querySelectorAll(".speech-button").forEach((button) => {
+  const text = button.closest(".chat-message").querySelector(".message-content, p").textContent;
+  button.addEventListener("click", () => speak(text, button));
+});
+
+const dailyUsage = document.querySelector("#daily-usage");
+const chatOffline = document.querySelector("#chat-offline");
+
+// Shut the chatbot down for everyone once today's site-wide LLM budget is used.
+function setChatbotAvailable(available, message) {
+  if (available) return;
+  chatOffline.hidden = false;
+  // Animated "sleeping agent": breathing avatar with drifting z's.
+  const sleeper = document.createElement("span");
+  sleeper.className = "sleeping-agent";
+  sleeper.setAttribute("aria-hidden", "true");
+  const face = document.createElement("span");
+  face.className = "sleeping-face";
+  face.append(document.createElement("i"), document.createElement("i"));
+  const zs = document.createElement("span");
+  zs.className = "sleeping-z";
+  ["z", "Z", "z"].forEach((letter) => {
+    const z = document.createElement("b");
+    z.textContent = letter;
+    zs.append(z);
+  });
+  sleeper.append(face, zs);
+  const text = document.createElement("span");
+  text.textContent = message ||
+    "Today's LLM limit for this assistant has been exceeded. Please contact Priyojit directly for any details.";
+  chatOffline.replaceChildren(sleeper, text);
+  chatInput.disabled = true;
+  const until = /until (.+? IST, \d+ \w+)/.exec(text.textContent);
+  chatInput.placeholder = until
+    ? `The assistant is paused until ${until[1]}`
+    : "The assistant is paused until the daily reset";
+  chatForm.querySelector("button").disabled = true;
+  faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+}
+
+function updateCallUsage(status) {
+  callUsage.textContent = `${status.remaining} of ${status.limit} questions left this session`;
+  if (typeof status.daily_limit === "number" && status.daily_limit > 0) {
+    const reset = status.daily_resets_label ? ` · resets ${status.daily_resets_label}` : "";
+    dailyUsage.textContent = `${status.daily_remaining} of ${status.daily_limit} site-wide calls left today${reset}`;
+    if (status.daily_resets_at) dailyUsage.title = `Daily limit resets at ${status.daily_resets_label} (India Standard Time)`;
+  }
+  if (status.chatbot_available === false) {
+    setChatbotAvailable(false, status.unavailable_message);
+  }
+}
+
+fetch("/api/session")
+  .then((response) => response.json())
+  .then(updateCallUsage)
+  .catch(() => {
+    callUsage.textContent = "5 questions per session";
+  });
+
+fetch("/api/models")
+  .then((response) => {
+    if (!response.ok) throw new Error("Unable to load model information.");
+    return response.json();
+  })
+  .then((models) => {
+    const modelInfo = document.querySelector("#chat-models");
+    modelInfo.replaceChildren();
+    const provider = document.createElement("span");
+    provider.textContent = `${models.provider} · ${models.llm_free && models.embedding_free ? "free models" : "configured models"}`;
+    const llm = document.createElement("span");
+    llm.textContent = `LLM: ${models.llm_model}`;
+    const embedding = document.createElement("span");
+    embedding.textContent = `Embeddings: ${models.embedding_model} · ${models.embedding_dimensions.toLocaleString()} dimensions`;
+    modelInfo.append(provider, llm, embedding);
+  })
+  .catch(() => {});
+
+function appendInlineMarkdown(container, text, sourceMap) {
+  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    container.append(document.createTextNode(text.slice(cursor, index)));
+    if (match[4]) {
+      const sourceId = match[4].slice(1, -1);
+      const source = sourceMap.get(sourceId);
+      if (source) {
+        const link = document.createElement("a");
+        link.className = "citation-link";
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.title = `${sourceId} · Resume page ${source.page} · ${source.url}`;
+        link.setAttribute("aria-label", `Open citation ${sourceId}, resume page ${source.page}, in a new tab`);
+        link.textContent = "↗";
+        container.append(link);
+      } else {
+        container.append(document.createTextNode(match[4]));
+      }
+    } else if (match[1]) {
+      const link = document.createElement("a");
+      link.href = match[3];
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = match[2];
+      container.append(link);
+    } else if (match[5]) {
+      const strong = document.createElement("strong");
+      strong.textContent = match[5].slice(2, -2);
+      container.append(strong);
+    } else if (match[6]) {
+      const emphasis = document.createElement("em");
+      emphasis.textContent = match[6].slice(1, -1);
+      container.append(emphasis);
+    } else if (match[7]) {
+      const code = document.createElement("code");
+      code.textContent = match[7].slice(1, -1);
+      container.append(code);
+    }
+    cursor = index + match[0].length;
+  }
+  container.append(document.createTextNode(text.slice(cursor)));
+}
+
+function renderMarkdown(container, text, sources = []) {
+  const sourceMap = new Map(sources.map((source) => [source.id, source]));
+  container.replaceChildren();
+  const lines = text.split(/\r?\n/);
+  let paragraph = [];
+  let index = 0;
+
+  function flushParagraph() {
+    if (!paragraph.length) return;
+    const element = document.createElement("p");
+    appendInlineMarkdown(element, paragraph.join(" "), sourceMap);
+    container.append(element);
+    paragraph = [];
+  }
+
+  while (index < lines.length) {
+    const line = lines[index];
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    const unordered = line.match(/^\s*[-*]\s+(.+)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (!line.trim()) {
+      flushParagraph();
+      index += 1;
+    } else if (heading) {
+      flushParagraph();
+      const element = document.createElement(`h${heading[1].length + 2}`);
+      appendInlineMarkdown(element, heading[2], sourceMap);
+      container.append(element);
+      index += 1;
+    } else if (unordered || ordered) {
+      flushParagraph();
+      const list = document.createElement(unordered ? "ul" : "ol");
+      while (index < lines.length) {
+        const item = lines[index].match(
+          unordered ? /^\s*[-*]\s+(.+)$/ : /^\s*\d+[.)]\s+(.+)$/,
+        );
+        if (!item) break;
+        const listItem = document.createElement("li");
+        appendInlineMarkdown(listItem, item[1], sourceMap);
+        list.append(listItem);
+        index += 1;
+      }
+      container.append(list);
+    } else {
+      paragraph.push(line.trim());
+      index += 1;
+    }
+  }
+  flushParagraph();
+}
+
+const STEP_LABELS = {
+  guardrails: "Safety check",
+  scope: "Scope",
+  cache: "Cache",
+  search: "Search",
+  evidence: "Evidence",
+  draft: "Draft",
+  verify: "Verify",
+};
+
+// Collapsible "Agent thought process" trace: the steps the agent took (checks,
+// searches, evidence, citation verification), not the model's raw reasoning.
+function addThoughtStep(messageElement, step) {
+  let details = messageElement.querySelector(".thought-process");
+  if (!details) {
+    details = document.createElement("details");
+    details.className = "thought-process";
+    const summary = document.createElement("summary");
+    summary.textContent = "Agent thought process";
+    details.append(summary, document.createElement("ol"));
+    messageElement.querySelector(".message-content").before(details);
+  }
+  const item = document.createElement("li");
+  const label = document.createElement("strong");
+  label.textContent = `${STEP_LABELS[step.stage] || step.stage}: `;
+  item.append(label, document.createTextNode(step.detail));
+  details.querySelector("ol").append(item);
+}
+
+// HTTP 429 / "overloaded": the small (512 MB) server shed load. The question
+// was not counted, so keep it in the input and offer a retry after a countdown.
+function showOverloaded(pending, content, question, message, seconds) {
+  pending.classList.add("is-busy");
+  content.textContent = message;
+  const countdown = document.createElement("p");
+  countdown.className = "retry-countdown";
+  content.after(countdown);
+  const sendButton = chatForm.querySelector("button");
+  chatInput.value = question;
+  chatInput.disabled = false;
+  sendButton.disabled = true;
+  let remaining = Math.max(1, Math.round(seconds));
+  const tick = () => {
+    if (remaining <= 0) {
+      clearInterval(timer);
+      countdown.textContent = "Ready — press Send to try again.";
+      sendButton.disabled = !chatOffline.hidden;
+      return;
+    }
+    countdown.textContent = `You can retry in ${remaining}s.`;
+    remaining -= 1;
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+}
+
+async function askQuestion(question) {
+  addMessage(question, "user");
+  const pending = addMessage("Thinking…", "assistant");
+  const content = pending.querySelector(".message-content");
+  const sendButton = chatForm.querySelector("button");
+  sendButton.disabled = true;
+  chatInput.disabled = true;
+
+  try {
+    await fetch("/api/session");
+    await new Promise((resolve, reject) => {
+      const address = new URL("/api/chat/stream", window.location.href);
+      address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(address);
+      let streamedText = "";
+      let settled = false;
+      const fail = (message) => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(message || "The assistant could not answer right now."));
+      };
+
+      socket.addEventListener("open", () => {
+        socket.send(JSON.stringify({ question }));
+      });
+      socket.addEventListener("message", (event) => {
+        let payload;
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          fail("The assistant returned an invalid response.");
+          socket.close();
+          return;
+        }
+        if (payload.type === "queued") {
+          content.textContent = payload.position > 0
+            ? `You're #${payload.position + 1} in the queue…`
+            : "Thinking…";
+        } else if (payload.type === "step") {
+          addThoughtStep(pending, payload);
+          if (!streamedText) content.textContent = `${payload.detail}`;
+        } else if (payload.type === "token") {
+          streamedText += payload.text;
+          content.textContent = streamedText;
+        } else if (payload.type === "complete") {
+          updateCallUsage({ remaining: payload.calls_remaining, limit: 5 });
+          if (!pending.querySelector(".thought-process") && payload.steps) {
+            payload.steps.forEach((step) => addThoughtStep(pending, step));
+          }
+          renderMarkdown(content, payload.answer, payload.sources);
+          settled = true;
+          resolve();
+          socket.close();
+        } else if (payload.type === "error") {
+          if (typeof payload.calls_remaining === "number") {
+            updateCallUsage({ remaining: payload.calls_remaining, limit: 5 });
+          }
+          if (/LLM limit/.test(payload.message || "")) {
+            setChatbotAvailable(false, payload.message);
+          }
+          if (payload.code === "overloaded") {
+            settled = true;
+            const error = new Error(payload.message);
+            error.retryAfter = Number(payload.retry_after) || 30;
+            reject(error);
+            socket.close();
+            return;
+          }
+          fail(payload.message);
+          socket.close();
+        }
+      });
+      socket.addEventListener("error", () => {
+        fail("The live connection failed. Please try again.");
+      });
+      socket.addEventListener("close", () => {
+        if (!settled) fail("The live connection closed before the answer finished.");
+      });
+    });
+  } catch (error) {
+    if (error.retryAfter) {
+      showOverloaded(pending, content, question, error.message, error.retryAfter);
+      return;
+    }
+    pending.classList.add("is-error");
+    content.textContent = error.message || "The assistant could not answer right now.";
+    fetch("/api/session")
+      .then((response) => response.json())
+      .then(updateCallUsage)
+      .catch(() => {});
+  } finally {
+    const offline = !chatOffline.hidden;
+    const coolingDown = pending.classList.contains("is-busy");
+    sendButton.disabled = offline || coolingDown;
+    chatInput.disabled = offline;
+    if (!offline) chatInput.focus();
+    fetch("/api/session")
+      .then((response) => response.json())
+      .then(updateCallUsage)
+      .catch(() => {});
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+}
+
+chatForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = chatInput.value.trim();
+  if (!question || chatInput.disabled) return;
+  chatInput.value = "";
+  askQuestion(question);
+});
+
+contactForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!contactForm.reportValidity()) return;
+  const formData = new FormData(contactForm);
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "").trim();
+  const message = String(formData.get("message") || "").trim();
+  const note = document.querySelector("#contact-form-note");
+  const submit = contactForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  note.textContent = "Sending…";
+  fetch("/api/contact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email, message }),
+  })
+    .then(async (response) => {
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 429 && payload.code === "overloaded") {
+        throw new Error(payload.detail);
+      }
+      if (!response.ok) {
+        throw new Error(
+          typeof payload.detail === "string"
+            ? payload.detail
+            : "Please check the form fields and try again.",
+        );
+      }
+      note.textContent = payload.message;
+      contactForm.reset();
+    })
+    .catch((error) => {
+      note.textContent = error.message || "Your message could not be sent right now.";
+    })
+    .finally(() => {
+      submit.disabled = false;
+    });
+});
+
+faqList.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || chatInput.disabled) return;
+  chatInput.value = button.textContent.replace("↗", "").trim();
+  chatForm.requestSubmit();
+});
+
+fetch("/api/faqs")
+  .then((response) => {
+    if (!response.ok) throw new Error("Unable to load suggested questions.");
+    return response.json();
+  })
+  .then(({ items }) => {
+    faqList.replaceChildren(...items.map((item) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "faq-button";
+      button.append(document.createTextNode(item.question));
+      const arrow = document.createElement("span");
+      arrow.textContent = "↗";
+      button.append(arrow);
+      return button;
+    }));
+  })
+  .catch(() => {});
+
+// Certifications: approved entries from the admin panel, each with a small icon
+// the server fetched from the certificate URL (served same-origin).
+fetch("/api/certificates")
+  .then((response) => (response.ok ? response.json() : { items: [] }))
+  .then(({ items }) => {
+    if (!items || !items.length) return; // keep the static fallback list
+    const list = document.querySelector("#cert-list");
+    list.replaceChildren(...items.map((item) => {
+      const link = document.createElement("a");
+      link.className = "cert-item";
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = `${item.name} · ${item.issuer}`;
+      const icon = document.createElement("img");
+      icon.src = item.icon;
+      icon.alt = "";
+      icon.width = 16;
+      icon.height = 16;
+      icon.loading = "lazy";
+      icon.decoding = "async";
+      link.append(icon, document.createTextNode(item.name));
+      return link;
+    }));
+  })
+  .catch(() => {});
+
+// Mouse-style scroll cue (desktop pointers only; hidden on touch devices by CSS).
+const scrollCue = document.querySelector(".scroll-cue");
+if (scrollCue) {
+  scrollCue.addEventListener("click", (event) => {
+    event.preventDefault();
+    const target = document.querySelector(scrollCue.getAttribute("href"));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (target) target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  });
+  const hideCue = () => scrollCue.classList.toggle("is-hidden", window.scrollY > 80);
+  window.addEventListener("scroll", hideCue, { passive: true });
+  hideCue();
+}
