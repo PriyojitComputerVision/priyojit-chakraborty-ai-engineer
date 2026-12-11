@@ -1,6 +1,6 @@
 # Deployment on Render
 
-```
+```text
 git push origin main ──> GitHub Actions CI ──(green)──> Render builds Dockerfile ──> live
                           ruff · bandit · pytest
                           admin eval · docker smoke
@@ -37,6 +37,6 @@ failing build never ships.
 | Ephemeral disk | An admin-uploaded PDF is kept in Neon storage and restored on start |
 | TLS proxy | `proxy_headers` with `FORWARDED_ALLOW_IPS=*`, so the app sees https/wss |
 | `$PORT` | The app binds to it |
-| Sleeps after 15 min idle | The first request takes ~30–60 s; conversations reset, everything else is in Neon |
+| Sleeps after 15 min idle | `keep-awake.yml` pings `/api/health` every 10 min (set the repo variable `RENDER_URL`); ~744 of 750 free hours a month |
 
 Region is Ohio, matching Neon's `us-east-2`.

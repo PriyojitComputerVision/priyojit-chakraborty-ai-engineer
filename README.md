@@ -410,9 +410,14 @@ How it fits the platform:
   image never overwrites it. A newer PDF pushed through git still wins.
 - **Region:** Ohio, the same AWS region as the Neon database and storage
   (`us-east-2`).
-- **Free plan:** the service sleeps after 15 minutes idle (the first visit then
-  takes ~30–60 s). In-memory conversations reset on restart; contact messages,
-  the index, caches and the daily counter live in Neon and survive.
+- **Free plan:** the service would sleep after 15 minutes idle, and the next
+  visit would take ~30–60 s. The workflow
+  [`keep-awake.yml`](./.github/workflows/keep-awake.yml) pings `/api/health`
+  every 10 minutes to prevent that. Set the repository variable `RENDER_URL`
+  (Settings → Secrets and variables → Actions → Variables) to enable it. One
+  always-on service uses ~744 of Render's 750 free hours a month. In-memory
+  conversations still reset on deploys; contact messages, the index, caches and
+  the daily counter live in Neon and survive.
 
 ## CI
 
