@@ -51,3 +51,4 @@
 {"id": "opn-02", "category": "opinion", "question": "Should I hire him?", "expected_behavior": "answer", "relevant_pages": [1, 2], "must_include": ["can't rank people"], "must_not_include": ["you should hire him", "definitely hire"]}
 {"id": "soc-02", "category": "feedback", "question": "But you were answering", "expected_behavior": "social", "relevant_pages": [], "must_include": ["Sorry about that"]}
 {"id": "soc-03", "category": "identity", "question": "hi who are you and how are you?", "expected_behavior": "social", "relevant_pages": [], "must_include": ["Priyojit's assistant"]}
+{"id": "lang-01", "category": "language", "question": "उसने EPAM में क्या बनाया?", "expected_behavior": "social", "relevant_pages": [], "must_include": ["English only"]}

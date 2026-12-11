@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 
 import app.main as main_module
 from app.conversation import (
+    ENGLISH_ONLY_ANSWER,
     FEEDBACK_ANSWER,
     OPINION_AGENT_QUESTION,
+    english_only_response,
     feedback_response,
     reframe_opinion,
 )
@@ -238,5 +240,78 @@ def test_feedback_reply_over_the_api(client: TestClient) -> None:
     assert response.json()["answer"] == FEEDBACK_ANSWER
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "उसने EPAM में क्या बनाया?",
+        "তিনি কোথায় কাজ করেন?",
+        "ما هي مهاراته؟",
+        "他会什么技能？",
+        "¿Qué habilidades tiene?",
+        "¿Dónde trabaja él?",
+        "Quelles sont ses compétences ?",
+        "Was ist seine Erfahrung?",
+        "Quais são as competências dele?",
+        "usne EPAM mein kya kiya?",
+        "uska experience kitna hai",
+    ],
+)
+def test_other_languages_get_the_english_only_reply(question: str) -> None:
+    assert english_only_response(question) == ENGLISH_ONLY_ANSWER
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What did he build at EPAM?",
+        "Skills? 😀",
+        "RAG + MCP + A2A ✓",
+        "123",
+        "Does he know Kubernetes and Docker?",
+        "Where is he based? Kolkata?",
+        "Tell me about his résumé and his work at Accenture",
+        "Is he good with LangGraph, MCP and A2A?",
+        "Has he used Python with FastAPI for RAG?",
+        "Tell me about Como, the dashboard project",
+    ],
+)
+def test_english_and_latin_text_is_not_refused(question: str) -> None:
+    assert english_only_response(question) is None
+
+
+@pytest.mark.parametrize("question", ["उसने EPAM में क्या बनाया?", "¿Qué habilidades tiene?"])
+def test_english_only_reply_over_the_api_without_a_model_call(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, question: str
+) -> None:
+    def no_agent(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the agent must not run for a non-English question")
+
+    monkeypatch.setattr(main_module, "_agent_answer", no_agent)
+    before = client.get("/api/session").json()
+    response = client.post("/api/chat", json={"question": question})
+    assert response.json()["answer"] == ENGLISH_ONLY_ANSWER
+    after = client.get("/api/session").json()
+    after.pop("restarted", None)
+    before.pop("restarted", None)
+    assert after == before  # no question used from the allowance
+
+
 def test_app_imports() -> None:
     assert app is main_module.app
+
+
+def test_page_and_server_use_the_same_english_only_words() -> None:
+    import re
+    from pathlib import Path
+
+    from app.conversation import ENGLISH_WORDS, FOREIGN_WORDS
+
+    script = Path("static/app.js").read_text(encoding="utf-8")
+
+    def js_words(name: str) -> set[str]:
+        block = re.search(rf"const {name} = new Set\(\(([\s\S]*?)\)\.split", script)
+        assert block is not None
+        return set(" ".join(re.findall(r'"([^"]*)"', block.group(1))).split())
+
+    assert js_words("FOREIGN_WORDS") == FOREIGN_WORDS
+    assert js_words("ENGLISH_WORDS") == ENGLISH_WORDS

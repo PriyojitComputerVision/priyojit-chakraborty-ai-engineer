@@ -377,11 +377,62 @@ def reframe_opinion(question: str) -> tuple[str, str] | None:
     return None
 
 
+# English only for now. Checked before the agent (no model call), and the page
+# runs the same check before sending. A message is not English when it is mostly
+# in another script (Hindi, Bengali, Arabic, Chinese...), or has two or more words
+# that only other languages use (Spanish, French, German, Portuguese, Italian,
+# Hinglish) outnumbering common English words more than two to one.
+ENGLISH_ONLY_ANSWER = (
+    "I can respond in English only. Please ask your question in English, for "
+    "example \"What did he build at EPAM?\" or \"What are his core skills?\""
+)
+_FOREIGN_WORD_LIST = (
+    # Spanish
+    "qué que cuál cuáles dónde donde cómo como quién quien él es su sus los las una "
+    "del por para tiene trabaja trabajó habilidades experiencia empresa cuántos "
+    # French
+    "quel quelle quels quelles est il où comment ses les des une dans avec travaille "
+    "compétences expérience entreprise combien qui "
+    # German
+    "wie welche ist seine hat wo und der das mit arbeitet fähigkeiten erfahrung "
+    "firma wer wieviel viele "
+    # Portuguese / Italian
+    "qual quais onde ele dele suas sono dove lui sue quali competenze esperienza "
+    # Hinglish
+    "kya hai hain kaha kahan kaun kaise unka uska unke uske usne unhone mein nahi "
+    "aap batao bataiye kitne kitna kab karte kiya tha"
+)
+_ENGLISH_WORD_LIST = (
+    "the is are was were what which who where how why when does did do he his him "
+    "has have had at in of and for with about tell me can could you your skills "
+    "skill work worked works experience projects project resume a an to on any "
+    "much many years year company role built build know give show list"
+)
+FOREIGN_WORDS = frozenset(_FOREIGN_WORD_LIST.split())
+ENGLISH_WORDS = frozenset(_ENGLISH_WORD_LIST.split())
+_WORDS = re.compile(r"[^\W\d_]+")
+
+
+def english_only_response(question: str) -> str | None:
+    """ENGLISH_ONLY_ANSWER when the message is not in English, else None."""
+    letters = [char for char in question if char.isalpha()]
+    if not letters:
+        return None
+    latin = sum(char.isascii() or "À" <= char <= "ɏ" for char in letters)
+    if latin / len(letters) < 0.5:
+        return ENGLISH_ONLY_ANSWER
+    words = [word.casefold() for word in _WORDS.findall(question)]
+    foreign = sum(word in FOREIGN_WORDS for word in words)
+    english = sum(word in ENGLISH_WORDS for word in words)
+    return ENGLISH_ONLY_ANSWER if foreign >= 2 and foreign > 2 * english else None
+
+
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:
     cleaned_question = _GREETING_PREFIX.sub("", question, count=1).strip()
     lookup_text = cleaned_question or question
     response = (
-        _SOCIAL_RESPONSES.get(normalize_question(lookup_text))
+        english_only_response(question)  # main.py checks first; kept for other callers
+        or _SOCIAL_RESPONSES.get(normalize_question(lookup_text))
         or identity_response(lookup_text)
         or feedback_response(lookup_text)
         or combined_small_talk_response(question)

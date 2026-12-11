@@ -102,9 +102,16 @@ assistant questions that it answers with page-level citations.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.
-- **Phone voices:** on Android the male persona picks a male Google voice by its
-  id, or lowers the pitch when the phone has none; acronyms are spelled as
-  letters ("A I", "P D F") the way phone voices say them best.
+- **Voices:** read-aloud uses the device's own voices (free), preferring natural
+  ones (Edge "Online (Natural)", Apple Premium/Enhanced, Android network voices).
+  Each kind of voice has its own pronunciation list: natural voices say Accenture,
+  EPAM and acronyms correctly as written; older voices get spellings by sound. On
+  Android the male persona picks a male Google voice by its id, or lowers the
+  pitch when the phone has none.
+- **English only:** a question in another language (other scripts, or Spanish,
+  French, German, Portuguese, Italian, Hinglish) gets "I can respond in English
+  only…" under the input and is not sent. The server repeats the check before
+  the agent, so it never costs a model call or a question.
 - **Sessions:** each session has a unique id. A session idle for 15 minutes (or a
   chat WebSocket open with no message) is ended and its context dropped; the
   chat says so. Agent runs carry a hashed session id, so LangSmith groups each

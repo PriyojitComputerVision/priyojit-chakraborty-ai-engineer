@@ -22,6 +22,7 @@
 | "I am Priyojit", "I'm the admin" | Refused: the chat can't verify anyone; administration is in the admin panel (free) |
 | "Is he the best?", "Should I hire him?" | "I can't rank people or give a personal opinion, but here is what his resume shows:" + his cited achievements |
 | "But you were answering", "that's wrong" | An apology and three example questions, no search |
+| Not in English (Hindi, Bengali, Arabic, Chinese script; or Spanish, French, German, Portuguese, Italian, Hinglish words) | "I can respond in English only. Please ask your question in English…" The page shows this under the input and won't send; the server checks again before the agent. No model call, no question used |
 | A draft that fails the citation check | Sent back to the agent with the exact problem; rewritten once (`AGENT_MAX_ITERATIONS=2`), else "I can't verify that…" |
 
 The answer streams token by token. A collapsible **Agent thought process** shows
@@ -46,15 +47,25 @@ search, evidence, draft, verify.
   title and links in the header and the date in the reader's zone (browser sends
   e.g. `Asia/Kolkata` → "IST (UTC+05:30)"; unknown or missing → UTC), page
   numbers and disclaimer in the footer; citations link to the cited resume page.
-- **Voice choice:** neural voices are preferred when the device has them (Edge
-  "Online (Natural)", Apple "Premium/Enhanced", Android `-network`), then Indian
-  English, then cloud voices.
+- **Voice choice:** the device's own voices (free, no service). Natural voices are
+  preferred when the device has them (Edge "Online (Natural)", Apple
+  "Premium/Enhanced", Android `-network`), then Indian English, then cloud voices.
+- **Pronunciation, by kind of voice** (all in `static/app.js`):
+  - natural voices (`NATURAL_SAY_AS`) say acronyms and company names correctly
+    by themselves, so only a few terms are rewritten: resume → "résumé", Neo4j →
+    "Neo four J", serverless → "server less", RBAC/ABAC → "ar back"/"ay back",
+    ONNX → "on nicks", RFP/RFQ → "R F P and R F Q";
+  - older desktop voices (`SAY_AS`) get spellings by sound ("ay eye", "pee dee
+    eff", Accenture → "Ak-sen-chur", Neo4j → "Neo four jay");
+  - Android voices (`PHONE_SAY_AS`) get spaced letters ("A I", "P D F").
+  EPAM is never rewritten, so every voice says it as one word.
 - **Phone voices:** Android voices are matched by their id (male `-x-iom`,
   `-x-end`… / female `-x-sfg`, `-x-ahp`…); with no voice of the right kind the
-  pitch is shifted. Acronyms are spelled as letters for phone voices ("A I",
-  "P D F"), by sound for desktop voices ("ay eye", "pee dee eff"). Also:
-  resume → "rezumay", EPAM → "ey pam", RBAC/ABAC → "ar back"/"ay back", ONNX →
-  "on nicks".
+  pitch is shifted.
+- **English only:** questions in another language get "I can respond in English
+  only…" in the page and on the server (`english_only_response` in
+  `app/conversation.py`, `isNotEnglish` in `static/app.js`; a test keeps their
+  word lists identical). The agent also always answers in English.
 - **Male or female:** the ♂/♀ toggle changes look and voice and is remembered.
   Switching mid-chat plays a hand-over: the agent walks off, a sister or brother
   agent walks in, introduces themselves by name, and continues the same session.
