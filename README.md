@@ -18,8 +18,10 @@ assistant questions that it answers with page-level citations.
   the resume (1.5 years as a tech lead managing teams of 7+, agile and sprint
   planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI solution building,
   end-to-end pipelines and teams, integration layers such as MCP and A2A,
-  self-driven projects with CI/CD and cyber security, and a 60-day negotiable
-  notice period). These are labelled as not from the resume and carry no citations.
+  self-driven projects with CI/CD and cyber security, a 60-day negotiable
+  notice period, the nine domains on the home page including financial services,
+  AI red teaming, cyber security and web penetration testing, and Microsoft
+  Foundry). A test keeps the stored domains answer in step with the domain cards. These are labelled as not from the resume and carry no citations.
 - **Spelling mistakes:** questions like "whats his notise period" or "sumarize the
   resume" are corrected against the FAQ vocabulary before matching. The stored
   answers are also appended to the agent system prompt (generated from
@@ -293,7 +295,11 @@ that to 1,000.
    uv run python -m scripts.set_admin_password --username you@example.com
    ```
 
-5. Index the resume (`--skip-upload` skips the S3 upload):
+5. Put the resume PDF in the project folder as
+   `Priyojit_Chakraborty_5_5_Yr_Sr_AI_Engineer.pdf` (or point `RESUME_PDF_PATH`
+   at it). It is **not in git**: the repository is public, so the PDF lives in
+   object storage and on your disk only (`*.pdf` is git-ignored). Then index it
+   (`--skip-upload` skips the S3 upload):
 
    ```powershell
    uv run python -m app.ingest
@@ -468,10 +474,14 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   each with its questions, answers, outcome and cited pages, refreshing every
   5 seconds without a reload. Questions are stored after PII redaction, blocked
   prompts are not stored, and sessions appear only as a one-way hash.
-- **Replace the resume:** upload a new PDF (max 10 MB, validated). It is swapped in
-  atomically and re-indexed in the background. Meanwhile, visitors see a "new resume
-  coming soon within 10 minutes" page with contact details. If indexing fails, the
-  previous PDF is restored.
+- **Replace the resume:** upload a new PDF (max 10 MB). Only files sent as
+  `application/pdf` with a `.pdf` name are accepted, and the content must still
+  start with `%PDF-`, be unencrypted and contain text. The new PDF is swapped in
+  atomically and saved to object storage straight away; if storage can't be
+  reached, the upload is refused with a clear message and the previous resume stays
+  live. It is then re-indexed in the background. Meanwhile, visitors see a "new
+  resume coming soon within 10 minutes" page with contact details. If indexing
+  fails, the previous PDF is restored on disk and in storage.
 - **Certificates:** certificates found in the resume's CERTIFICATIONS section are
   extracted with Pydantic v2 models as *pending*. They appear on the site only after
   you approve them. You can also add certificates by URL. Icons are fetched from the
@@ -495,6 +505,17 @@ the provider's endpoint and `S3_REGION` to its region (`us-east-2` for this Neon
 project). The client then signs with SigV4 and uses path-style URLs. Without the
 endpoint, requests go to AWS, which rejects Neon keys as invalid. Upload the PDF
 with `uv run python -m app.ingest` (or the admin panel).
+
+**The PDF is not in git or in the Docker image.** The repository is public, and a
+committed PDF would be downloadable from GitHub, bypassing the site's crawler
+blocking and download audit. Object storage is the source of truth: at startup
+the app downloads it into `/app` before indexing; admin uploads replace it there
+and in storage. Until it has been restored (storage unreachable on a cold start),
+downloads answer 503, indexing and certificate extraction are skipped, and
+everything else works. Tests and CI's admin evaluation use a generated sample
+(`uv run python -m scripts.sample_resume`) with the same structure and no
+personal details. Older commits still contain the previous PDF; removing it from
+history would need a rewrite and a force push.
 
 ## Crawlers, robots.txt and CORS
 
@@ -633,8 +654,9 @@ How it fits the platform:
   which the same-origin WebSocket check and secure cookies need.
 - **Ephemeral disk:** Render wipes the filesystem on every restart and deploy. A
   resume uploaded through `/admin` is also stored in Neon storage with its SHA-256.
-  On startup the app restores it before indexing, so the older PDF baked into the
-  image never overwrites it. A newer PDF pushed through git still wins.
+  On startup the app downloads it before indexing; the image has no PDF of its
+  own. To change the resume, upload it in `/admin` (or run `app.ingest` locally),
+  not through git.
 - **Region:** Ohio, the same AWS region as the Neon database and storage
   (`us-east-2`).
 - **Free plan:** the service would sleep after 15 minutes idle, and the next
@@ -720,7 +742,8 @@ The Dockerfile is ordered so that cache does most of the work: dependencies are
 installed from `pyproject.toml` + `uv.lock` alone, before the code is copied, so
 a code-only change reuses that layer and only re-copies the app. uv is pinned
 (not `:latest`) and nothing is `chown -R`'d (that would copy the whole virtualenv
-into another layer); only `/app` and the resume PDF belong to the app user.
+into another layer); only `/app` belongs to the app user (the resume PDF is
+downloaded there at startup, not baked into the image).
 Changing `uv.lock` (a dependency update) rebuilds the dependency layer, as it
 should.
 

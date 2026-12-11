@@ -57,6 +57,7 @@ from app.certificates import (
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
 from app.settings import Settings
+from app.storage import storage_is_source_of_truth, upload_resume_pdf
 from app.usage import IST
 
 logger = logging.getLogger(__name__)
@@ -115,8 +116,26 @@ UPLOAD_ERRORS: dict[str, str] = {
     "unreadable": "The PDF could not be read.",
     "no_text": "The PDF has no extractable text; export it with selectable text.",
     "busy": "A resume update is already running.",
+    "wrong_type": "Only PDF files can be uploaded (a .pdf file of type application/pdf).",
+    "storage": (
+        "The new resume couldn't be saved to storage, so it was not published; the "
+        "previous resume is still live. Check the storage settings and try again."
+    ),
 }
-UPDATE_FAILED_MESSAGE = "Re-indexing failed; see the server logs for details."
+UPDATE_FAILED_MESSAGE = (
+    "Re-indexing failed, so the previous resume was restored; see the server logs."
+)
+
+# What a browser declares for a PDF. Declared types can be faked, so the content
+# is checked too (it must start with the PDF signature, then pypdf must read it).
+PDF_CONTENT_TYPES = frozenset({"application/pdf", "application/x-pdf"})
+
+
+def check_upload_type(content_type: str | None, filename: str | None) -> None:
+    """Reject anything not declared as a PDF (MIME type and .pdf name)."""
+    declared = (content_type or "").split(";", 1)[0].strip().casefold()
+    if declared not in PDF_CONTENT_TYPES or not (filename or "").casefold().endswith(".pdf"):
+        raise ResumeUploadError("wrong_type")
 
 
 class ResumeUploadError(ValueError):
@@ -168,6 +187,13 @@ def _run_resume_update(settings: Settings, backup: Path | None) -> None:
         UPDATE_STATE.error = UPDATE_FAILED_MESSAGE
         if backup is not None and backup.is_file():
             os.replace(backup, settings.resume_pdf_path)
+            # Storage already has the new PDF: put the previous one back there
+            # too, or the next restart would restore the version that failed.
+            if storage_is_source_of_truth(settings):
+                try:
+                    upload_resume_pdf(settings)
+                except Exception:
+                    logger.exception("Could not restore the previous resume in storage.")
     finally:
         UPDATE_STATE.in_progress = False
         UPDATE_STATE.finished_at = time.time()
@@ -185,6 +211,19 @@ def start_resume_update(settings: Settings, data: bytes) -> None:
         if backup is not None:
             shutil.copy2(target, backup)
         os.replace(temporary, target)  # atomic on the same filesystem
+        # Storage holds the resume across restarts (the image has none), so the
+        # new PDF must get there before it counts as published. Done here, not
+        # in the background, so the admin sees the failure on the spot.
+        if storage_is_source_of_truth(settings):
+            try:
+                upload_resume_pdf(settings)
+            except Exception as error:
+                logger.exception("Resume upload to storage failed; keeping the previous PDF.")
+                if backup is not None and backup.is_file():
+                    os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+                raise ResumeUploadError("storage") from error
         UPDATE_STATE.in_progress = True
         UPDATE_STATE.started_at = time.time()
         UPDATE_STATE.finished_at = None
@@ -432,7 +471,7 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
         f"<p>Index: {escape(index_line)}</p><p>Update: {update_line}</p>"
         "<form method='post' action='/admin/resume' enctype='multipart/form-data'>"
         f"<input type='hidden' name='csrf' value='{csrf}'>"
-        "<label>Upload a new resume PDF<input type='file' name='file' accept='application/pdf' required></label>"
+        "<label>Upload a new resume PDF<input type='file' name='file' accept='application/pdf,.pdf' required></label>"
         "<button type='submit'>Replace resume and re-index</button></form>"
         "<p class='hint'>Visitors see a “new resume coming soon” page until re-indexing finishes "
         "(usually under a minute; the embedding model's daily free quota applies).</p></section>"
@@ -578,8 +617,9 @@ async def admin_upload_resume(
 ) -> Any:
     _check_csrf(request, csrf)
     _require_admin(request, "admin:upload_resume")
-    data = await file.read(settings.admin_max_upload_bytes + 1)
     try:
+        check_upload_type(file.content_type, file.filename)
+        data = await file.read(settings.admin_max_upload_bytes + 1)
         validate_resume_pdf(data, settings.admin_max_upload_bytes)
         start_resume_update(settings, data)
     except ResumeUploadError as error:

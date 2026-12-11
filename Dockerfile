@@ -15,8 +15,9 @@ ENV UV_COMPILE_BYTECODE=1 \
     MALLOC_TRIM_THRESHOLD_=131072 \
     PATH="/app/.venv/bin:$PATH"
 
-# Unprivileged user. Only /app itself and the resume PDF belong to it: admin
-# uploads write a temporary file, a backup and the new PDF next to the old one.
+# Unprivileged user. Only /app itself belongs to it: the resume PDF is
+# downloaded there at startup, and admin uploads write a temporary file, a
+# backup and the new PDF next to it.
 # The virtualenv and code stay root-owned (read-only for the app), and nothing
 # is chown -R'd, which would copy the whole virtualenv into another layer.
 RUN useradd --create-home --uid 10001 app \
@@ -37,7 +38,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY prompts ./prompts
 COPY static ./static
 COPY templates ./templates
-COPY --chown=app:app Priyojit_Chakraborty_5_5_Yr_Sr_AI_Engineer.pdf ./
+# No resume PDF in the image: it isn't in git (public repository). At startup the
+# app downloads it from object storage into /app (owned by the app user), and
+# admin uploads replace it there.
 
 USER app
 

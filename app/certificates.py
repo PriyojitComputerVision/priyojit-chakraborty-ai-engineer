@@ -191,6 +191,12 @@ def store_extracted_certificates(
 
 
 def sync_extracted_certificates(settings: Settings) -> int:
+    # The PDF isn't in the image (it comes from object storage at startup); if
+    # storage was unreachable there is nothing to extract yet. Skip quietly
+    # instead of failing the rest of the startup maintenance.
+    if not settings.resume_pdf_path.is_file():
+        logger.warning("Resume PDF missing; skipping certificate extraction.")
+        return 0
     return store_extracted_certificates(settings, extract_certificates(settings.resume_pdf_path))
 
 

@@ -145,3 +145,15 @@ def test_privacy_page_and_notices(client: TestClient) -> None:
         assert phrase in page.text
     home = client.get("/", headers={"User-Agent": BROWSER}).text
     assert 'class="chat-notice"' in home and 'href="/privacy"' in home
+
+
+def test_sitemap_works_before_the_pdf_is_restored(client: TestClient, tmp_path) -> None:
+    """The PDF isn't in the image; until storage restores it, sitemap.xml still answers."""
+    main_module.app.dependency_overrides[main_module.get_settings] = lambda: Settings(
+        resume_pdf_path=tmp_path / "absent.pdf"
+    )
+    try:
+        response = client.get("/sitemap.xml")
+    finally:
+        main_module.app.dependency_overrides.clear()
+    assert response.status_code == 200

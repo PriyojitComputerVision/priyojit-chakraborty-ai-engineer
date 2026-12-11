@@ -660,6 +660,9 @@ def test_homepage_shows_admin_login_links(client: TestClient) -> None:
     [
         ("What is his notice period?", "60 days"),
         ("Is he a fit for a Forward Deployed Engineer role?", "Forward Deployed Engineer"),
+        ("Which domains has he worked in?", "Financial services"),
+        ("Does he have web penetration testing experience?", "Web penetration testing"),
+        ("Has he used Microsoft AI Foundry?", "Microsoft Foundry"),
     ],
 )
 def test_profile_notes_are_answered_without_citations_or_the_model(

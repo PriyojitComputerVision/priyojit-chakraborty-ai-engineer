@@ -8,6 +8,7 @@ Docker needed.
 uv sync
 copy .env.example .env      # fill in keys; never commit .env
 uv run python -m scripts.set_admin_password --username you@example.com
+# put the resume PDF in this folder first: it's not in git (public repo; *.pdf is ignored)
 uv run python -m app.ingest  # index the resume (add --skip-upload to skip storage)
 uv run resume                # opens http://127.0.0.1:8000
 ```

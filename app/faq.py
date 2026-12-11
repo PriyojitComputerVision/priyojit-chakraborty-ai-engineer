@@ -98,6 +98,91 @@ NOTICE_PERIOD_FAQ = FAQItem(
     ),
 )
 
+# The same nine domains as the "Domains worked on" cards on the home page (a test
+# keeps them in step). Finance and the security domains are not in the resume, so
+# without this the assistant could only say the resume doesn't mention them.
+DOMAINS_FAQ = FAQItem(
+    question="Which domains and industries has Priyojit worked in?",
+    answer=(
+        "Priyojit has worked across these domains:\n\n"
+        "- **Construction & infrastructure:** project schedule analysis, critical-path "
+        "insight and contractor progress through an AI planning assistant.\n"
+        "- **Engineering & SDLC:** agent-assisted workflows connecting epics, stories, "
+        "implementation, testing and documentation.\n"
+        "- **Bids & document intelligence:** RFP and RFQ analysis that helps teams "
+        "surface requirements and prepare responses faster.\n"
+        "- **Oil, gas & computer vision:** real-time furnace-flame detection supporting "
+        "combustion tuning and operational efficiency.\n"
+        "- **Knowledge & product intelligence:** enterprise knowledge chat and product "
+        "or SKU information extraction.\n"
+        "- **Financial services:** AI and document intelligence applied to financial "
+        "workflows and data.\n"
+        "- **AI red teaming:** adversarial testing of LLMs and agents for jailbreaks, "
+        "prompt injection and guardrail bypasses.\n"
+        "- **Cyber security:** secure-by-design systems with guardrails, RBAC/ABAC, "
+        "sandboxed agents, egress control and hardened CI/CD.\n"
+        "- **Web penetration testing:** testing web applications for vulnerabilities "
+        "such as injection, broken access control and misconfiguration.\n\n"
+        "*Shared by Priyojit; finance, red teaming, cyber security and web penetration "
+        "testing go beyond what the resume covers.*"
+    ),
+    aliases=(
+        "what domains has he worked in",
+        "which domains has he worked in",
+        "what industries has he worked in",
+        "domains worked on",
+        "domain experience",
+        "has he worked in construction",
+        "built environment",
+        "oil and gas",
+        "petroleum industry",
+        "procurement",
+        "tenders and bids",
+        "vulnerability assessment",
+        "application security",
+        "adversarial testing",
+    ),
+    pattern=(
+        r"\b(domains?|(which|what) (industr(y|ies)|sectors?) (has|have|did|does|do)\b|"
+        r"(in|across) (which|what) (industr(y|ies)|sectors?)|"
+        r"industr(y|ies) (experience|exposure|background)|verticals?|"
+        # "finance" on its own, but not money talk about Priyojit himself.
+        r"financ(e|es|ial|ially)\b(?! (expectations?|package|details|situation|status|"
+        r"goals?|planning|needs|requirements?|condition))|fintech|banking|"
+        r"red ?team\w*|cyber ?security|cybersec|infosec|penetration test\w*|"
+        r"pen ?test\w*|ethical hack\w*|vulnerabilit(y|ies) (assessments?|testing|scanning)|"
+        r"vapt|owasp|appsec|(web|application|app|web app) security|"
+        r"adversarial (testing|attacks?)|jailbreak\w* testing|prompt injection testing|"
+        # The resume domains, asked as industries; project questions ("the SDLC
+        # accelerator", "computer vision") still go to the cited resume answers.
+        r"construction|built environment|infrastructure (domain|sector|industry|projects?)|"
+        r"oil (and |& )?(gas|gaz)|petroleum|energy (sector|industry)|"
+        r"procurement|tenders?|bids?|bidding|"
+        r"(software delivery|knowledge management|product intelligence) (domain|sector)|"
+        r"\w+ (sector|industry)$)\b"
+    ),
+)
+
+# Not in the resume; shown as a skill chip on the home page.
+FOUNDRY_FAQ = FAQItem(
+    question="Does Priyojit know Microsoft Foundry (Azure AI Foundry)?",
+    answer=(
+        "Yes. Priyojit has working knowledge of **Microsoft Foundry** (formerly Azure AI "
+        "Foundry), Microsoft's platform for building, evaluating and deploying AI models "
+        "and agents on Azure. It builds on his Azure work with Azure OpenAI, Azure AI "
+        "Search and AKS, and he holds the Microsoft Azure AI Apps & Agents Developer "
+        "certification.\n\n"
+        "*Shared by Priyojit; Microsoft Foundry is not part of the resume.*"
+    ),
+    aliases=(
+        "does he know microsoft foundry",
+        "does he know azure ai foundry",
+        "microsoft ai foundry",
+        "azure ai foundry",
+    ),
+    pattern=r"\b(foundry|ai studio|azure ai agent service|foundry agent service)\b",
+)
+
 
 # Built only from facts in the other stored answers below (all taken from the
 # resume). [S1] = page 1, [S2] = page 2, matching source_pages.
@@ -270,6 +355,8 @@ FAQS: tuple[FAQItem, ...] = (
     PROFILE_FAQ,
     NOTICE_PERIOD_FAQ,
     RESUME_DOWNLOAD_FAQ,
+    DOMAINS_FAQ,
+    FOUNDRY_FAQ,
 )
 
 
@@ -283,7 +370,11 @@ _EXTRA_VOCABULARY = (
     "deployed engineer leadership technical agile scrum sprint sprints planning "
     "management manage managed managing integration layers projects experience "
     "salary salaries compensation remuneration package stipend relocate relocation "
-    "married marital religion expected current priyojit"
+    "married marital religion expected current priyojit "
+    "domain domains industry industries finance financial banking fintech "
+    "construction infrastructure built environment petroleum procurement tenders "
+    "bidding cybersecurity security penetration vulnerability assessment ethical "
+    "hacking adversarial teaming foundry microsoft azure"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8

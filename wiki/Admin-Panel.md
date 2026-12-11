@@ -83,12 +83,18 @@ with `textContent`, never as HTML.
 
 Upload a PDF (max 10 MB, text-based, not encrypted). The app:
 
-1. validates it, swaps it in atomically, and keeps the old one as a backup;
-2. shows visitors a "new resume coming soon within 10 minutes" page with contact
-   details;
-3. re-indexes in the background and uploads the PDF to storage with its SHA-256;
-4. sends any new certificates in the PDF to the review queue;
-5. restores the backup if indexing fails.
+1. checks the type: the browser must send it as `application/pdf` (or
+   `application/x-pdf`) with a `.pdf` name, and the content must start with
+   `%PDF-`; anything else is refused with "Only PDF files can be uploaded";
+2. validates it, swaps it in atomically, and keeps the old one as a backup;
+3. saves it to object storage with its SHA-256 before anything else happens. If
+   storage fails, the old PDF is put back and the page says the new resume "couldn't
+   be saved to storage, so it was not published", because storage is the only copy
+   that survives a restart;
+4. shows visitors a "new resume coming soon within 10 minutes" page with contact
+   details and re-indexes in the background;
+5. sends any new certificates in the PDF to the review queue;
+6. if indexing fails, restores the backup on disk and in storage.
 
 ## Certificates
 
