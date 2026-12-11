@@ -670,8 +670,10 @@ How it fits the platform:
 
 ## CI
 
-[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every push and
-pull request. Each job is a separate GitHub check:
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on pull requests,
+on pushes to `main` (merges) and by hand (**Run workflow**). Pushes to other
+branches are checked once a pull request is opened for them. Each job is a
+separate GitHub check:
 
 | Check | What it runs |
 | --- | --- |

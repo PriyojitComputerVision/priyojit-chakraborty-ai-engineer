@@ -1,8 +1,9 @@
 name: CI
 
-# Runs on every push and pull request. Each job is its own GitHub check, so a
-# red X says exactly what failed. When CI passes on main, the CD workflow
-# (cd.yml) deploys that commit to Render.
+# Runs on pull requests, on pushes to main (merges) and by hand (Run workflow).
+# Pushes to other branches are checked once a PR is opened for them. Each job is
+# its own GitHub check, so a red X says exactly what failed. When CI passes on
+# main, the CD workflow (cd.yml) deploys that commit to Render.
 on:
   push:
     branches: [main]
