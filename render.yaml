@@ -59,6 +59,8 @@ services:
         value: low
       - key: OPENROUTER_DAILY_MAX_CALLS
         value: "150" # site-wide OpenRouter requests per UTC day (3 keys x 50)
+      - key: AGENT_MAX_ITERATIONS
+        value: "2" # agent attempts per question: draft + 1 revision if citations fail
       - key: OPENROUTER_REQUESTS_PER_QUESTION
         value: "2" # ~2 OpenRouter calls per question: a 10-question session is ~20 calls
       - key: EMBEDDING_MODEL

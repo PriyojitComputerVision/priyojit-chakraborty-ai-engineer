@@ -183,7 +183,7 @@ wait for the checks to pass again.
 ## Updating an existing service (key pool, LangSmith, 10-question sessions)
 
 A Blueprint **sync** applies the non-secret values in `render.yaml`
-(`OPENROUTER_DAILY_MAX_CALLS=150`, `SESSION_QUESTION_LIMIT=10`,
+(`OPENROUTER_DAILY_MAX_CALLS=150`, `SESSION_QUESTION_LIMIT=10`, `AGENT_MAX_ITERATIONS=2`,
 `OPENROUTER_REQUESTS_PER_QUESTION=2`, the idle, nudge, input and WebSocket
 settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
 **Environment** page:

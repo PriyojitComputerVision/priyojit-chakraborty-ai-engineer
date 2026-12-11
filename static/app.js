@@ -83,6 +83,7 @@ function addMessage(text, role, error = false) {
     speechButton.addEventListener("click", () => speak(content.textContent || "", speechButton));
     message.append(speechButton);
   }
+  if (role === "assistant") message.append(copyButton(content));
   chatMessages.append(message);
   chatMessages.scrollTop = chatMessages.scrollHeight;
   return message;
@@ -310,10 +311,18 @@ const SAY_AS = {
   A2A: "ay to ay",
   a2a: "ay to ay",
   "CI/CD": "C.I. C.D.",
-  "RBAC/ABAC": "R.B.A.C. and A.B.A.C.",
-  "ABAC/RBAC": "A.B.A.C. and R.B.A.C.",
-  RBAC: "R.B.A.C.",
-  ABAC: "A.B.A.C.",
+  // Said as words: "ar back", "ay back".
+  "RBAC/ABAC": "ar back and ay back",
+  "ABAC/RBAC": "ay back and ar back",
+  RBAC: "ar back",
+  ABAC: "ay back",
+  // The noun "résumé", not the verb "resume" ("ri-zoom").
+  resume: "rezumay",
+  Resume: "Rezumay",
+  resumes: "rezumays",
+  Resumes: "Rezumays",
+  "résumé": "rezumay",
+  "Résumé": "Rezumay",
   LLM: "L.L.M.",
   llm: "L.L.M.",
   llms: "L.L.M.s",
@@ -326,6 +335,9 @@ const SAY_AS = {
   MCP: "M.C.P.",
   mcp: "M.C.P.",
   Mcp: "M.C.P.",
+  MCPs: "M.C.P.s",
+  "MCP server": "M.C.P. server",
+  "MCP servers": "M.C.P. servers",
   GCP: "G.C.P.",
   gcp: "G.C.P.",
   AWS: "A.W.S.",
@@ -338,6 +350,10 @@ const SAY_AS = {
   RFQ: "R.F.Q.",
   "RFP/RFQ": "R.F.P. and R.F.Q.",
   "RFQ/RFP": "R.F.Q. and R.F.P.",
+  "RFP/RFQs": "R.F.P.s and R.F.Q.s",
+  RFPs: "R.F.P.s",
+  RFQs: "R.F.Q.s",
+  "Agentic RFP/RFQ": "Agentic R.F.P. and R.F.Q.",
   FDE: "F.D.E.",
   UI: "U.I.",
   UX: "U.X.",
@@ -375,8 +391,10 @@ const SAY_AS = {
   DINO: "dino",
   YOLO: "yolo",
   YOLOv8: "yolo v 8",
-  ONNX: "onix",
-  EPAM: "ee pam",
+  ONNX: "on nicks",
+  onnx: "on nicks",
+  EPAM: "ey pam",
+  Epam: "ey pam",
   WebApp: "Web App",
   WebApps: "Web Apps",
   WebJobs: "Web Jobs",
@@ -404,11 +422,24 @@ const SAY_AS = {
 // Dotted letters ("R.B.A.C.", "L.L.M.s") become letter names ("ar bee ay see"):
 // engines read a lone "A." as "uh" and "A.I." as "eye".
 const LETTER_NAMES = {
-  A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "ef", G: "jee", H: "aitch",
+  A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "jee", H: "aitch",
   I: "eye", J: "jay", K: "kay", L: "el", M: "em", N: "en", O: "oh", P: "pee",
   Q: "cue", R: "ar", S: "es", T: "tee", U: "you", V: "vee", W: "double you",
   X: "ex", Y: "why", Z: "zed",
 };
+// Phone voices (Android / Google) say spaced capitals as letters but stumble on
+// the spelled-out forms ("ay eye"), so they get "A I", "L L M", "P D F".
+const PHONE_SAY_AS = {
+  AI: "A I", AIs: "A Is", GenAI: "Gen A I", OpenAI: "Open A I", "Agentic AI": "Agentic A I",
+  A2A: "A to A", a2a: "A to A",
+};
+Object.keys(SAY_AS).forEach((word) => {
+  if (word in PHONE_SAY_AS) return;
+  PHONE_SAY_AS[word] = SAY_AS[word].replace(
+    /((?:[A-Z]\.){2,})(s?)/g,
+    (_match, letters, plural) => letters.split(".").filter(Boolean).join(" ") + (plural ? "s" : ""),
+  );
+});
 Object.keys(SAY_AS).forEach((word) => {
   SAY_AS[word] = SAY_AS[word].replace(
     /((?:[A-Z]\.){2,})(s?)/g,
@@ -427,7 +458,8 @@ const SAY_AS_PATTERN = new RegExp(
 
 // What the voice reads: the answer without Markdown symbols or citation markers,
 // so "**Sr. AI Engineer** [S1]" is read as "Sr. AI Engineer".
-function speechText(text) {
+function speechText(text, phone = false) {
+  const sayAs = phone ? PHONE_SAY_AS : SAY_AS;
   return String(text || "")
     .replace(/```[\s\S]*?```/g, " ")                      // code blocks
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
@@ -435,7 +467,8 @@ function speechText(text) {
     .replace(/\b[\w-]+\.(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi, "a link")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")             // images -> alt text
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
-    .replace(/\[(?:S|P)\d+\]/g, "")                       // [S1], [P2] citations
+    // Citations: [S1], [P2], [S1, S2, S4], [S1-S3], [S1; P2], "[S1] [S2]".
+    .replace(/\s*\[\s*[SP]\d+(?:\s*[,;\-–]\s*[SP]?\d+)*\s*\]/g, "")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")                   // headings
     .replace(/^\s{0,3}>\s?/gm, "")                        // block quotes
     .replace(/^\s*(?:[-*+•]|\d+[.)])\s+/gm, "")           // list markers
@@ -444,7 +477,7 @@ function speechText(text) {
     .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, "$1$2") // italics
     .replace(/~~(.+?)~~/g, "$1")                          // strikethrough
     .replace(/`([^`]+)`/g, "$1")                          // inline code
-    .replace(SAY_AS_PATTERN, (word) => SAY_AS[word] ?? word)
+    .replace(SAY_AS_PATTERN, (word) => sayAs[word] ?? word)
     .replace(/\b[A-Z]{6,}\b/g, (word) => word.toLowerCase()) // headings: "EXPERIENCE"
     .replace(/[*_`#|]+/g, " ")                            // any stray symbols
     .replace(/\s*(?:-+>|=+>|→|⟶|⇒|➜|➔|➝|➞|⮕|»)\s*/g, " to ")   // arrows read as "to"
@@ -482,10 +515,14 @@ function speak(text, button, onDone) {
   }
   window.speechSynthesis.cancel();
   if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
-  const utterance = new SpeechSynthesisUtterance(speechText(text));
   const voice = personaVoice();
+  const utterance = new SpeechSynthesisUtterance(speechText(text, isPhoneVoice(voice)));
   if (voice) utterance.voice = voice;
-  utterance.pitch = persona.value === "female" ? 1.08 : 0.96;
+  // No voice of the right kind on this device (common on phones, which often
+  // have only a female voice): shift the pitch so the persona still sounds right.
+  const matched = voice && voiceKind(voice) === persona.value;
+  if (persona.value === "female") utterance.pitch = matched ? 1.08 : 1.3;
+  else utterance.pitch = matched ? 0.96 : 0.62;
   utterance.lang = "en-IN";
   utterance.rate = 0.96;
   utterance.onend = () => {
@@ -506,6 +543,57 @@ function speak(text, button, onDone) {
 document.querySelectorAll(".speech-button").forEach((button) => {
   const text = button.closest(".chat-message").querySelector(".message-content, p").textContent;
   button.addEventListener("click", () => speak(text, button));
+  button.after(copyButton(button.closest(".chat-message").querySelector(".message-content, p")));
+});
+
+// ---- Download the chat as a PDF (header with Priyojit's details, page footer) -------
+const chatExportButton = document.querySelector("#chat-export");
+
+function chatTranscript() {
+  return [...chatMessages.querySelectorAll(".chat-message.user-message, .chat-message.assistant-message")]
+    .filter((message) => !message.classList.contains("is-error"))
+    .map((message) => {
+      const role = message.classList.contains("user-message") ? "user" : "assistant";
+      const saved = transcriptData.get(message);
+      const content = message.querySelector(".message-content, p");
+      const text = (saved ? saved.text : content ? content.textContent : "").trim().slice(0, 6000);
+      const sources = saved ? saved.sources.map(({ id, page, quote }) => ({ id, page, quote: (quote || "").slice(0, 600) })) : [];
+      return { role, text, sources };
+    })
+    .filter((message) => message.text)
+    .slice(-80);
+}
+
+chatExportButton.addEventListener("click", () => {
+  const messages = chatTranscript();
+  if (!messages.length) return;
+  chatExportButton.disabled = true;
+  chatExportButton.classList.add("is-busy");
+  fetch("/api/chat/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  })
+    .then((response) => {
+      if (!response.ok) throw new Error("Could not create the PDF.");
+      return response.blob();
+    })
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "Priyojit-Chakraborty-chat.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      playSfx("done");
+    })
+    .catch(() => playSfx("sorry"))
+    .finally(() => {
+      chatExportButton.disabled = false;
+      chatExportButton.classList.remove("is-busy");
+    });
 });
 
 const chatOffline = document.querySelector("#chat-offline");
@@ -859,7 +947,67 @@ function appendInlineMarkdown(container, text, sourceMap) {
   container.append(document.createTextNode(text.slice(cursor)));
 }
 
+// "[S1, S2,S3]", "[S1-S3]", "[S1] [S2]" -> "[S1][S2][S3]" (one link per marker).
+function normalizeCitations(text) {
+  return String(text)
+    .replace(/\[\s*([SP])\s*(\d+)((?:\s*(?:,|;|-|–|—|and|&)\s*(?:[SP]\s*)?\d+)*)\s*\]/g, (_m, kind, first, rest) => {
+      const markers = [`${kind}${first}`];
+      let lastKind = kind;
+      let last = Number(first);
+      for (const [, sep, itemKind, num] of rest.matchAll(/(,|;|-|–|—|and|&)\s*(?:([SP])\s*)?(\d+)/g)) {
+        const k = itemKind || lastKind;
+        const n = Number(num);
+        if (/[-–—]/.test(sep) && k === lastKind && n > last && n - last <= 12) {
+          for (let step = last + 1; step <= n; step += 1) markers.push(`${k}${step}`);
+        } else {
+          markers.push(`${k}${n}`);
+        }
+        lastKind = k;
+        last = n;
+      }
+      return [...new Set(markers)].map((marker) => `[${marker}]`).join("");
+    })
+    .replace(/(\[[SP]\d+\])\s+(?=\[[SP]\d+\])/g, "$1");
+}
+
+// What each answer said (Markdown + sources), for the chat PDF export.
+const transcriptData = new WeakMap();
+
+function copyButton(content) {
+  const button = document.createElement("button");
+  button.className = "copy-button";
+  button.type = "button";
+  button.textContent = "⧉ Copy";
+  button.setAttribute("aria-label", "Copy this answer");
+  button.addEventListener("click", () => {
+    const text = (content.innerText || content.textContent || "").replace(/\s*↗/g, "").trim();
+    const done = (label) => {
+      button.textContent = label;
+      window.setTimeout(() => { button.textContent = "⧉ Copy"; }, 1600);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => done("✓ Copied"), () => done("Copy failed"));
+    } else {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      done(ok ? "✓ Copied" : "Copy failed");
+    }
+    playSfx("done");
+  });
+  return button;
+}
+
 function renderMarkdown(container, text, sources = []) {
+  text = normalizeCitations(text);
+  const message = container.closest(".chat-message");
+  if (message) transcriptData.set(message, { text, sources });
   const sourceMap = new Map(sources.map((source) => [source.id, source]));
   container.replaceChildren();
   const lines = text.split(/\r?\n/);
@@ -1897,16 +2045,36 @@ const persona = { value: localStorage.getItem("chat-persona") === "female" ? "fe
 const FEMALE_VOICE = /female|woman|zira|heera|neerja|swara|kalpana|veena|samantha|victoria|karen|moira|tessa|fiona|susan|hazel|aria|jenny|sonia|libby|natasha|catherine|salli|joanna|kendra|kimberly|raveena|aditi|google uk english female/i;
 const MALE_VOICE = /\bmale\b|\bman\b|david|mark|ravi|prabhat|madhur|hemant|daniel|alex|fred|george|guy|ryan|thomas|rishi|james|brian|matthew|joey|justin|google uk english male/i;
 
+// Android's Google voices are named "English (India)" etc.; their kind is only in
+// the voice id ("en-in-x-end-local"). Known male and female ids:
+const ANDROID_MALE_VOICE = /-x-(?:iom|iol|tpd|gbd|rjs|gbb|end|ene|aub|aud)\b/i;
+const ANDROID_FEMALE_VOICE = /-x-(?:sfg|tpc|tpf|iob|iog|gba|gbc|gbg|ahp|cxx|ena|afh|aua|auc)\b/i;
+
+function voiceKind(voice) {
+  const id = `${voice.name} ${voice.voiceURI || ""}`;
+  if (/female|woman/i.test(id) || ANDROID_FEMALE_VOICE.test(id)) return "female";
+  if (/\bmale\b|\bman\b/i.test(id) || ANDROID_MALE_VOICE.test(id)) return "male";
+  if (FEMALE_VOICE.test(voice.name)) return "female";
+  if (MALE_VOICE.test(voice.name)) return "male";
+  return null;
+}
+
+function isPhoneVoice(voice) {
+  return /Android/i.test(navigator.userAgent) || Boolean(voice && /-x-|android/i.test(`${voice.name} ${voice.voiceURI || ""}`));
+}
+
 function personaVoice() {
   if (!("speechSynthesis" in window)) return null;
   const voices = window.speechSynthesis.getVoices().filter((voice) => /^en/i.test(voice.lang));
   if (!voices.length) return null;
-  const wanted = persona.value === "female" ? FEMALE_VOICE : MALE_VOICE;
-  const other = persona.value === "female" ? MALE_VOICE : FEMALE_VOICE;
-  const matches = voices.filter((voice) => wanted.test(voice.name) && !(persona.value === "female" && /\bmale\b/i.test(voice.name) && !/female/i.test(voice.name)));
-  const pool = matches.length ? matches : voices.filter((voice) => !other.test(voice.name));
+  const matches = voices.filter((voice) => voiceKind(voice) === persona.value);
+  // No voice of this kind: any voice not clearly of the other kind (the pitch
+  // is shifted in speak()).
+  const other = persona.value === "female" ? "male" : "female";
+  const pool = matches.length ? matches : voices.filter((voice) => voiceKind(voice) !== other);
+  const choices = pool.length ? pool : voices;
   // Prefer Indian English, then any English voice of that kind.
-  return pool.find((voice) => /en[-_]IN/i.test(voice.lang)) || pool[0] || null;
+  return choices.find((voice) => /en[-_]IN/i.test(voice.lang)) || choices[0] || null;
 }
 if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); // starts loading voices
 

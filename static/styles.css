@@ -286,6 +286,9 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 .chat-notice a { color: #acbc82; }
 .speech-button { display: block; margin-top: 7px; padding: 3px 6px; border: 1px solid rgba(196,210,141,.2); background: transparent; color: var(--accent); font: 8px var(--mono); cursor: pointer; }
 .speech-button:hover, .speech-button:focus-visible { border-color: var(--accent); outline: none; }
+.speech-button, .copy-button { display: inline-block; margin-right: 6px; }
+.copy-button { margin-top: 7px; padding: 3px 6px; border: 1px solid rgba(196,210,141,.2); background: transparent; color: var(--accent); font: 8px var(--mono); cursor: pointer; }
+.copy-button:hover, .copy-button:focus-visible { border-color: var(--accent); outline: none; }
 .citation-link { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline: 2px; border: 1px solid rgba(196,210,141,.55); border-radius: 50%; color: var(--accent); font: 10px var(--mono); line-height: 1; text-decoration: none; vertical-align: 1px; }
 .citation-link:hover, .citation-link:focus-visible { background: var(--accent); color: var(--dark); outline: 2px solid rgba(196,210,141,.3); outline-offset: 2px; }
 .contact-section { padding-block: 90px 70px; text-align: center; }
@@ -640,8 +643,11 @@ html.chat-is-open .update-notice { bottom: calc(16px + env(safe-area-inset-botto
 }
 
 /* ---- Sound toggle ---------------------------------------------------------------- */
-.chat-sound { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: #b6c0b9; cursor: pointer; }
-.chat-sound svg { width: 15px; height: 15px; fill: currentColor; }
+.chat-sound, .chat-export { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: #b6c0b9; cursor: pointer; }
+.chat-sound svg, .chat-export svg { width: 15px; height: 15px; fill: currentColor; }
+.chat-export:hover, .chat-export:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.chat-export.is-busy { opacity: .5; cursor: progress; }
+@media (max-width: 560px) { .chat-export { width: 40px; height: 40px; } .chat-export svg { width: 18px; height: 18px; } }
 .chat-sound .sound-off, .chat-sound[aria-pressed="false"] .sound-on { display: none; }
 .chat-sound[aria-pressed="false"] .sound-off { display: block; }
 .chat-sound:hover, .chat-sound:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
@@ -1109,3 +1115,25 @@ html[data-persona="female"] .persona-female { display: inline; color: #f0a6c8; }
 @media (prefers-reduced-motion: reduce) {
   .agent-harness, .agent-harness * { animation: none !important; transition: none !important; }
 }
+
+/* ---- Chat info: one line ("Every session starts…"), details on hover / tap ---------- */
+.chat-info { flex: none; border-bottom: 1px solid var(--line); background: rgba(196,210,141,.05); cursor: help; outline: none; }
+.chat-info .chat-session-note { border-bottom: 0; background: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-widget .chat-info .chat-models { display: none; border-bottom: 0; padding-top: 0; }
+.chat-info:hover .chat-session-note, .chat-info:focus .chat-session-note, .chat-info:focus-within .chat-session-note { white-space: normal; }
+.chat-widget .chat-info:hover .chat-models, .chat-widget .chat-info:focus .chat-models, .chat-widget .chat-info:focus-within .chat-models { display: grid; }
+.chat-info:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* ---- Photo in place of the "PC." wordmark (top left) ------------------------------- */
+.wordmark-photo { display: inline-flex; line-height: 0; }
+.wordmark-photo img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: transform .2s ease; }
+.wordmark-photo:hover img, .wordmark-photo:focus-visible img { transform: scale(1.06); }
+@media (max-width: 560px) { .wordmark-photo img { width: 34px; height: 34px; } }
+
+/* ---- Chat header: room for download, sound, persona and minimise ----------------- */
+.chat-widget .chat-head { gap: 6px; }
+.chat-widget .chat-head > div:nth-child(2) { min-width: 0; }
+.chat-widget .chat-head > div:nth-child(2) { align-items: flex-start; gap: 3px; }
+.chat-widget .chat-head .chat-session-usage { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chat-widget .chat-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-widget .chat-head > button { flex: none; }

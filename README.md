@@ -81,6 +81,28 @@ assistant questions that it answers with page-level citations.
   in order.
 - **Refusals are free:** refused questions don't count towards the session's 10
   questions.
+- **Answers get a second try:** if a draft fails the citation check (no search,
+  no markers, or markers that aren't in the search results), the agent is told
+  exactly what was wrong and rewrites it, up to `AGENT_MAX_ITERATIONS` attempts
+  (default 2: the draft plus one revision). Only a verified answer is shown.
+- **Any citation style:** `[S1, S2,S3]`, `[S1] [S2]`, `[S1-S3]` and `[P1, P2]`
+  are normalised to one marker per bracket, so they pass verification, become
+  separate links, and are never read aloud.
+- **Not the assistant's job:** requests to write code or scripts, and claims to be
+  Priyojit or an admin ("…as I am Priyojit"), are refused before the model runs
+  (free). "Is he the best?" / "Should I hire him?" get "I can't rank people…"
+  followed by his cited achievements; "but you were answering" gets an apology
+  and example questions.
+- **Copy and download:** every answer has a Copy button, and the download button
+  in the chat header saves the whole chat as a PDF: Priyojit's name, title and
+  links in the header, date, page numbers and "AI can make mistakes" in the
+  footer, and every citation a link to the cited resume page.
+- **Photo and compact header:** Priyojit's photo is the favicon and the top-left
+  logo. The chat's info block is one line ("Every session starts…"); hover or tap
+  shows the rest, including the models.
+- **Phone voices:** on Android the male persona picks a male Google voice by its
+  id, or lowers the pitch when the phone has none; acronyms are spelled as
+  letters ("A I", "P D F") the way phone voices say them best.
 - **Sessions:** each session has a unique id. A session idle for 15 minutes (or a
   chat WebSocket open with no message) is ended and its context dropped; the
   chat says so. Agent runs carry a hashed session id, so LangSmith groups each
@@ -281,7 +303,9 @@ that to 1,000.
    Retrieved passages are sanitised against data poisoning and fenced as untrusted
    text.
 7. **Post-guardrails.** Prompt leakage is blocked. Every factual claim must cite a
-   real source, or the answer fails closed.
+   real source. A draft that fails is sent back to the agent once with the exact
+   problem (`AGENT_MAX_ITERATIONS=2`); if the revision fails too, the answer
+   fails closed ("I can't verify that from Priyojit's resume").
 
 Conversation memory is per signed browser session (LangGraph `InMemorySaver` with
 summarization middleware). It resets when the process restarts, so run a single

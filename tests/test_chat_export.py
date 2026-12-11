@@ -1,0 +1,101 @@
+"""Chat transcript PDF: header and footer details, safe links, citations."""
+
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+
+import app.main as main_module
+from app.chat_export import ChatExport, build_chat_pdf
+
+BASE = "https://example.onrender.com"
+
+
+def _export(text: str, sources: list[dict] | None = None) -> ChatExport:
+    return ChatExport.model_validate(
+        {
+            "messages": [
+                {"role": "user", "text": "Is he the best? — tell me about RAG"},
+                {"role": "assistant", "text": text, "sources": sources or []},
+            ]
+        }
+    )
+
+
+def _links(data: bytes) -> list[str]:
+    reader = PdfReader(io.BytesIO(data))
+    return [
+        annotation.get_object()["/A"]["/URI"]
+        for page in reader.pages
+        for annotation in page.get("/Annots", [])
+        if annotation.get_object().get("/A")
+    ]
+
+
+def test_pdf_has_header_footer_and_the_chat() -> None:
+    data = build_chat_pdf(_export("**Sr. AI Engineer** at EPAM [S1]", [{"id": "S1", "page": 1, "quote": "Senior"}]), BASE)
+    assert data.startswith(b"%PDF")
+    text = PdfReader(io.BytesIO(data)).pages[0].extract_text()
+    assert "Priyojit Chakraborty" in text and "Senior AI Engineer" in text
+    assert "Page 1 of 1" in text and "AI can make mistakes" in text
+    assert "You asked" in text and "Resume assistant" in text and "Sr. AI Engineer" in text
+    links = _links(data)
+    assert f"{BASE}/" in links and f"{BASE}/api/resume/download" in links
+    assert any("linkedin.com/in/priyojit" in link for link in links)
+    assert f"{BASE}/resume/viewer?page=1&quote=Senior" in links
+
+
+def test_only_safe_links_are_kept_and_grouped_citations_link() -> None:
+    text = (
+        "See [LinkedIn](https://www.linkedin.com/in/x), [bad](javascript:alert) and "
+        "[plain](http://insecure.example) and [PDF](/api/resume/download). Skills [S1, S2]."
+    )
+    sources = [{"id": "S1", "page": 1}, {"id": "S2", "page": 2}]
+    links = _links(build_chat_pdf(_export(text, sources), BASE))
+    assert "https://www.linkedin.com/in/x" in links
+    assert not any(link.startswith(("javascript", "http://")) for link in links)
+    assert sum("/resume/viewer?page=" in link for link in links) == 2
+
+
+def test_long_chats_span_pages() -> None:
+    export = ChatExport.model_validate(
+        {"messages": [{"role": "assistant", "text": "Line of text. " * 300} for _ in range(6)]}
+    )
+    reader = PdfReader(io.BytesIO(build_chat_pdf(export, BASE)))
+    assert len(reader.pages) > 1
+    assert f"Page 2 of {len(reader.pages)}" in reader.pages[1].extract_text()
+
+
+def test_export_endpoint_returns_a_pdf_download() -> None:
+    client = TestClient(main_module.app)
+    response = client.post(
+        "/api/chat/export",
+        json={"messages": [{"role": "assistant", "text": "Hello [S1]", "sources": [{"id": "S1", "page": 1}]}]},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert "Priyojit-Chakraborty-chat.pdf" in response.headers["content-disposition"]
+    assert response.content.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"messages": []},
+        {"messages": [{"role": "system", "text": "x"}]},
+        {"messages": [{"role": "user", "text": "x" * 7000}]},
+        {"messages": [{"role": "user", "text": "x"}] * 81},
+    ],
+)
+def test_export_rejects_bad_transcripts(payload: dict) -> None:
+    assert TestClient(main_module.app).post("/api/chat/export", json=payload).status_code == 422
+
+
+def test_export_is_same_origin_only() -> None:
+    response = TestClient(main_module.app).post(
+        "/api/chat/export",
+        json={"messages": [{"role": "user", "text": "hi"}]},
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert response.status_code == 403

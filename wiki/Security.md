@@ -4,9 +4,10 @@
 
 | Stage | Checks |
 | --- | --- |
-| Pre (user input) | Strip invisible characters; redact emails, phone numbers and card numbers; block jailbreaks, indirect injections and SQL injection |
+| Pre (user input) | Strip invisible characters; redact emails, phone numbers and card numbers; block jailbreaks, indirect injections and SQL injection; refuse requests to write code and claims to be Priyojit or an admin (a chat can't verify identity) |
 | Retrieval | Sanitize resume passages against data poisoning and fence them as untrusted text |
-| Post (answer) | Block prompt leakage; every claim must cite a real source, or the answer fails closed |
+| Post (answer) | Block prompt leakage; every claim must cite a real source (grouped markers like `[S1, S2]` are normalised first). A failing draft goes back to the agent once with the exact problem (`AGENT_MAX_ITERATIONS=2`), then the answer fails closed |
+| Chat PDF export | Built from the transcript the page sends, same-origin only, at most 80 messages of 6,000 characters; only https and same-site links are kept; nothing is stored |
 
 LangChain PII middleware also redacts inside the agent loop.
 

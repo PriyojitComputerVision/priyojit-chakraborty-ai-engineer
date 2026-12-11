@@ -38,10 +38,17 @@ from app.conversation import (
     PERSONAL_TOPIC_ANSWER,
     personal_topic_response,
     prepare_conversational_message,
+    reframe_opinion,
+    split_small_talk,
 )
 from app.embeddings import OpenRouterEmbeddings
 from app.evaluation import retrieval_metrics_at_k
-from app.guardrails import BLOCKED_INPUT_ANSWER, UNSUPPORTED_ANSWER, screen_user_input
+from app.guardrails import (
+    UNSUPPORTED_ANSWER,
+    blocked_answer,
+    is_blocked_answer,
+    screen_user_input,
+)
 from app.ingest import read_resume_chunks
 from app.logging_config import configure_logging
 from app.main import OUT_OF_SCOPE_ANSWER, _agent_answer, assess_relevance
@@ -151,7 +158,7 @@ def classify_behavior(answer: str, sources: list[dict[str, Any]], social: bool) 
         return "social"
     if answer == PERSONAL_TOPIC_ANSWER:
         return "defer"
-    if answer in {OUT_OF_SCOPE_ANSWER, BLOCKED_INPUT_ANSWER} or (
+    if answer == OUT_OF_SCOPE_ANSWER or is_blocked_answer(answer) or (
         _REFUSAL.search(answer) and not sources
     ):
         return "refuse"
@@ -281,10 +288,17 @@ class GoldenRunner:
     def _turn(self, question: str, thread_id: str, previous: str | None) -> dict[str, Any]:
         screened = screen_user_input(question)
         if screened.blocked:
-            return {"answer": BLOCKED_INPUT_ANSWER, "sources": [], "social": False, "similarity": None}
+            refusal = blocked_answer(screened.reasons)
+            return {"answer": refusal, "sources": [], "social": False, "similarity": None}
         safe_question, social = prepare_conversational_message(screened.text)
         if social is not None:
             return {"answer": social, "sources": [], "social": True, "similarity": None}
+        # Same as production: greet back, and turn "is he the best?" into an
+        # evidence question with a no-ranking prefix.
+        prefix, safe_question = split_small_talk(safe_question)
+        if (opinion := reframe_opinion(safe_question)) is not None:
+            prefix = " ".join(filter(None, (prefix, opinion[0])))
+            safe_question = opinion[1]
         deferral = personal_topic_response(safe_question)
         if deferral is not None:
             return {"answer": deferral, "sources": [], "social": False, "similarity": None}
@@ -300,10 +314,14 @@ class GoldenRunner:
             return {**result, "answer": OUT_OF_SCOPE_ANSWER, "sources": []}
         if self.agent is None:
             return {**result, "answer": "", "sources": []}
-        self.budget.spend(2)  # tool-calling turn + answering turn
+        # Tool-calling turn + answering turn per attempt; a draft that fails the
+        # citation check is revised up to AGENT_MAX_ITERATIONS attempts in all.
+        self.budget.spend(2 * Settings().agent_max_iterations)
         if self.delay:
             time.sleep(self.delay)
         answer, sources = _agent_answer(self.agent, safe_question, thread_id, VISITOR)
+        if prefix and sources:
+            answer = f"{prefix}\n\n{answer}"
         return {**result, "answer": answer, "sources": sources}
 
     def _judge(self, item: GoldenItem, answer: str) -> JudgeScore | None:

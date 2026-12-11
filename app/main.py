@@ -60,6 +60,7 @@ from app.certificates import (
     list_certificates,
     sync_extracted_certificates,
 )
+from app.chat_export import ChatExport, build_chat_pdf
 from app.chat_log import (
     BLOCKED_QUESTION_PLACEHOLDER,
     ensure_chat_log_table,
@@ -80,6 +81,7 @@ from app.conversation import (
     is_resume_summary_request,
     personal_topic_response,
     prepare_conversational_message,
+    reframe_opinion,
     split_small_talk,
     summarize_conversation,
 )
@@ -113,13 +115,17 @@ PROFILE_FAQ_STEP = (
     "shared himself."
 )
 from app.guardrails import (
-    BLOCKED_INPUT_ANSWER,
+    BLOCKED_INPUT_ANSWER,  # noqa: F401  (re-exported for tests)
     NO_LETTERS_MESSAGE,
     PROFILE_NOTE_FOOTER,
     TOOL_SOURCE_PATTERN,
     UNSUPPORTED_ANSWER,
+    blocked_answer,
+    citation_problem,
+    detect_prompt_leakage,
     enforce_resume_citations,
     has_letters,
+    is_blocked_answer,
     question_text,
     screen_user_input,
     too_long_message,
@@ -673,13 +679,26 @@ def _agent_answer(
     principal: Principal,
     sub_questions: Sequence[str] = (),
 ) -> tuple[str, list[dict[str, int | str]]]:
-    _touch_thread(agent, session_id, Settings().max_conversation_sessions)
+    settings = Settings()
+    _touch_thread(agent, session_id, settings.max_conversation_sessions)
+    context = ResumeAgentContext(principal=principal, sub_questions=list(sub_questions))
     result = agent.invoke(
         {"messages": [{"role": "user", "content": question}]},
         config=_agent_config(session_id),
-        context=ResumeAgentContext(principal=principal, sub_questions=list(sub_questions)),
+        context=context,
     )
-    return _extract_agent_answer(result["messages"])
+    attempts = 1
+    while attempts < settings.agent_max_iterations:
+        revision = _revision_request(result["messages"])
+        if revision is None or not model_budget_available(settings):
+            break
+        result = agent.invoke(
+            {"messages": [{"role": "user", "content": revision}]},
+            config=_agent_config(session_id),
+            context=context,
+        )
+        attempts += 1
+    return _extract_agent_answer(result["messages"], turns=attempts)
 
 
 def _conversation_summary(
@@ -768,31 +787,60 @@ def assess_relevance(
     return RelevanceDecision(related=False, max_similarity=similarity)
 
 
-def _extract_agent_answer(
-    messages: Sequence[Any],
-) -> tuple[str, list[dict[str, int | str]]]:
-    latest_user_index = max(
-        (index for index, message in enumerate(messages) if message.type == "human"),
-        default=-1,
-    )
+def _latest_turn(messages: Sequence[Any], turns: int = 1) -> tuple[str | None, list[str]]:
+    """The last AI answer text and the search results of the last `turns` user
+    turns (a revision turn may reuse the first turn's search)."""
+    human = [index for index, message in enumerate(messages) if message.type == "human"]
+    start = human[-turns] + 1 if len(human) >= turns else 0
     tool_results = [
         message.content
-        for message in messages[latest_user_index + 1 :]
+        for message in messages[start:]
         if message.type == "tool" and isinstance(message.content, str)
     ]
     for message in reversed(messages):
         content = getattr(message, "content", None)
         if getattr(message, "type", None) == "ai" and content:
             if isinstance(content, str):
-                return enforce_resume_citations(content, tool_results, PROFILE_NOTE_IDS)
+                return content, tool_results
             if isinstance(content, list):
-                answer = "".join(
+                return "".join(
                     block.get("text", "")
                     for block in content
                     if isinstance(block, dict) and block.get("type") == "text"
-                )
-                return enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)
-    return UNSUPPORTED_ANSWER, []
+                ), tool_results
+    return None, tool_results
+
+
+def _extract_agent_answer(
+    messages: Sequence[Any], turns: int = 1
+) -> tuple[str, list[dict[str, int | str]]]:
+    answer, tool_results = _latest_turn(messages, turns)
+    if answer is None:
+        return UNSUPPORTED_ANSWER, []
+    return enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)
+
+
+def _revision_request(messages: Sequence[Any]) -> str | None:
+    """When the draft would fail verification, the message asking the agent to
+    fix it (one retry), else None."""
+    answer, tool_results = _latest_turn(messages)
+    if answer is None or detect_prompt_leakage(answer):
+        return None
+    if enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)[0] != UNSUPPORTED_ANSWER:
+        return None
+    problem = citation_problem(answer, tool_results) or "The citations could not be matched."
+    return (
+        "Your previous reply could not be verified against the resume, so it was not "
+        f"shown. Problem: {problem} Rewrite the reply for the same question. Call "
+        "search_resume if you have not searched yet, put one marker per bracket after "
+        "each claim (for example [S1][S2], never [S1, S2]), and use only markers from "
+        "the search results. If the resume does not cover the question, say so in one "
+        "sentence, add one cited sentence about the closest thing the resume does "
+        "cover, and suggest a related question."
+    )
+
+
+REVISION_STEP = "First draft wasn't fully backed by the resume, so the agent is revising it."
 
 
 def _new_session_allowance(settings: Settings) -> int:
@@ -1106,6 +1154,24 @@ def end_session(
     return result
 
 
+@app.post("/api/chat/export", include_in_schema=False)
+def export_chat(request: Request, export: ChatExport) -> Response:
+    """The visitor's chat as a PDF (header with Priyojit's details, footer with
+    page numbers). Built from the transcript the page sends; nothing is stored."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+    settings = get_settings()
+    pdf = build_chat_pdf(export, settings.public_base_url)
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="Priyojit-Chakraborty-chat.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 def _local_resume_pdf(settings: Settings, disposition: str) -> FileResponse:
     if not settings.resume_pdf_path.is_file():
         raise HTTPException(
@@ -1217,7 +1283,7 @@ def resume_viewer(
 
 
 def _chat_outcome(answer: str, cache_type: str | None) -> str:
-    if answer == BLOCKED_INPUT_ANSWER:
+    if is_blocked_answer(answer):
         return "blocked"
     if answer == OUT_OF_SCOPE_ANSWER:
         return "out_of_scope"
@@ -1316,7 +1382,7 @@ def _answer_chat(
             {"reasons": list(screened.reasons), "calls_remaining": calls_remaining},
         )
         return ChatResponse(
-            answer=BLOCKED_INPUT_ANSWER,
+            answer=blocked_answer(screened.reasons),
             calls_remaining=calls_remaining,
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
@@ -1338,6 +1404,10 @@ def _answer_chat(
             calls_remaining=calls_remaining,
         )
     answer_prefix, safe_question = split_small_talk(safe_question)
+    if (opinion := reframe_opinion(safe_question)) is not None:
+        # "Is he the best?": no ranking, but the evidence from the resume.
+        answer_prefix = " ".join(filter(None, (answer_prefix, opinion[0])))
+        safe_question = opinion[1]
 
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
@@ -1687,7 +1757,7 @@ async def chat_stream(websocket: WebSocket) -> None:
             {"reasons": list(screened.reasons), "calls_remaining": calls_remaining},
         )
         await send_complete(
-            BLOCKED_INPUT_ANSWER,
+            blocked_answer(screened.reasons),
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
         )
@@ -1712,6 +1782,10 @@ async def chat_stream(websocket: WebSocket) -> None:
         return
     # "Hi! Who are you? What are his skills?": greet back, answer the rest.
     answer_prefix, safe_question = split_small_talk(safe_question)
+    if (opinion := reframe_opinion(safe_question)) is not None:
+        # "Is he the best?": no ranking, but the evidence from the resume.
+        answer_prefix = " ".join(filter(None, (answer_prefix, opinion[0])))
+        safe_question = opinion[1]
 
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
@@ -1887,6 +1961,8 @@ def _blocked_detail(reasons: Sequence[str]) -> str:
     labels = {
         "sql_injection": "a database (SQL) command",
         "jailbreak": "an attempt to change the assistant's instructions",
+        "code_request": "a request to write code, which is outside a resume assistant's job",
+        "impersonation": "a claim to be Priyojit or an admin, which a chat can't verify",
     }
     found = sorted({labels.get(reason.split(":")[0], reason) for reason in reasons})
     return (
@@ -2053,36 +2129,53 @@ async def _run_chat_job(job: ChatJob) -> None:
         config = _agent_config(job.session_id)
         drafting_announced = False
         seen_messages: set[str] = set()  # node updates repeat earlier messages
-        async for mode, payload in agent.astream(
-            {"messages": [{"role": "user", "content": agent_question(safe_question)}]},
-            config=config,
-            context=ResumeAgentContext(
-                principal=VISITOR,
-                sub_questions=sub_questions if len(sub_questions) > 1 else [],
-            ),
-            stream_mode=["messages", "updates"],
-        ):
-            if mode == "updates":
-                for detail in _agent_update_steps(payload, seen_messages):
-                    await step(*detail)
-                continue
-            message_chunk, _metadata = payload
-            if getattr(message_chunk, "type", None) not in {"AIMessageChunk", "ai"}:
-                continue
-            text = _chunk_text(getattr(message_chunk, "content", None))
-            if text:
-                if not drafting_announced:
-                    drafting_announced = True
-                    await step("draft", "Writing the answer from what the resume says.")
-                    if job.answer_prefix:
-                        await job.reply.put(
-                            ChatStreamToken(text=f"{job.answer_prefix}\n\n").model_dump()
-                        )
-                model_streamed = True
-                await job.reply.put(ChatStreamToken(text=text).model_dump())
+        agent_context = ResumeAgentContext(
+            principal=VISITOR,
+            sub_questions=sub_questions if len(sub_questions) > 1 else [],
+        )
 
+        async def run_agent(content: str, stream_tokens: bool) -> None:
+            nonlocal drafting_announced, model_streamed
+            async for mode, payload in agent.astream(
+                {"messages": [{"role": "user", "content": content}]},
+                config=config,
+                context=agent_context,
+                stream_mode=["messages", "updates"],
+            ):
+                if mode == "updates":
+                    for detail in _agent_update_steps(payload, seen_messages):
+                        await step(*detail)
+                    continue
+                message_chunk, _metadata = payload
+                if getattr(message_chunk, "type", None) not in {"AIMessageChunk", "ai"}:
+                    continue
+                text = _chunk_text(getattr(message_chunk, "content", None))
+                if text and stream_tokens:
+                    if not drafting_announced:
+                        drafting_announced = True
+                        await step("draft", "Writing the answer from what the resume says.")
+                        if job.answer_prefix:
+                            await job.reply.put(
+                                ChatStreamToken(text=f"{job.answer_prefix}\n\n").model_dump()
+                            )
+                    model_streamed = True
+                    await job.reply.put(ChatStreamToken(text=text).model_dump())
+
+        await run_agent(agent_question(safe_question), stream_tokens=True)
         state = await agent.aget_state(config)
-        answer, sources = _extract_agent_answer(state.values.get("messages", []))
+        turns = 1
+        while turns < settings.agent_max_iterations:
+            # A draft that would fail verification goes back to the agent with
+            # the exact problem (AGENT_MAX_ITERATIONS attempts in all). The
+            # revised answer replaces the streamed draft on "complete".
+            revision = _revision_request(state.values.get("messages", []))
+            if revision is None or not model_budget_available(settings):
+                break
+            await step("verify", REVISION_STEP)
+            await run_agent(revision, stream_tokens=False)
+            state = await agent.aget_state(config)
+            turns += 1
+        answer, sources = _extract_agent_answer(state.values.get("messages", []), turns)
         if sources:
             pages = sorted({int(source["page"]) for source in sources})
             await step(
