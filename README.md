@@ -463,7 +463,7 @@ How it fits the platform:
 - **Free plan:** the service would sleep after 15 minutes idle, and the next
   visit would take ~30–60 s. The workflow
   [`keep-awake.yml`](./.github/workflows/keep-awake.yml) pings `/api/health`
-  every 10 minutes to prevent that. Set the repository variable `RENDER_URL`
+  every 5 minutes to prevent that. Set the repository variable `RENDER_URL`
   (Settings → Secrets and variables → Actions → Variables) to enable it. One
   always-on service uses ~744 of Render's 750 free hours a month. In-memory
   conversations still reset on deploys; contact messages, the index, caches and
