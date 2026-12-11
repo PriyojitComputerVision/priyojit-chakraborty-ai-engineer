@@ -121,6 +121,10 @@ services:
         value: "2"
       - key: CHAT_QUEUE_CAPACITY
         value: "10"
+      - key: MODEL_RETRY_ATTEMPTS
+        value: "2"
+      - key: TOOL_RETRY_ATTEMPTS
+        value: "2"
       - key: MAX_CONVERSATION_SESSIONS
         value: "200"
 

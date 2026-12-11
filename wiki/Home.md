@@ -27,10 +27,13 @@ citations.
   GitHub Actions CD workflow once CI passes.
 - **Limits:** 10 questions per visitor session (refusals are free), 150
   OpenRouter calls per day site-wide across three keys (refills 00:00 UTC, 5:30 AM
-  IST); sessions end after 15 minutes idle.
+  IST), stored in Postgres so deploys don't reset it; sessions end after 15
+  minutes idle.
 - **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
   reads answers aloud, splits multi-part questions, and is started by a traffic
-  policeman "agent harness".
+  policeman "agent harness". A postman delivers queued questions, a fever shows
+  failures, and an "agent family" door introduces the whole team, with a bouncer
+  guarding it while the chat is busy or closed for the day.
 
 The [README](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer#readme) is the
 full reference. This wiki explains how the parts fit together.

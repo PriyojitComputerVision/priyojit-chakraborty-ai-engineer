@@ -27,7 +27,7 @@ flowchart TD
         WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session 5/5?"}
         GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
         GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
-        PRE --> Q[["Kafka-style queue chat.requests<br/>partition = session · offsets · backpressure"]]
+        PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
         Q --> SOCIAL{"Greeting or<br/>personal topic?"}
         SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
         SOCIAL -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
@@ -75,9 +75,13 @@ flowchart TD
 | Module | Role |
 | --- | --- |
 | `app/main.py` | Routes, middleware, chat flow, WebSocket streaming |
-| `app/agent.py` | LangChain agent, middleware (summarization, PII, call limits) |
+| `app/agent.py` | Async LangChain agent and `search_resume` tool; middleware: summarization (20k tokens, keep 10, resume-only prompt), PII, call limits, model retries |
+| `app/resilience.py` | Which errors are transient; tenacity retry policies; `ModelRetryMiddleware` |
+| `app/call_tally.py` | Counts each answer's LLM requests by kind (embedding, model, summary, revision, retry, key switch) |
+| `app/key_pool.py` | Three OpenRouter keys: picks the one with most left, rotates on 429, persists counts |
+| `app/usage_store.py` | `openrouter_key_usage` table: requests per key per UTC day |
 | `app/retrieval.py` | Hybrid search (pgvector cosine + full text, RRF), semantic cache |
-| `app/message_queue.py` | Kafka-style broker: topic, partitions keyed by session, offsets, backpressure |
+| `app/message_queue.py` | FIFO broker: one queue, N consumers, per-session order, offsets, backpressure, dead-letter queue |
 | `app/guardrails.py` | Pre-, retrieval- and post-guardrails |
 | `app/sql_guard.py` | sqlglot AST check on every SQL statement |
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
@@ -85,7 +89,7 @@ flowchart TD
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
 | `app/admin.py` | Admin panel |
 | `app/certificates.py` | Pydantic v2 extraction, approval, safe icon proxy |
-| `app/usage.py` | Daily budget in IST, provider-exhausted state |
+| `app/usage.py` | Daily budget (UTC day), provider-exhausted state |
 | `app/load_shedding.py` | Memory-aware HTTP 429 |
 | `app/crawl_protection.py` | robots.txt, sitemap, X-Robots-Tag, bot blocking |
 | `app/drift.py` | Embedding, data and model drift checks and verdict |
@@ -94,7 +98,7 @@ flowchart TD
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks + vectors, semantic cache, daily counter, contacts, certificates, audit events | Yes |
+| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
 | Container disk | Bundled PDF (replaced from storage on start if newer) | No |
@@ -104,9 +108,10 @@ flowchart TD
 1. The WebSocket accepts a question and checks the update, daily-limit and memory
    states. A refusal at this point costs the visitor nothing.
 2. One of the session's 10 questions is reserved (given back if the question is refused), and the input is screened.
-3. The question is produced to `chat.requests`, and the visitor sees their
-   position in the queue.
-4. The partition consumer runs the scope gate, then the caches. If both miss, the
+3. The question is produced to the FIFO queue `chat.requests`, and the visitor
+   sees their position (the postman). A question that fails twice or waits more
+   than 5 minutes is dead-lettered and the visitor gets an apology (not counted).
+4. A consumer runs the scope gate, then the caches. If both miss, the
    agent streams tokens and thought-process steps back to the visitor.
 5. Citations are verified, the answer is cached, and an audit event is written
    (it never contains the question or answer text).

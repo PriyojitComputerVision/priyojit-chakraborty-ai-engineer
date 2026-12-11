@@ -211,6 +211,16 @@ function cartoonFigure(kind) {
       svgPart("path", { d: "M41.4 28 L41 25.6 M43.2 27.5 L43.2 25 M45 28 L45.4 25.6" }, "gesture-finger"),
     );
     parts.push(arm);
+  } else if (kind === "bouncer") {
+    // Shaved head, dark glasses, earpiece, black tee and folded arms.
+    parts.push(
+      svgPart("path", { d: "M16.5 19.4 L22.6 19.4 L22 23.4 L17 23.4 Z M25.4 19.4 L31.5 19.4 L31 23.4 L26 23.4 Z M22.6 20 L25.4 20" }, "bouncer-shades"),
+      svgPart("path", { d: "M35.6 23.5 C37.6 25.5 37.6 29 35 31.5" }, "bouncer-wire"),
+      svgPart("circle", { cx: "35.6", cy: "22.6", r: "1.2" }, "bouncer-earpiece"),
+      svgPart("path", { d: "M11 46 C16 42.5 32 42.5 37 46 L37 50 C32 47 16 47 11 50 Z" }, "bouncer-arms"),
+      svgPart("path", { d: "M17 43.6 L22 47 M31 43.6 L26 47" }, "bouncer-fold"),
+      svgPart("path", { d: "M18 40.5 L21 40.5 M27 40.5 L30 40.5" }, "bouncer-badge"),
+    );
   } else {
     // A raised hand: the visitor is asking.
     parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
@@ -764,6 +774,7 @@ function setChatbotAvailable(available, message) {
   chatForm.querySelector("button").disabled = true;
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   document.documentElement.classList.add("assistant-asleep");
+  if (typeof lockChatDoor === "function") lockChatDoor();
   if (bedtimeShown) return;
   bedtimeShown = true;
   if (typeof wakeNudge === "function") wakeNudge();
@@ -1582,10 +1593,17 @@ const chatWidget = document.querySelector("#chat-widget");
 const chatLauncher = document.querySelector("#chat-launcher");
 
 function setChatOpen(open, { focus = true } = {}) {
+  // The assistant is down for the day: the chat door is locked and the bouncer
+  // says so (and shows the agent family instead).
+  if (open && chatWidget.hidden && document.documentElement.classList.contains("assistant-asleep")) {
+    if (typeof doorLocked === "function") doorLocked();
+    return;
+  }
   chatWidget.hidden = !open;
   chatLauncher.setAttribute("aria-expanded", String(open));
   chatLauncher.setAttribute("aria-label", open ? "Minimize the chat" : "Open the resume assistant chat");
   document.documentElement.classList.toggle("chat-is-open", open);
+  if (typeof syncAgentDoor === "function") syncAgentDoor(open);
   if (open) {
     chatMessages.scrollTop = chatMessages.scrollHeight;
     if (focus && !chatInput.disabled) chatInput.focus();
@@ -2552,3 +2570,241 @@ document.querySelectorAll("#chat-messages > .assistant-message").forEach((messag
   message.prepend(cartoonFigure("agent"));
   setMood(message, "happy");
 });
+
+// ---- The agent family door (bottom left) --------------------------------------------
+// Chat closed: the door opens on everyone who works behind the chat, lined up, each
+// explaining their job in their own voice. Chat open: the door stands ajar; a knock
+// gets an agent peeping out ("we're all working"), a Do Not Disturb sign on the
+// handle, the door eased shut and the bouncer on guard. Assistant down for the day:
+// the chat itself is a locked door with the bouncer beside it.
+const agentDoor = document.querySelector("#agent-door");
+const agentDoorButton = document.querySelector("#agent-door-button");
+const agentDoorBubble = document.querySelector("#agent-door-bubble");
+const familyDialog = document.querySelector("#agent-family-dialog");
+const familyLine = document.querySelector("#agent-family-line");
+const familyAllButton = document.querySelector("#agent-family-all");
+const randomName = (names) => names[Math.floor(Math.random() * names.length)];
+
+// Who is in the family, what they do, and how they sound.
+function agentFamily() {
+  const brother = chatState.agentName && BROTHER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(BROTHER_AGENTS);
+  const sister = chatState.agentName && SISTER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(SISTER_AGENTS);
+  return [
+    {
+      id: "cop", kind: "cop", name: "Officer Signal", role: "Traffic police",
+      voice: { kind: "male", pitch: 0.8, rate: 1.06 },
+      says: "I'm Officer Signal, the traffic police. I check every question at the gate: too long, off topic, or trying a trick, and I wave it away. Green light means it goes through.",
+    },
+    {
+      id: "postman", kind: "postman", name: "Percy", role: "Postman",
+      voice: { kind: "male", pitch: 1.2, rate: 1.12 },
+      says: "Hi, I'm Percy the postman. Questions wait in line, first come, first served, and I carry each one to the agents. If a letter can't be delivered, I put it in the dead letter box and tell you.",
+    },
+    {
+      id: "brother", kind: "agent", female: false, name: brother, role: "Resume agent",
+      voice: { kind: "male", pitch: 0.95, rate: 0.98 },
+      says: `I'm ${brother}, one of the brother agents. I read your question, search Priyojit's resume and answer with sources. When I'm tired, one of my brothers takes over.`,
+    },
+    {
+      id: "sister", kind: "agent", female: true, name: sister, role: "Resume agent",
+      voice: { kind: "female", pitch: 1.1, rate: 0.98 },
+      says: `And I'm ${sister}, one of the sister agents. Same job, same resume, different voice. If something goes wrong I'll tell you honestly, and your question won't be counted.`,
+    },
+    {
+      id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer",
+      voice: { kind: "male", pitch: 0.55, rate: 0.88 },
+      says: "Bruno. Bouncer. I guard the door. When the team is busy or the day's free calls are used up, nobody gets in. Nothing personal.",
+    },
+  ];
+}
+
+// A voice of the wanted kind; a different one per member where the device has several.
+function familyVoice(kind, index) {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices().filter((voice) => /^en/i.test(voice.lang));
+  const matches = voices.filter((voice) => voiceKind(voice) === kind);
+  const pool = matches.length ? matches : voices;
+  if (!pool.length) return null;
+  const ranked = [...pool].sort((a, b) => voiceQuality(b) - voiceQuality(a));
+  return ranked[index % ranked.length];
+}
+
+let familySpeaking = 0; // bumped to cancel a running "hear them all"
+
+function familySay(member, index, done) {
+  if (!("speechSynthesis" in window)) { if (done) done(); return; }
+  const voice = familyVoice(member.voice.kind, index);
+  const utterance = new SpeechSynthesisUtterance(speechText(member.says, voiceStyle(voice)));
+  if (voice) utterance.voice = voice;
+  // No voice of the right kind: the pitch carries the difference.
+  const matched = voice && voiceKind(voice) === member.voice.kind;
+  utterance.pitch = matched ? member.voice.pitch : member.voice.pitch * (member.voice.kind === "female" ? 1.2 : 0.75);
+  utterance.rate = member.voice.rate;
+  utterance.lang = voice?.lang || "en-IN";
+  utterance.onend = done || null;
+  utterance.onerror = done || null;
+  window.speechSynthesis.speak(utterance);
+}
+
+function setSpeaking(card) {
+  familyLine.querySelectorAll(".family-member").forEach((item) => item.classList.toggle("is-speaking", item === card));
+}
+
+function renderFamily() {
+  const members = agentFamily();
+  familyLine.replaceChildren(...members.map((member, index) => {
+    const item = el("li", `family-member family-${member.id}`);
+    const button = el("button", "family-card");
+    button.type = "button";
+    button.setAttribute("aria-label", `${member.name}, ${member.role}: hear what they do`);
+    const figure = cartoonFigure(member.kind);
+    if (member.kind === "agent") figure.classList.toggle("is-female", member.female);
+    figure.classList.add("is-pinned");
+    const stage = el("span", "family-figure");
+    stage.append(figure);
+    button.append(stage, el("strong", "family-name", member.name), el("span", "family-role", member.role));
+    const words = el("p", "family-says", member.says);
+    item.append(button, words);
+    button.addEventListener("click", () => {
+      familySpeaking += 1;
+      stopSpeech();
+      setSpeaking(item);
+      familySay(member, index, () => item.classList.remove("is-speaking"));
+    });
+    return item;
+  }));
+  return members;
+}
+
+function hearThemAll() {
+  const members = [...familyLine.querySelectorAll(".family-member")];
+  const data = agentFamily();
+  familySpeaking += 1;
+  const run = familySpeaking;
+  stopSpeech();
+  const next = (index) => {
+    if (run !== familySpeaking || !familyDialog.open || index >= members.length) {
+      if (run === familySpeaking) setSpeaking(null);
+      return;
+    }
+    setSpeaking(members[index]);
+    // Keep the names already on the cards (agentFamily() picks fresh ones).
+    const member = { ...data[index], says: members[index].querySelector(".family-says").textContent };
+    familySay(member, index, () => setTimeout(() => next(index + 1), 350));
+  };
+  next(0);
+}
+
+function openFamily() {
+  renderFamily();
+  if (typeof familyDialog.showModal === "function") familyDialog.showModal();
+  else familyDialog.setAttribute("open", "");
+  agentDoor.classList.add("is-open-wide");
+  playSfx("step");
+}
+
+function closeFamily() {
+  familySpeaking += 1;
+  stopSpeech();
+  setSpeaking(null);
+  if (familyDialog.open) familyDialog.close();
+}
+
+familyDialog.addEventListener("close", () => {
+  familySpeaking += 1;
+  stopSpeech();
+  agentDoor.classList.remove("is-open-wide");
+});
+document.querySelector("#agent-family-close").addEventListener("click", closeFamily);
+familyDialog.addEventListener("click", (event) => { if (event.target === familyDialog) closeFamily(); });
+familyAllButton.addEventListener("click", hearThemAll);
+
+// A short line from the door, read in the speaker's voice.
+let bubbleTimer = 0;
+function doorSays(text, speaker) {
+  agentDoorBubble.textContent = text;
+  agentDoorBubble.hidden = false;
+  agentDoorBubble.dataset.speaker = speaker;
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => { agentDoorBubble.hidden = true; }, 5200);
+  const member = agentFamily().find((item) => item.id === speaker);
+  if (member) {
+    stopSpeech();
+    familySay({ ...member, says: text }, 0);
+  }
+}
+
+const doorTimers = [];
+function doorLater(ms, action) { doorTimers.push(setTimeout(action, ms)); }
+function clearDoorTimers() { while (doorTimers.length) clearTimeout(doorTimers.pop()); }
+
+// Chat open: ajar. A knock gets the peep, the sign, the gentle close and the bouncer.
+function peepAndGuard() {
+  if (agentDoor.classList.contains("is-guarded")) {
+    doorSays("Sorry, the team's busy with your chat. Close it and I'll let you meet them.", "bouncer");
+    agentDoor.classList.add("is-nudged");
+    doorLater(600, () => agentDoor.classList.remove("is-nudged"));
+    return;
+  }
+  if (agentDoor.classList.contains("is-peeking")) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const beat = reduced ? 0.25 : 1;
+  const name = chatState.agentName || (persona.value === "female" ? "Aria" : "Atlas");
+  agentDoor.classList.add("is-peeking");
+  agentDoor.querySelector(".door-peeper .cartoon")?.classList.toggle("is-female", persona.value === "female");
+  doorSays(`Shh… ${name} here. We're all working on your chat right now. Do not disturb!`, persona.value === "female" ? "sister" : "brother");
+  doorLater(2600 * beat, () => {
+    agentDoor.classList.remove("is-peeking");
+    agentDoor.classList.add("has-dnd");
+  });
+  doorLater(3400 * beat, () => {
+    agentDoor.classList.add("is-shut"); // eased shut (CSS transition)
+    playSfx("step");
+  });
+  doorLater(4400 * beat, () => agentDoor.classList.add("is-guarded")); // the bouncer walks in
+}
+
+// Chat closed again: the sign comes off, the bouncer leaves, the door is free.
+function syncAgentDoor(chatOpen) {
+  if (!agentDoor) return;
+  clearDoorTimers();
+  agentDoor.classList.toggle("is-ajar", chatOpen);
+  if (!chatOpen) agentDoor.classList.remove("is-peeking", "has-dnd", "is-shut", "is-guarded", "is-nudged");
+  agentDoorButton.setAttribute(
+    "aria-label",
+    chatOpen ? "Agent family: knock on the door (they're working on your chat)" : "Agent family: open the door and meet the team",
+  );
+}
+
+// The assistant is down for the day: the chat launcher becomes a locked door.
+function lockChatDoor() {
+  agentDoor?.classList.add("is-locked");
+  chatLauncher.classList.add("is-locked");
+  chatLauncher.setAttribute("aria-label", "The chat is locked for today. Meet the agent family instead");
+  const label = chatLauncher.querySelector(".chat-launcher-label");
+  if (label) label.textContent = "Door locked";
+}
+
+function doorLocked() {
+  const { ist, local } = wakeTimes();
+  doorSays(
+    `The door's locked, friend. The team is resting until ${ist}${local ? ` (${local} your time)` : ""}. Come and meet them instead.`,
+    "bouncer",
+  );
+  chatLauncher.classList.add("is-nudged");
+  setTimeout(() => chatLauncher.classList.remove("is-nudged"), 600);
+  setTimeout(openFamily, 1400);
+}
+
+if (agentDoor) {
+  agentDoor.querySelector(".door-peeper")?.append(cartoonFigure("agent"));
+  agentDoor.querySelector(".door-bouncer")?.append(cartoonFigure("bouncer"));
+  const launcherBouncer = document.querySelector(".chat-launcher-bouncer");
+  if (launcherBouncer) launcherBouncer.append(cartoonFigure("bouncer"));
+  agentDoorButton.addEventListener("click", () => {
+    if (document.documentElement.classList.contains("chat-is-open")) peepAndGuard();
+    else openFamily();
+  });
+  syncAgentDoor(!chatWidget.hidden);
+  if (document.documentElement.classList.contains("assistant-asleep")) lockChatDoor();
+}
