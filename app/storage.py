@@ -57,6 +57,16 @@ def _client(settings: Settings):
     return boto3.client("s3", **arguments)
 
 
+def storage_is_source_of_truth(settings: Settings) -> bool:
+    """True when object storage holds the resume (the PDF isn't in the image).
+
+    Same rule as the startup restore: a bucket is set and delivery isn't
+    forced to local. Then an admin upload must reach storage, or a restart
+    would bring back the previous PDF.
+    """
+    return settings.resume_pdf_delivery != "local" and bool(settings.s3_bucket)
+
+
 def upload_resume_pdf(settings: Settings) -> str:
     if not settings.resume_pdf_path.is_file():
         raise FileNotFoundError(f"Resume PDF was not found: {settings.resume_pdf_path}")
@@ -88,7 +98,7 @@ def restore_resume_from_storage(settings: Settings) -> bool:
     copy and overwrite the newer one. A newer PDF pushed through git wins, because
     the fresh checkout is newer than the stored object.
     """
-    if settings.resume_pdf_delivery == "local" or not settings.s3_bucket:
+    if not storage_is_source_of_truth(settings):
         return False
     path = settings.resume_pdf_path
     try:

@@ -472,10 +472,14 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   each with its questions, answers, outcome and cited pages, refreshing every
   5 seconds without a reload. Questions are stored after PII redaction, blocked
   prompts are not stored, and sessions appear only as a one-way hash.
-- **Replace the resume:** upload a new PDF (max 10 MB, validated). It is swapped in
-  atomically and re-indexed in the background. Meanwhile, visitors see a "new resume
-  coming soon within 10 minutes" page with contact details. If indexing fails, the
-  previous PDF is restored.
+- **Replace the resume:** upload a new PDF (max 10 MB). Only files sent as
+  `application/pdf` with a `.pdf` name are accepted, and the content must still
+  start with `%PDF-`, be unencrypted and contain text. The new PDF is swapped in
+  atomically and saved to object storage straight away; if storage can't be
+  reached, the upload is refused with a clear message and the previous resume stays
+  live. It is then re-indexed in the background. Meanwhile, visitors see a "new
+  resume coming soon within 10 minutes" page with contact details. If indexing
+  fails, the previous PDF is restored on disk and in storage.
 - **Certificates:** certificates found in the resume's CERTIFICATIONS section are
   extracted with Pydantic v2 models as *pending*. They appear on the site only after
   you approve them. You can also add certificates by URL. Icons are fetched from the

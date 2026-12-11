@@ -22,6 +22,14 @@ RBAC/ABAC applies only where it matters:
 
 Access is denied by default.
 
+## Resume uploads
+
+Admin uploads are checked three ways before anything is replaced: the declared
+MIME type must be `application/pdf` (or `application/x-pdf`) and the name must end
+in `.pdf`; the bytes must start with the `%PDF-` signature (the declared type alone
+can be faked); and pypdf must open it unencrypted with real text. Uploads are
+limited to 10 MB and rate limited.
+
 ## SQL guard
 
 Every statement is parsed with sqlglot before it runs:
