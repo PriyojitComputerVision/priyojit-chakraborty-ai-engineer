@@ -467,6 +467,21 @@ pull request. Each job is a separate GitHub check:
 No secrets are needed: tests stub the model, database, S3 and memory probes.
 The CD workflow deploys `main` only when every check is green.
 
+### Dependency updates (Dependabot)
+
+[`.github/dependabot.yml`](./.github/dependabot.yml) checks every Monday at
+09:00 IST and opens pull requests for:
+
+| Ecosystem | What | Grouping |
+| --- | --- | --- |
+| `uv` | Python packages in `pyproject.toml` / `uv.lock` | Minor and patch bumps in one PR; each major bump separately |
+| `github-actions` | Actions used by the workflows | All in one PR |
+| `docker` | The `python:3.12-slim` base image | Newer Python versions are ignored; the floating `3.12-slim` tag already picks up 3.12 patch releases on every build |
+
+Each update PR runs the full CI and merges like any other pull request; CD then
+deploys it. Security fixes are opened immediately, outside the weekly schedule,
+once **Settings → Code security → Dependabot security updates** is on.
+
 ### Changes go through pull requests
 
 `main` is protected by the ruleset in
