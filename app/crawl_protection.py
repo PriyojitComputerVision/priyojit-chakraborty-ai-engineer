@@ -1,0 +1,151 @@
+"""Keep crawlers and scrapers away from the site's data.
+
+robots.txt only *asks* bots to stay away, so the rules are also enforced:
+
+* robots.txt: AI-training and scraping bots are disallowed everywhere. Search
+  engines may index the home page only (or nothing, when ALLOW_SEARCH_INDEXING is
+  false). The API, admin, PDF and certificate routes are always disallowed.
+* X-Robots-Tag on every response: data routes are ``noindex, nofollow, noarchive,
+  nosnippet`` and the home page is ``noarchive, noai, noimageai`` (findable, never
+  cached or used for AI training).
+* Known AI crawlers and scraping clients get HTTP 403, robots.txt aside.
+"""
+
+import re
+
+AI_CRAWLERS = (
+    "GPTBot",
+    "ChatGPT-User",
+    "OAI-SearchBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "anthropic-ai",
+    "Claude-SearchBot",
+    "Claude-User",
+    "CCBot",
+    "Google-Extended",
+    "GoogleOther",
+    "Applebot-Extended",
+    "PerplexityBot",
+    "Perplexity-User",
+    "Bytespider",
+    "Amazonbot",
+    "meta-externalagent",
+    "meta-externalfetcher",
+    "FacebookBot",
+    "Diffbot",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "omgili",
+    "omgilibot",
+    "YouBot",
+    "AI2Bot",
+    "Ai2Bot-Dolma",
+    "ImagesiftBot",
+    "PetalBot",
+    "Timpibot",
+    "DuckAssistBot",
+    "MistralAI-User",
+    "img2dataset",
+    "Scrapy",
+)
+# SEO and data-harvesting crawlers: disallowed in robots.txt and blocked.
+SEO_SCRAPERS = (
+    "AhrefsBot",
+    "SemrushBot",
+    "MJ12bot",
+    "DotBot",
+    "BLEXBot",
+    "DataForSeoBot",
+    "SeekportBot",
+    "MegaIndex",
+    "serpstatbot",
+)
+# Generic HTTP libraries and headless browsers: blocked from data routes only
+# (robots.txt means nothing to them).
+HTTP_CLIENTS = (
+    "python-requests",
+    "python-urllib",
+    "aiohttp",
+    "httpx",
+    "Go-http-client",
+    "node-fetch",
+    "axios",
+    "okhttp",
+    "Wget",
+    "libwww-perl",
+    "HeadlessChrome",
+    "PhantomJS",
+)
+SCRAPER_CLIENTS = SEO_SCRAPERS + HTTP_CLIENTS
+_AI_PATTERN = re.compile("|".join(re.escape(name) for name in AI_CRAWLERS), re.IGNORECASE)
+_SCRAPER_PATTERN = re.compile(
+    "|".join(re.escape(name) for name in SCRAPER_CLIENTS), re.IGNORECASE
+)
+
+# Disallowed in robots.txt. /static/ stays crawlable so search engines can
+# render the home page (CSS/JS); it holds no data and is X-Robots-Tag noindex.
+PRIVATE_PREFIXES = ("/api/", "/admin", "/.well-known/")
+# Always reachable, so bots can read the rules and uptime checks keep working.
+ALWAYS_ALLOWED = frozenset(
+    {"/robots.txt", "/.well-known/security.txt", "/security.txt", "/api/health"}
+)
+PUBLIC_PAGES = frozenset({"/", "/sitemap.xml"})
+
+NO_INDEX = "noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai"
+HOME_PAGE_TAG = "noarchive, noai, noimageai"
+
+
+def is_ai_crawler(user_agent: str) -> bool:
+    return bool(_AI_PATTERN.search(user_agent))
+
+
+def is_scraper(user_agent: str) -> bool:
+    return bool(_SCRAPER_PATTERN.search(user_agent))
+
+
+def should_block(path: str, user_agent: str) -> bool:
+    """403 for AI crawlers anywhere, and for scrapers/blank agents on data routes."""
+    if path in ALWAYS_ALLOWED:
+        return False
+    if is_ai_crawler(user_agent):
+        return True
+    data_route = path not in PUBLIC_PAGES
+    return data_route and (not user_agent.strip() or is_scraper(user_agent))
+
+
+def robots_tag(path: str, allow_indexing: bool) -> str:
+    return HOME_PAGE_TAG if allow_indexing and path == "/" else NO_INDEX
+
+
+def robots_txt(public_base_url: str, allow_indexing: bool) -> str:
+    base = public_base_url.rstrip("/")
+    lines = ["# AI-training and scraping bots: nothing here may be crawled."]
+    lines += [f"User-agent: {name}" for name in AI_CRAWLERS + SEO_SCRAPERS]
+    lines += ["Disallow: /", ""]
+    lines += ["# Everyone else: the home page only; no data, API, PDF or admin."]
+    lines += ["User-agent: *"]
+    if allow_indexing:
+        lines += ["Allow: /$", "Allow: /sitemap.xml"]
+        lines += [f"Disallow: {prefix}" for prefix in PRIVATE_PREFIXES]
+        lines += ["Disallow: /*?", "", f"Sitemap: {base}/sitemap.xml"]
+    else:
+        lines += ["Disallow: /"]
+    return "\n".join(lines) + "\n"
+
+
+def sitemap_xml(public_base_url: str, allow_indexing: bool, lastmod: str) -> str:
+    from html import escape
+
+    urls = (
+        f"<url><loc>{escape(public_base_url.rstrip('/'))}/</loc>"
+        f"<lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq>"
+        "<priority>1.0</priority></url>"
+        if allow_indexing
+        else ""
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{urls}</urlset>\n"
+    )

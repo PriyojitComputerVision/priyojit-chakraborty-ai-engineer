@@ -1,0 +1,80 @@
+name: CI
+
+# Runs on every push and pull request. Render deploys main only after these
+# checks pass (render.yaml: autoDeployTrigger: checksPass).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, security scan, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies
+        run: |
+          uv python install 3.12
+          uv sync --frozen
+
+      - name: Ruff
+        run: uv run ruff check .
+
+      - name: Bandit (security scan)
+        run: uv run bandit -q -r app -ll
+
+      - name: Pytest
+        # Tests stub the model, database, S3 and memory probes: no secrets needed.
+        run: uv run pytest -q
+
+      - name: Admin golden evaluation (offline, no API calls)
+        run: uv run python -m scripts.evaluate_admin
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build (same image Render builds)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: resume-call:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name app -p 8000:8000 \
+            -e PORT=8000 -e DATABASE_URL=postgresql://unused:unused@127.0.0.1:1/unused \
+            resume-call:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/health; then
+              echo; echo "Health check passed."; exit 0
+            fi
+            sleep 2
+          done
+          docker logs app
+          exit 1

@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +70,11 @@ class Settings(BaseSettings):
         default="us-east-1",
         validation_alias=AliasChoices("S3_REGION", "AWS_REGION"),
     )
+    # Custom S3-compatible endpoint (Neon storage, MinIO, R2...). Empty = AWS S3.
+    s3_endpoint_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("S3_ENDPOINT_URL", "AWS_ENDPOINT_URL_S3"),
+    )
     s3_object_key: str = "resumes/Priyojit_Chakraborty_Resume.pdf"
     s3_presign_expiry_seconds: int = Field(default=300, gt=0, le=604800)
     # auto: presigned S3 URL when a live HeadObject check passes, otherwise the app
@@ -81,7 +86,34 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = ""
     aws_session_token: str = ""
     public_base_url: str = "http://localhost:8000"
+    # Extra origins allowed to *read* the public JSON API from a browser (exact
+    # origins such as https://example.com; no wildcards). Default: same-origin only.
     cors_allowed_origins: list[str] = Field(default_factory=list)
+    # true: search engines may index the home page only; false: nothing is indexed.
+    allow_search_indexing: bool = True
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def _validate_cors_origins(cls, origins: list[str]) -> list[str]:
+        from urllib.parse import urlsplit
+
+        cleaned: list[str] = []
+        for origin in origins:
+            parts = urlsplit(origin.strip())
+            local = parts.hostname in {"localhost", "127.0.0.1"}
+            if (
+                "*" in origin
+                or parts.scheme not in ({"https", "http"} if local else {"https"})
+                or not parts.netloc
+                or parts.path not in {"", "/"}
+                or parts.query
+                or parts.fragment
+            ):
+                raise ValueError(
+                    f"Invalid CORS origin {origin!r}: use an exact https://host[:port] origin."
+                )
+            cleaned.append(f"{parts.scheme}://{parts.netloc}".casefold())
+        return cleaned
     resume_pdf_path: Path = (
         PROJECT_ROOT / "Priyojit_Chakraborty_5_5_Yr_Sr_AI_Engineer.pdf"
     )

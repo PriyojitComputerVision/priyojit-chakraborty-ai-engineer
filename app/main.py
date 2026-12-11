@@ -4,10 +4,10 @@ import logging
 import secrets
 import threading
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from html import escape
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
@@ -65,6 +65,10 @@ from app.conversation import (
     prepare_conversational_message,
     summarize_conversation,
 )
+from app.crawl_protection import NO_INDEX, robots_tag
+from app.crawl_protection import robots_txt as build_robots_txt
+from app.crawl_protection import should_block as should_block_crawler
+from app.crawl_protection import sitemap_xml as build_sitemap_xml
 from app.database import reserve_daily_call
 from app.embeddings import (
     EmbeddingConfigurationError,
@@ -89,6 +93,7 @@ from app.storage import (
     S3ConfigurationError,
     create_resume_download_url,
     create_resume_page_url,
+    restore_resume_from_storage,
     s3_delivery_available,
     validate_resume_page,
 )
@@ -191,11 +196,20 @@ class FAQResponse(BaseModel):
     items: list[FAQItem]
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Table setup, PDF restore and index sync run in the background so the port
+    # opens immediately (Render health checks); see _startup_maintenance.
+    start_index_sync()
+    yield
+
+
 app = FastAPI(
     title="Priyojit Chakraborty | AI Engineer",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=lifespan,
 )
 session_settings = Settings()
 app.add_middleware(
@@ -206,12 +220,17 @@ app.add_middleware(
     same_site="lax",
     https_only=session_settings.session_cookie_secure,
 )
+# CORS: same-origin only unless CORS_ALLOWED_ORIGINS lists exact https origins.
+# Even those may only *read* (GET) the public JSON API: no cookies/credentials,
+# no POST (chat, contact, admin), no custom headers, nothing exposed.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=session_settings.cors_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_credentials=False,
+    allow_methods=["GET"],
+    allow_headers=["Accept", "Content-Type"],
+    expose_headers=[],
+    max_age=600,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(admin_router)
@@ -227,6 +246,9 @@ def sync_resume_index(settings: Settings) -> None:
 
 
 def _startup_maintenance(settings: Settings) -> None:
+    # Ephemeral disks (Render): restore an admin-uploaded PDF before indexing, so
+    # the image's older bundled copy is never re-indexed over it.
+    restore_resume_from_storage(settings)
     try:
         ensure_contact_table(settings.database_url)
         ensure_certificates_table(settings.database_url)
@@ -237,7 +259,6 @@ def _startup_maintenance(settings: Settings) -> None:
     sync_resume_index(settings)
 
 
-@app.on_event("startup")
 def start_index_sync() -> None:
     threading.Thread(
         target=_startup_maintenance, args=(Settings(),), daemon=True, name="startup-maintenance"
@@ -313,6 +334,16 @@ def contact(
 
 @app.middleware("http")
 async def apply_security_headers(request: Request, call_next):
+    path = request.url.path
+    # Anti-crawling: robots.txt is only a request, so known AI crawlers and
+    # scraping clients are refused outright (robots/security.txt stay readable).
+    if should_block_crawler(path, request.headers.get("user-agent", "")):
+        response = PlainTextResponse(
+            "Automated access to this site is not permitted.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+        response.headers["X-Robots-Tag"] = NO_INDEX
+        return response
     # 512 MB hosts: refuse new expensive work with 429 before memory runs out.
     if (
         request.method == "POST"
@@ -339,6 +370,7 @@ async def apply_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-Robots-Tag"] = robots_tag(path, session_settings.allow_search_indexing)
     if request.url.path in PDF_ROUTES:
         # The page CSP (object-src 'none') and COEP block the browser's built-in
         # PDF viewer, so the app-served PDF gets a viewer-compatible policy.
@@ -633,25 +665,27 @@ def faqs() -> FAQResponse:
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
-def robots_txt(settings: SettingsDependency) -> str:
-    return (
-        "User-agent: *\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        f"Sitemap: {settings.public_base_url.rstrip('/')}/sitemap.xml\n"
+def robots_txt(settings: SettingsDependency) -> PlainTextResponse:
+    return PlainTextResponse(
+        build_robots_txt(settings.public_base_url, settings.allow_search_indexing),
+        headers={"Cache-Control": "public, max-age=86400"},
     )
 
 
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml(settings: SettingsDependency) -> Response:
-    base_url = escape(settings.public_base_url.rstrip("/"))
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        f"<url><loc>{base_url}/</loc></url>"
-        "</urlset>"
+    # Lists the home page only (never the API, PDF or admin); empty when
+    # ALLOW_SEARCH_INDEXING=false. lastmod follows the resume PDF.
+    lastmod = datetime.fromtimestamp(settings.resume_pdf_path.stat().st_mtime, UTC)
+    return Response(
+        content=build_sitemap_xml(
+            settings.public_base_url,
+            settings.allow_search_indexing,
+            lastmod.strftime("%Y-%m-%d"),
+        ),
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=86400"},
     )
-    return Response(content=xml, media_type="application/xml")
 
 
 @app.get(
@@ -659,14 +693,24 @@ def sitemap_xml(settings: SettingsDependency) -> Response:
     response_class=PlainTextResponse,
     include_in_schema=False,
 )
-def security_txt() -> str:
-    expires = (datetime.now(UTC) + timedelta(days=365)).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
+def security_txt(settings: SettingsDependency) -> str:
+    """RFC 9116 security contact."""
+    expires = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    base = settings.public_base_url.rstrip("/")
     return (
+        "# Please report security issues privately; do not test against\n"
+        "# other visitors' data or run automated scanners or crawlers.\n"
         "Contact: mailto:chakrabortypriyojit@gmail.com\n"
-        "Preferred-Languages: en\n"
         f"Expires: {expires}\n"
+        "Preferred-Languages: en\n"
+        f"Canonical: {base}/.well-known/security.txt\n"
+    )
+
+
+@app.get("/security.txt", include_in_schema=False)
+def legacy_security_txt() -> RedirectResponse:
+    return RedirectResponse(
+        "/.well-known/security.txt", status_code=status.HTTP_301_MOVED_PERMANENTLY
     )
 
 

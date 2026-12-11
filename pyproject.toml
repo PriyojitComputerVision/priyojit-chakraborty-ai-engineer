@@ -40,3 +40,5 @@ include = ["app*"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+# Any warning fails the run, so deprecations are fixed when they appear.
+filterwarnings = ["error"]

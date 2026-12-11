@@ -1,4 +1,6 @@
+import hashlib
 import logging
+import os
 import threading
 import time
 from functools import lru_cache
@@ -34,16 +36,19 @@ def _client(settings: Settings):
         )
     arguments = {
         "region_name": settings.s3_region,
-        # SigV4 + regional virtual-hosted endpoint. The legacy global endpoint with
-        # SigV2 signatures is rejected for newer regions and KMS-encrypted objects.
+        # SigV4 always. AWS: regional virtual-hosted endpoint (the legacy global
+        # endpoint with SigV2 is rejected for newer regions and KMS objects).
+        # S3-compatible stores (Neon, MinIO, R2): their endpoint, path-style URLs.
         "config": Config(
             signature_version="s3v4",
-            s3={"addressing_style": "virtual"},
+            s3={"addressing_style": "path" if settings.s3_endpoint_url else "virtual"},
             retries={"max_attempts": 2, "mode": "standard"},
             connect_timeout=5,
             read_timeout=10,
         ),
     }
+    if settings.s3_endpoint_url:
+        arguments["endpoint_url"] = settings.s3_endpoint_url
     if has_access_key and has_secret_key:
         arguments["aws_access_key_id"] = settings.aws_access_key_id
         arguments["aws_secret_access_key"] = settings.aws_secret_access_key
@@ -63,9 +68,55 @@ def upload_resume_pdf(settings: Settings) -> str:
         ExtraArgs={
             "ContentType": "application/pdf",
             "ServerSideEncryption": "AES256",
+            # Lets a restarted container tell whether its copy is current.
+            "Metadata": {"sha256": _file_sha256(settings.resume_pdf_path)},
         },
     )
     return settings.s3_object_key
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def restore_resume_from_storage(settings: Settings) -> bool:
+    """Bring back an admin-uploaded resume after a restart on an ephemeral disk.
+
+    Render wipes the filesystem on every restart and deploy, so the image's
+    bundled PDF reappears. If object storage holds a *different and newer* PDF
+    (uploaded through /admin), download it so the app does not re-index the stale
+    copy and overwrite the newer one. A newer PDF pushed through git wins, because
+    the fresh checkout is newer than the stored object.
+    """
+    if settings.resume_pdf_delivery == "local" or not settings.s3_bucket:
+        return False
+    path = settings.resume_pdf_path
+    try:
+        client = _client(settings)
+        head = client.head_object(Bucket=settings.s3_bucket, Key=settings.s3_object_key)
+    except (S3ConfigurationError, BotoCoreError, ClientError) as error:
+        logger.info("Resume restore skipped: %s", type(error).__name__)
+        return False
+    remote_sha = (head.get("Metadata") or {}).get("sha256")
+    if path.is_file():
+        if remote_sha and remote_sha == _file_sha256(path):
+            return False
+        if head["LastModified"].timestamp() <= path.stat().st_mtime:
+            return False
+    temporary = path.with_suffix(".download.pdf")
+    try:
+        client.download_file(settings.s3_bucket, settings.s3_object_key, str(temporary))
+        with temporary.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                raise ValueError("Stored resume object is not a PDF.")
+        os.replace(temporary, path)
+    except (BotoCoreError, ClientError, OSError, ValueError):
+        logger.exception("Could not restore the resume PDF from storage.")
+        temporary.unlink(missing_ok=True)
+        return False
+    _page_count.cache_clear()
+    logger.info("Restored the newer resume PDF from object storage.")
+    return True
 
 
 def check_s3_object(settings: Settings) -> tuple[bool, str]:
