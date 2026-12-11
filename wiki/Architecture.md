@@ -7,8 +7,9 @@ flowchart TD
     %% ---------- Delivery ----------
     subgraph DEV["Build and deploy"]
         direction LR
-        GIT["git push main"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
-        CI -- "green" --> RENDER_BUILD["Render builds Dockerfile"]
+        GIT["Pull request merged into main<br/>(direct pushes blocked)"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
+        CI -- "green" --> CD["GitHub Actions CD<br/>Render deploy hook (ref = sha)<br/>wait for /api/health commit"]
+        CD --> RENDER_BUILD["Render builds Dockerfile"]
     end
 
     %% ---------- Edge ----------

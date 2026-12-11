@@ -11,7 +11,7 @@ citations.
 | --- | --- |
 | [Architecture](Architecture) | Components, request flow, data stores |
 | [Local Setup](Local-Setup) | Run it on your machine |
-| [Deployment on Render](Deployment-on-Render) | GitHub → CI → Render, secrets, 512 MB limits |
+| [Deployment on Render](Deployment-on-Render) | GitHub → CI → CD (deploy hook) → Render, secrets, 512 MB limits |
 | [Admin Panel](Admin-Panel) | Messages, resume replacement, certificate approval |
 | [Assistant Behaviour](Assistant-Behaviour) | What it answers, refuses and defers; limits |
 | [Security](Security) | Guardrails, RBAC/ABAC, SQL guard, crawlers, CORS |
@@ -23,8 +23,8 @@ citations.
 - **Stack:** FastAPI, LangChain `create_agent`, LangGraph, OpenRouter (free
   Nemotron chat and embedding models), PostgreSQL + pgvector on Neon, Neon
   S3-compatible storage.
-- **Hosting:** Render free web service (512 MB), deployed from `main` once GitHub
-  Actions CI passes.
+- **Hosting:** Render free web service (512 MB), deployed from `main` by the
+  GitHub Actions CD workflow once CI passes.
 - **Limits:** 5 questions per visitor session, 50 model calls per day site-wide
   (resets at 12:00 AM IST).
 

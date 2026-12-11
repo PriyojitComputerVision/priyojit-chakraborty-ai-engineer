@@ -13,6 +13,10 @@
 | Visitors see "new resume coming soon" for a long time | Re-index failed or is slow | `/admin/status`; the backup PDF is restored on failure |
 | No contact emails | SMTP not configured | Set `SMTP_*` and `CONTACT_NOTIFY_TO`; messages are always in `/admin` |
 | CI red on warnings | A dependency deprecated something | pytest treats warnings as errors; fix the call site |
+| Push to `main` not live | CI failed, or CD failed | Open **Actions → CD**; see [Deployment on Render → Troubleshooting](Deployment-on-Render#troubleshooting-the-first-deploy) |
+| `GH013: Repository rule violations` on push | `main` accepts pull requests only | Push a branch and open a PR ([workflow](Deployment-on-Render#6-protect-main-pull-requests-only)) |
+| PR "Merge" button disabled | A required check failed, is pending, or the branch is out of date | Fix the check, or click **Update branch** |
+| Which version is live? | — | `curl https://<your-app>.onrender.com/api/health` → `commit` is the deployed sha |
 
 ## Useful commands
 
