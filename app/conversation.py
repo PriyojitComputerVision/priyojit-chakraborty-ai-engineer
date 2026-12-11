@@ -94,21 +94,24 @@ _SOURCE_CITATION = re.compile(r"\[(S\d+)\]")
 
 
 PERSONAL_TOPIC_ANSWER = (
-    "Priyojit is the right person to answer this, not me. Please reach out to him "
-    "directly using the contact details on this page."
+    "Priyojit is the right person to answer this, not me. For salary, compensation "
+    "and other personal details, please connect with him directly using the contact "
+    "form on this page or on "
+    "[LinkedIn](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/)."
 )
 
-# Questions only Priyojit himself should answer: compensation, job-search intent,
-# availability, and personal life. Answered without any model call.
+# Questions only Priyojit himself should answer: compensation, job-search intent
+# and personal life. Answered without any model call. Notice period and joining
+# availability are answered from a stored FAQ (app.faq.NOTICE_PERIOD_FAQ).
 _PERSONAL_TOPIC = re.compile(
     r"\b("
     r"salary|salaries|ctc|compensation|remuneration|pay ?scale|pay package|"
     r"(current|expected|desired) (pay|package|ctc|salary)|salary hike|"
     r"stipend|how much (does|do|did) (he|you|priyojit) (earn|make|get paid)|"
-    r"notice period|(looking|searching|open) (for|to) (a )?(new )?(switch|change|job|jobs|"
+    r"(looking|searching|open) (for|to) (a )?(new )?(switch|change|job|jobs|"
     r"opportunit(y|ies)|roles?|offers?)|job (switch|change|hunt(ing)?|search)|"
     r"(switch|change|leave|quit)(ing)? (his |your )?(job|company|employer|epam)|"
-    r"available to join|when can (he|you) join|joining date|relocat(e|ion)|"
+    r"relocat(e|ion)|"
     r"counter ?offer|(his|your) age|how old|date of birth|married|marital|"
     r"girlfriend|wife|religion|caste|home address|where does he live|"
     r"political|health condition"

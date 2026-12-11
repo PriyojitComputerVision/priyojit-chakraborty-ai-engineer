@@ -14,7 +14,11 @@ assistant questions that it answers with page-level citations.
 - **Suggested questions:** the frequently asked questions, including "Can you
   summarize Priyojit's resume?", have stored, cited answers built from the resume.
   These answers are served instantly, without the model, and don't count towards
-  the 5 questions per session.
+  the 5 questions per session. Two of them cover details Priyojit shared beyond the
+  resume (Forward Deployed Engineer mindset, rapid AI solution building,
+  end-to-end pipelines and teams, integration layers such as MCP and A2A,
+  self-driven projects with CI/CD and cyber security, and a 60-day negotiable
+  notice period). These are labelled as not from the resume and carry no citations.
 - **Admin login:** the lock icon in the header and "Admin login" in the footer both
   open `/admin`.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
@@ -183,8 +187,10 @@ that to 1,000.
 2. **Pre-guardrails.** Invisible characters are stripped. Emails, phone numbers and
    credit-card numbers are redacted. Jailbreak and SQL-injection attempts are
    blocked.
-3. **Personal topics.** Questions about salary, notice period or job switching get:
-   "Priyojit is the right person to answer this, not me…"
+3. **Personal topics.** Questions about salary, compensation or job switching get:
+   "Priyojit is the right person to answer this, not me…", pointing to the contact
+   form and LinkedIn. Notice period questions get a stored answer (60 days,
+   negotiable).
 4. **Scope gate.** The question is embedded. If its best similarity to the resume is
    below `RESUME_RELEVANCE_THRESHOLD` (0.12), it is refused. Follow-ups are
    retried with the previous question as context.

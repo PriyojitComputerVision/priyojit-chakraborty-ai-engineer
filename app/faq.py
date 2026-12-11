@@ -10,7 +10,63 @@ class FAQItem(BaseModel):
     question: str
     answer: str
     aliases: tuple[str, ...] = ()
-    source_pages: tuple[int, ...]
+    # Resume pages backing the answer. Empty for details Priyojit shared that are
+    # not in the resume (profile notes); those answers carry no citations.
+    source_pages: tuple[int, ...] = ()
+    # Optional regex (matched against the normalized question) for rephrasings.
+    pattern: str = ""
+
+    @property
+    def from_resume(self) -> bool:
+        return bool(self.source_pages)
+
+
+# Details Priyojit shared beyond the resume. Not citable to a resume page.
+PROFILE_FAQ = FAQItem(
+    question="What does Priyojit bring beyond the resume?",
+    answer=(
+        "Beyond the resume, here is what Priyojit brings:\n\n"
+        "- **Forward Deployed Engineer mindset:** works close to the real problem and "
+        "turns it into a working AI solution quickly, then takes it to production.\n"
+        "- **Rapid AI solution building:** quickly prototypes and ships solutions with "
+        "AI, from idea to a usable product.\n"
+        "- **End-to-end ownership:** manages end-to-end pipelines and the teams that "
+        "build them.\n"
+        "- **Integration layers:** strong understanding of how AI systems connect to the "
+        "rest of the stack, including MCP, A2A, APIs and tool integrations.\n"
+        "- **Always building:** regularly creates self-driven projects for his own "
+        "growth, including CI/CD pipelines and cyber security practices (this website "
+        "is one of them).\n\n"
+        "*These details were shared by Priyojit and go beyond what the resume covers.*"
+    ),
+    aliases=(
+        "beyond the resume",
+        "what else should i know about priyojit",
+        "anything beyond the resume",
+        "what are his strengths",
+    ),
+    pattern=(
+        r"\b(forward deployed|fde|beyond (the|his) (resume|cv)|"
+        r"(self|side|personal|own) projects?|integration layers?|"
+        r"end to end (pipelines?|ownership)|manag\w* (teams?|pipelines?))\b"
+    ),
+)
+
+NOTICE_PERIOD_FAQ = FAQItem(
+    question="What is Priyojit's notice period?",
+    answer=(
+        "Priyojit's notice period is **60 days**, and it is **negotiable**. For salary "
+        "and other details, please connect with him directly using the contact form on "
+        "this page or on [LinkedIn](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/).\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    aliases=("notice period",),
+    pattern=(
+        r"\b(notice period|serving notice|available to join|when can (he|you|priyojit) "
+        r"(join|start)|joining (date|time)|how soon can (he|you|priyojit) (join|start)|"
+        r"earliest (joining|start) date)\b"
+    ),
+)
 
 
 # Built only from facts in the other stored answers below (all taken from the
@@ -149,6 +205,8 @@ FAQS: tuple[FAQItem, ...] = (
             "where did you study",
         ),
     ),
+    PROFILE_FAQ,
+    NOTICE_PERIOD_FAQ,
 )
 
 
@@ -160,8 +218,12 @@ def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
     normalized = normalize_question(question)
     if not normalized:
         return None
+    faqs = tuple(faqs)
     for item in faqs:
         phrases = (item.question, *item.aliases)
         if normalized in {normalize_question(phrase) for phrase in phrases}:
+            return item
+    for item in faqs:
+        if item.pattern and re.search(item.pattern, normalized):
             return item
     return None

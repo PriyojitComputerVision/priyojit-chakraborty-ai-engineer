@@ -641,3 +641,37 @@ def test_homepage_shows_admin_login_links(client: TestClient) -> None:
 
     assert 'aria-label="Admin login"' in homepage
     assert '<a href="/admin" rel="nofollow">Admin login</a>' in homepage
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("What is his notice period?", "60 days"),
+        ("Is he a fit for a Forward Deployed Engineer role?", "Forward Deployed Engineer"),
+    ],
+)
+def test_profile_notes_are_answered_without_citations_or_the_model(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    expected: str,
+) -> None:
+    _fail_if_model_used(monkeypatch)
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+
+    body = client.post("/api/chat", json={"question": question}).json()
+
+    assert body["cache_type"] == "faq"
+    assert expected in body["answer"]
+    assert body["sources"] == []
+    assert "[S" not in body["answer"]
+    assert body["steps"][0]["detail"] == main_module.PROFILE_FAQ_STEP
+    assert body["calls_remaining"] == 5
+
+
+def test_salary_questions_point_visitors_to_priyojit(client: TestClient) -> None:
+    body = client.post("/api/chat", json={"question": "What is his expected salary?"}).json()
+
+    assert body["cache_type"] == "deferral"
+    assert "connect with him directly" in body["answer"]
+    assert "linkedin.com/in/priyojit-chakraborty-computer-vision" in body["answer"]

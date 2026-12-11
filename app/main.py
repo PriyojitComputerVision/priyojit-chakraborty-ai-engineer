@@ -89,6 +89,10 @@ from app.embeddings import (
 from app.faq import FAQS, RESUME_SUMMARY_FAQ, FAQItem, find_faq, normalize_question
 
 FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
+PROFILE_FAQ_STEP = (
+    "This is one of the frequently asked questions, answered with details Priyojit "
+    "shared himself."
+)
 from app.guardrails import (
     BLOCKED_INPUT_ANSWER,
     TOOL_SOURCE_PATTERN,
@@ -467,17 +471,23 @@ def _release_session_call(session: dict[str, Any], session_id: str) -> None:
         session["chat_calls_used"] = used
 
 
-def _faq_answer(question: str) -> tuple[str, list[dict[str, int | str]]] | None:
-    """A stored, resume-verified answer for a suggested question (no model call).
+def _faq_answer(
+    question: str,
+) -> tuple[str, list[dict[str, int | str]], str] | None:
+    """A stored answer for a suggested question (no model call).
 
-    Matches the suggested questions, their listed rephrasings, and any
-    "summarize the resume" style request. Citations point at the stored pages.
+    Matches the suggested questions, their listed rephrasings and patterns, and
+    any "summarize the resume" style request. Resume answers cite their stored
+    pages; profile notes Priyojit shared (not in the resume) carry no citations.
+    Returns (answer, sources, thought-process step text).
     """
     item = find_faq(question)
     if item is None and is_resume_summary_request(question):
         item = RESUME_SUMMARY_FAQ
     if item is None:
         return None
+    if not item.from_resume:
+        return item.answer, [], PROFILE_FAQ_STEP
     sources: list[dict[str, int | str]] = [
         {"id": f"S{index}", "page": page, "url": f"/api/resume/page/{page}"}
         for index, page in enumerate(item.source_pages, start=1)
@@ -485,7 +495,7 @@ def _faq_answer(question: str) -> tuple[str, list[dict[str, int | str]]] | None:
     answer = item.answer
     if "[S" not in answer:  # answers without inline markers cite all their pages
         answer = f"{answer} " + "".join(f"[{source['id']}]" for source in sources)
-    return answer, sources
+    return answer, sources, FAQ_STEP
 
 
 def _agent_answer(
@@ -1025,7 +1035,7 @@ def _answer_chat(
             cached=True,
             cache_type="faq",
             calls_remaining=calls_remaining + 1,
-            steps=[AgentStep(stage="cache", detail=FAQ_STEP)],
+            steps=[AgentStep(stage="cache", detail=faq[2])],
         )
 
     if is_conversation_summary_request(safe_question):
@@ -1334,7 +1344,7 @@ async def chat_stream(websocket: WebSocket) -> None:
             sources=faq[1],
             cached=True,
             cache_type="faq",
-            steps=[AgentStep(stage="cache", detail=FAQ_STEP)],
+            steps=[AgentStep(stage="cache", detail=faq[2])],
         )
         return
 
