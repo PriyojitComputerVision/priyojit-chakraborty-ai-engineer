@@ -63,7 +63,7 @@ and personal details never make it into the summary.
 - **Pronunciation, by kind of voice** (all in `static/app.js`):
   - natural voices (`NATURAL_SAY_AS`) say acronyms and company names correctly
     by themselves, so only a few terms are rewritten: resume → "résumé", Neo4j →
-    "Neo four J", serverless → "server less", RBAC/ABAC → "ar back"/"ay back",
+    "Neo four J", serverless → "server less", RBAC/ABAC → "R back"/"ay back",
     ONNX → "on nicks", RFP/RFQ → "R F P and R F Q";
   - older desktop voices (`SAY_AS`) get spellings by sound ("ay eye", "pee dee
     eff", Accenture → "Ak-sen-chur", Neo4j → "Neo four jay");
