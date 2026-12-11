@@ -49,8 +49,8 @@ def test_agent_uses_agent_state_context_memory_and_guardrails(monkeypatch) -> No
     summarization = next(
         item for item in middleware if isinstance(item, SummarizationMiddleware)
     )
-    assert summarization.trigger == ("tokens", 40_000)
-    assert summarization.keep == ("messages", 5)
+    assert summarization.trigger == ("tokens", 20_000)
+    assert summarization.keep == ("messages", 10)
     assert sum(isinstance(item, PIIMiddleware) for item in middleware) == 3
     assert any(isinstance(item, ToolCallLimitMiddleware) for item in middleware)
     assert any(isinstance(item, ModelCallLimitMiddleware) for item in middleware)

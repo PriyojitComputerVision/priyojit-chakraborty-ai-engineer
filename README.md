@@ -46,7 +46,32 @@ assistant questions that it answers with page-level citations.
 - **Three OpenRouter keys:** every chat and embedding request goes to the key
   with the most free requests left (`OPENROUTER_API_KEY_1..3`, 50 per key per UTC
   day, 150 in all). Each request is counted, and the counts are reconciled with
-  OpenRouter's own figures, so the site-wide counter follows real usage.
+  OpenRouter's own figures, so the site-wide counter follows real usage. A key
+  that answers 429 is skipped at once and the same request is retried on the next
+  key; a per-minute 429 rests the key for 60 s, a per-day 429 retires it until
+  00:00 UTC. Only when all three are out does the visitor see a message.
+- **Honest failures, never counted:** model and tool calls are retried with
+  tenacity (exponential backoff with jitter) on network errors, timeouts and
+  408/425/429/5xx. If that still fails, the visitor gets a human reply ("Sorry, I
+  couldn't open Priyojit's resume just now…", "I'm feeling a bit under the
+  weather…") with a retry countdown, the question is given back, and the agent
+  is shown down with a fever (ice pack, thermometer; male and female).
+- **Postman and FIFO queue:** questions wait in one first-in, first-out queue. A
+  postman carries each question to the agent as a letter; the agent reads it,
+  then thinks. A question that can't be delivered (fails twice or waits over 5
+  minutes) goes to a dead-letter queue and the visitor is told.
+- **LLM calls per answer:** every answer's thought process ends with "LLM calls",
+  e.g. "This answer used 4 free-model requests: 1 embedding, 1 model call, 1
+  summary, 1 retry on another key."
+- **Agent family door:** a small door at the bottom left. With the chat closed it
+  opens on the whole team lined up (traffic police, postman, a brother and a
+  sister agent, and Bruno the bouncer); each explains their job in their own
+  voice, one by one or all in turn. With the chat open the door stands ajar; a
+  knock gets an agent peeping out ("Shh… we're all working"), a Do Not Disturb
+  sign, the door eased shut and the bouncer on guard until the chat closes. When
+  the day's calls are used up the chat launcher becomes a locked door with the
+  bouncer beside it: it won't open, the bouncer says when it reopens, and the
+  family line-up opens instead.
 - **Living assistant:** after 2 minutes without a reply, the assistant knocks on
   the screen ("where are you?") and then snoozes, with optional knock and snore
   sounds (Web Audio, mutable). When a session's calls are used up, a tired agent
@@ -178,14 +203,14 @@ flowchart TD
         WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session 5/5?"}
         GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
         GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
-        PRE --> Q[["Kafka-style queue chat.requests<br/>partition = session · offsets · backpressure"]]
+        PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
         Q --> SOCIAL{"Greeting or<br/>personal topic?"}
         SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
         SOCIAL -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
         SCOPE -- "no" --> REFUSE["Out-of-scope refusal"]
         SCOPE -- "yes" --> CACHE{"TTL cache /<br/>semantic cache hit?"}
         CACHE -- "hit" --> STREAM
-        CACHE -- "miss" --> AGENT["LangChain agent<br/>summarization · PII · call limits"]
+        CACHE -- "miss" --> AGENT["LangChain agent (async)<br/>summary at 20k tokens, keep 10 · PII<br/>call limits · tenacity retries"]
         AGENT -- "tool: search_resume<br/>(RBAC/ABAC)" --> HYBRID["Hybrid retrieval<br/>pgvector cosine + full text → RRF<br/>poisoning sanitizer"]
         HYBRID --> AGENT
         AGENT --> POST["Post-guardrails<br/>prompt-leak block · citation check"]
@@ -281,9 +306,12 @@ that to 1,000.
 
 ## How a question is answered
 
-1. **Queue.** The question goes on a Kafka-style in-process log (`chat.requests`).
-   It is keyed by session, so one visitor's questions stay in order, and is
-   consumed by a fixed number of partitions. Visitors see their queue position.
+1. **Queue.** The question goes on one first-in, first-out queue
+   (`chat.requests`), served by `CHAT_QUEUE_PARTITIONS` workers (the postman). A
+   per-session lock keeps one visitor's questions in order. Visitors see their
+   place ("You're #2 in the queue"). A question that fails twice or waits more
+   than 5 minutes goes to the dead-letter queue; the visitor gets an apology,
+   the question is given back, and `/api/queue` shows the counts.
 2. **Pre-guardrails.** The question must have at least 3 characters (spaces don't
    count), contain letters and stay within 100 words. Invisible and control
    characters are stripped, links are removed (markdown and HTML links keep their
@@ -310,15 +338,34 @@ that to 1,000.
    24 h.
 6. **Agent.** One resume search per turn (at most 1 tool call and 3 model calls).
    Retrieved passages are sanitised against data poisoning and fenced as untrusted
-   text.
+   text. The agent and its `search_resume` tool run async (`ainvoke`, async tool
+   coroutine). Model calls are retried `MODEL_RETRY_ATTEMPTS` times (default 2) and
+   searches `TOOL_RETRY_ATTEMPTS` times (default 2) on transient errors; a daily
+   limit is never retried.
 7. **Post-guardrails.** Prompt leakage is blocked. Every factual claim must cite a
    real source. A draft that fails is sent back to the agent once with the exact
    problem (`AGENT_MAX_ITERATIONS=2`); if the revision fails too, the answer
    fails closed ("I can't verify that from Priyojit's resume").
 
 Conversation memory is per signed browser session (LangGraph `InMemorySaver` with
-summarization middleware). It resets when the process restarts, so run a single
-app worker.
+summarization middleware). Past 20,000 tokens the older messages are summarised
+and the last 10 kept. The summary uses its own prompt
+([`prompts/conversation_summary.md`](./prompts/conversation_summary.md)): it keeps
+only resume questions and the cited facts given, and drops greetings, off-topic
+chat, refusals and personal details. Memory resets when the process restarts, so
+run a single app worker.
+
+### When something fails
+
+| Code (`X-Error-Code`, WebSocket `code`) | Cause | Visitor sees | Retry after |
+| --- | --- | --- | --- |
+| `model_busy` | All keys rate-limited for the minute | "I'm a little swamped right now…" (HTTP 429) | 60 s |
+| `daily_limit` | All keys used up for the day | Bedtime, locked door | 00:00 UTC |
+| `tool_error` | Resume search failed after retries | "Sorry, I couldn't open Priyojit's resume just now…", fever agent | 15 s |
+| `agent_error` | The agent failed, or the question was dead-lettered | "I'm feeling a bit under the weather…", fever agent | 30 s |
+| `service_error` | Database or network down after retries | "I can't reach the services I need right now…", fever agent | 60 s |
+
+None of these counts against the session.
 
 ## Limits and the daily budget
 
@@ -333,10 +380,18 @@ app worker.
 | Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |
 
 **The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
-5:30 AM IST. Each key's real count is read from OpenRouter's `/api/v1/key` every
-2 minutes, so the counter is right after a restart too. A key that hits its daily
-429 is retired for the day and requests fail over to the other keys. Cache hits,
-FAQ answers and refusals use no requests.
+5:30 AM IST. Every request is counted per key and stored in PostgreSQL (table
+`openrouter_key_usage`: UTC day, SHA-256 digest of the key, requests used), so a
+restart or a new deployment carries on from today's count instead of 0, and the
+counter goes back to 0 by itself at 00:00 UTC because the new day has no rows
+yet. Counts are written in the background a few seconds after each request
+(additive, so two instances add up) and once more on shutdown; a database
+outage never blocks a question, and the counts are written once it is back.
+When OpenRouter reports it, each key's own figure from `/api/v1/key` is also
+taken into account (the larger number wins). A key that hits its daily 429 is
+stored as used up for the day and requests fail over to the other keys. Cache
+hits, FAQ answers and refusals use no requests. Rows older than 30 days are
+removed at startup.
 
 OpenRouter's free tier is meant as one allowance per person; spreading load over
 several accounts' keys may break its terms. Check before relying on it.
