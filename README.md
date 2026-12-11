@@ -333,10 +333,18 @@ app worker.
 | Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |
 
 **The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
-5:30 AM IST. Each key's real count is read from OpenRouter's `/api/v1/key` every
-2 minutes, so the counter is right after a restart too. A key that hits its daily
-429 is retired for the day and requests fail over to the other keys. Cache hits,
-FAQ answers and refusals use no requests.
+5:30 AM IST. Every request is counted per key and stored in PostgreSQL (table
+`openrouter_key_usage`: UTC day, SHA-256 digest of the key, requests used), so a
+restart or a new deployment carries on from today's count instead of 0, and the
+counter goes back to 0 by itself at 00:00 UTC because the new day has no rows
+yet. Counts are written in the background a few seconds after each request
+(additive, so two instances add up) and once more on shutdown; a database
+outage never blocks a question, and the counts are written once it is back.
+When OpenRouter reports it, each key's own figure from `/api/v1/key` is also
+taken into account (the larger number wins). A key that hits its daily 429 is
+stored as used up for the day and requests fail over to the other keys. Cache
+hits, FAQ answers and refusals use no requests. Rows older than 30 days are
+removed at startup.
 
 OpenRouter's free tier is meant as one allowance per person; spreading load over
 several accounts' keys may break its terms. Check before relying on it.

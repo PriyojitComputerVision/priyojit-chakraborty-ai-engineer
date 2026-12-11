@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # Agent attempts per question: the first draft, plus revisions when a draft
     # fails citation checks (2 = one retry). Each extra attempt costs model calls.
     agent_max_iterations: int = Field(default=2, ge=1, le=3)
+    # Retries (tenacity) for transient failures: connection drops, 5xx, a moment
+    # when every key is rate-limited. Never for the daily limit. 1 = no retry.
+    model_retry_attempts: int = Field(default=2, ge=1, le=4)
+    tool_retry_attempts: int = Field(default=2, ge=1, le=4)
     audit_retention_days: int = Field(default=180, gt=0)
     embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dimension: int = Field(default=2048, ge=2048, le=2048)

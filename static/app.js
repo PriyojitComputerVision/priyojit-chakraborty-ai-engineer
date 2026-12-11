@@ -171,7 +171,31 @@ function cartoonFigure(kind) {
       svgPart("circle", { cx: "41", cy: "3", r: "4.2" }, "bulb-glass"),
       svgPart("rect", { x: "39.2", y: "6.6", width: "3.6", height: "2.6", rx: ".6" }, "bulb-base"),
     );
-    parts.push(steam, dots, bulb, nightcap, ...agentGestures());
+    // Down with a fever (the agent failed): ice pack, thermometer, sweat.
+    const fever = svgPart("g", {}, "cartoon-fever");
+    fever.append(
+      svgPart("path", { d: "M14.5 10.5 C17 6.5 31 6.5 33.5 10.5 L32 13.5 C28 11.8 20 11.8 16 13.5 Z" }, "fever-icepack"),
+      svgPart("path", { d: "M22 7.6 L26 7.6" }, "fever-icepack-cap"),
+      svgPart("path", { d: "M26.5 28.2 L36.5 33.6" }, "fever-thermometer"),
+      svgPart("circle", { cx: "37.4", cy: "34.1", r: "1.6" }, "fever-bulb"),
+      svgPart("path", { d: "M38.5 14 q-1.6 2.6 0 3.6 q1.6 -1 0 -3.6 Z M10 17 q-1.4 2.2 0 3.1 q1.4 -.9 0 -3.1 Z" }, "fever-sweat"),
+    );
+    parts.push(steam, dots, bulb, nightcap, fever, ...agentGestures());
+  } else if (kind === "postman") {
+    // Postal cap, satchel strap and bag, and the visitor's letter in hand.
+    parts.push(
+      svgPart("path", { d: "M12.5 15 C13 7.5 35 7.5 35.5 15 Z" }, "postman-cap"),
+      svgPart("path", { d: "M11 15.5 L37 15.5 L35.5 17.8 L12.5 17.8 Z" }, "postman-peak"),
+      svgPart("path", { d: "M21 11.2 L27 11.2" }, "postman-badge"),
+      svgPart("path", { d: "M16 38 L33 51" }, "postman-strap"),
+      svgPart("rect", { x: "29", y: "44", width: "11", height: "8", rx: "1.6" }, "postman-bag"),
+    );
+    const letter = svgPart("g", {}, "postman-letter");
+    letter.append(
+      svgPart("rect", { x: "37", y: "28", width: "10", height: "7", rx: ".8" }, "letter-paper"),
+      svgPart("path", { d: "M37.4 28.4 L42 32 L46.6 28.4" }, "letter-flap"),
+    );
+    parts.push(letter);
   } else if (kind === "cop") {
     parts.push(
       svgPart("path", { d: "M12 15 C13 7 35 7 36 15 Z" }, "cop-cap"),
@@ -269,6 +293,29 @@ function startThinking(message) {
   message.classList.add("is-pondering");
 }
 
+// The message queue, made visible: a postman walks in with the question as a
+// letter, hands it to the agent and leaves; the agent reads it, then thinks.
+function postmanDelivers(message) {
+  if (!message || message.querySelector(".postman-delivery")) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const delivery = document.createElement("span");
+  delivery.className = "postman-delivery";
+  delivery.setAttribute("aria-hidden", "true");
+  delivery.append(cartoonFigure("postman"));
+  message.append(delivery);
+  playSfx("step");
+  const handOver = reduced ? 0 : 1100;
+  setTimeout(() => {
+    delivery.classList.add("is-handing-over");
+    message.classList.add("is-reading-letter"); // the agent opens the letter
+  }, handOver);
+  setTimeout(() => delivery.classList.add("is-leaving"), handOver + 600);
+  setTimeout(() => {
+    delivery.remove();
+    message.classList.remove("is-reading-letter");
+  }, handOver + (reduced ? 900 : 1900));
+}
+
 const STEP_BEAT_MS = 900;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -291,8 +338,8 @@ function becomeSherlock(message) {
   playSfx("sherlock");
 }
 
-const MOODS = ["happy", "thinking", "idea", "talking", "shocked", "angry", "sorry", "asking"];
-const MOOD_SOUNDS = { idea: "idea", shocked: "gasp", angry: "grumble", sorry: "sorry" };
+const MOODS = ["happy", "thinking", "idea", "talking", "shocked", "angry", "sorry", "asking", "fever"];
+const MOOD_SOUNDS = { idea: "idea", shocked: "gasp", angry: "grumble", sorry: "sorry", fever: "sorry" };
 
 function setMood(message, mood) {
   if (!message) return;
@@ -1174,6 +1221,7 @@ const STEP_LABELS = {
   evidence: "Evidence",
   draft: "Draft",
   verify: "Verify",
+  usage: "LLM calls",
 };
 
 // Collapsible "Agent thought process" trace: the steps the agent took (checks,
@@ -1221,6 +1269,9 @@ function showOverloaded(pending, content, question, message, seconds) {
   const timer = setInterval(tick, 1000);
   tick();
 }
+
+// Error codes from the server that mean "the agent is down" (shown with a fever).
+const FEVER_CODES = new Set(["tool_error", "agent_error", "service_error"]);
 
 async function askQuestion(question) {
   addMessage(question, "user");
@@ -1271,9 +1322,11 @@ async function askQuestion(question) {
           return;
         }
         if (payload.type === "queued") {
+          // The question is in the queue: the postman carries it to the agent.
           content.textContent = payload.position > 0
-            ? `You're #${payload.position + 1} in the queue…`
-            : "Thinking…";
+            ? `You're #${payload.position + 1} in the queue; the postman is bringing your question over…`
+            : "The postman is bringing your question over…";
+          postmanDelivers(pending);
         } else if (payload.type === "step") {
           if (payload.blocked && !refused) {
             refused = true;
@@ -1371,10 +1424,13 @@ async function askQuestion(question) {
             if (/LLM limit/.test(payload.message || "")) {
               setChatbotAvailable(false, payload.message);
             }
-            if (payload.code === "overloaded") {
+            if (payload.code === "overloaded" || payload.code === "model_busy" || FEVER_CODES.has(payload.code)) {
+              // Server busy, every model key rate-limited, or the agent is down:
+              // a countdown, then the same question can be sent again (free).
               settled = true;
               const error = new Error(payload.message);
               error.retryAfter = Number(payload.retry_after) || 30;
+              error.fever = FEVER_CODES.has(payload.code);
               reject(error);
               socket.close();
               return;
@@ -1394,6 +1450,12 @@ async function askQuestion(question) {
   } catch (error) {
     if (error.retryAfter) {
       showOverloaded(pending, content, question, error.message, error.retryAfter);
+      // The agent is down with a fever (tool, agent or service failure), or
+      // apologetic when the model keys are only busy.
+      pending.classList.remove("is-pondering");
+      setMood(pending, error.fever ? "fever" : "sorry");
+      harnessDone("error");
+      readAloud(pending, error.message, error.fever ? "fever" : "sorry");
       return;
     }
     if (error.sessionEnded) {
@@ -2347,7 +2409,7 @@ function harnessForStep(stage) {
   else if (stage === "plan") setHarness("amber", "Splitting it into parts…");
   else if (stage === "search" || stage === "evidence") setHarness("amber", "Searching the resume…");
   else if (stage === "cache") setHarness("green", "Answered before: fast lane");
-  else if (stage === "draft" || stage === "verify") setHarness("green", "Go! Writing the answer…");
+  else if (stage === "draft" || stage === "verify" || stage === "usage") setHarness("green", "Go! Writing the answer…");
   else setHarness("amber", "Thinking…");
 }
 

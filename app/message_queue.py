@@ -1,28 +1,34 @@
-"""Kafka-style, in-process message log for chat requests.
+"""In-process FIFO message queue for chat requests, with a dead-letter queue.
 
-Concepts mirrored from Kafka:
+* **FIFO** – one queue for the whole site: questions are taken strictly in the
+  order they arrived (first in, first out), whoever asked them. Every record
+  gets a monotonically increasing offset; a visitor's position is the number of
+  records that arrived before theirs and have not started yet.
+* **Consumers** – N workers (``partitions``, kept as the setting's name) take
+  records from the head of the queue, so N answers run in parallel while the
+  start order stays FIFO.
+* **Per-key order** – the session id is the record key. A worker holds the
+  key's lock while it handles a record, and locks are granted in FIFO order, so
+  one session's questions are still answered one after another, in order.
+* **Backpressure** – the queue is bounded (``partitions`` ×
+  ``max_queued_per_partition``); a full queue rejects the produce call instead
+  of growing without limit.
+* **Retries and a dead-letter queue** – a record whose handler raises is retried
+  (``max_attempts``); one that still fails, or that waited longer than
+  ``max_age_seconds`` (the visitor has most likely left), goes to the bounded
+  dead-letter topic ``<topic>.dlq`` with the reason, and ``on_dead_letter`` tells
+  the producer (the visitor gets a reply instead of waiting forever). The
+  dead-letter log keeps no record values or keys: only where and why.
 
-* **Topic / partitions** – ``chat.requests`` is split into N partitions.
-* **Keyed records** – the session id is the record key; ``hash(key) % N`` picks
-  the partition, so one session's turns are processed strictly in order while
-  different sessions run in parallel.
-* **Consumer group** – one consumer per partition (the group's members). A
-  partition is never consumed by two workers, so ordering holds.
-* **Offsets** – every record gets a monotonically increasing per-partition
-  offset; the consumer commits it after the handler finishes. ``lag`` =
-  produced - committed is the queue depth used for the user's position.
-* **Backpressure** – partitions are bounded; a full partition rejects the
-  produce call instead of growing without limit.
-
-The app runs a single worker with in-memory agent state, so an in-process log is
-the right fit. ``MessageBroker`` is the seam for an external broker (for example
-aiokafka with a reply topic) if the app is ever scaled out.
+The app runs a single process with in-memory agent state, so an in-process queue
+is the right fit. ``MessageBroker`` is the seam for an external broker if the
+app is ever scaled out.
 """
 
 import asyncio
-import hashlib
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -37,7 +43,7 @@ class QueueFullError(RuntimeError):
 @dataclass
 class Record:
     topic: str
-    partition: int
+    partition: int  # always 0: a single FIFO queue (kept for the client's event)
     offset: int
     key: str
     value: Any
@@ -45,17 +51,27 @@ class Record:
 
 
 @dataclass
-class PartitionState:
-    queue: asyncio.Queue[Record]
-    next_offset: int = 0
-    committed_offset: int = -1
+class DeadLetter:
+    record: Record
+    reason: str  # "failed" or "expired"
+    error_type: str
+    attempts: int
+    failed_at: float = field(default_factory=time.time)
 
-    @property
-    def lag(self) -> int:
-        return self.next_offset - 1 - self.committed_offset
+    def summary(self) -> dict[str, Any]:
+        """Safe to show: no key (session id) and no value (question)."""
+        return {
+            "topic": f"{self.record.topic}.dlq",
+            "offset": self.record.offset,
+            "reason": self.reason,
+            "error_type": self.error_type,
+            "attempts": self.attempts,
+            "failed_at": round(self.failed_at, 3),
+        }
 
 
 Handler = Callable[[Record], Awaitable[None]]
+DeadLetterHandler = Callable[[DeadLetter], Awaitable[None]]
 
 
 class MessageBroker:
@@ -65,85 +81,136 @@ class MessageBroker:
         handler: Handler,
         partitions: int = 4,
         max_queued_per_partition: int = 20,
+        max_attempts: int = 2,
+        retry_delay_seconds: float = 0.5,
+        max_age_seconds: float | None = None,
+        dead_letter_capacity: int = 100,
+        on_dead_letter: DeadLetterHandler | None = None,
     ) -> None:
         if partitions <= 0 or max_queued_per_partition <= 0:
-            raise ValueError("Partitions and partition capacity must be positive.")
+            raise ValueError("Consumers and queue capacity must be positive.")
         self.topic = topic
         self.handler = handler
-        self.partition_count = partitions
-        self.max_queued = max_queued_per_partition
+        self.consumer_count = partitions
+        self.capacity = partitions * max_queued_per_partition
+        self.max_attempts = max(1, max_attempts)
+        self.retry_delay = retry_delay_seconds
+        self.max_age = max_age_seconds
+        self.on_dead_letter = on_dead_letter
+        self.dead_letters: deque[DeadLetter] = deque(maxlen=dead_letter_capacity)
+        self.dead_letter_total = 0
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._partitions: list[PartitionState] = []
+        self._queue: asyncio.Queue[Record] | None = None
         self._consumers: list[asyncio.Task[None]] = []
-
-    def partition_for(self, key: str) -> int:
-        digest = hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest()
-        return int.from_bytes(digest, "big") % self.partition_count
+        self._key_locks: dict[str, asyncio.Lock] = {}
+        self._key_users: dict[str, int] = {}
+        self.next_offset = 0
+        self.started = 0  # records taken from the head of the queue
+        self.committed = 0  # records finished (answered or dead-lettered)
 
     def _ensure_started(self) -> None:
         loop = asyncio.get_running_loop()
         if self._loop is loop and all(not task.done() for task in self._consumers):
             return
-        # (Re)start the consumer group on the current loop. This also covers test
+        # (Re)start the consumers on the current loop. This also covers test
         # clients that run each connection on a fresh event loop.
         self._loop = loop
-        self._partitions = [
-            PartitionState(queue=asyncio.Queue(maxsize=self.max_queued))
-            for _ in range(self.partition_count)
-        ]
+        self._queue = asyncio.Queue(maxsize=self.capacity)
+        self._key_locks.clear()
+        self._key_users.clear()
+        self.started = self.committed = self.next_offset
         self._consumers = [
-            loop.create_task(self._consume(index), name=f"{self.topic}-consumer-{index}")
-            for index in range(self.partition_count)
+            loop.create_task(self._consume(), name=f"{self.topic}-consumer-{index}")
+            for index in range(self.consumer_count)
         ]
 
     async def produce(self, key: str, value: Any) -> tuple[Record, int]:
-        """Append a record; return it with the number of records ahead of it."""
+        """Append a record at the tail; return it with the number ahead of it."""
         self._ensure_started()
-        partition_index = self.partition_for(key)
-        state = self._partitions[partition_index]
-        if state.queue.full():
-            raise QueueFullError(f"{self.topic}[{partition_index}] is at capacity.")
-        record = Record(
-            topic=self.topic,
-            partition=partition_index,
-            offset=state.next_offset,
-            key=key,
-            value=value,
-        )
-        ahead = state.lag
-        state.next_offset += 1
-        state.queue.put_nowait(record)
+        assert self._queue is not None
+        if self._queue.full():
+            raise QueueFullError(f"{self.topic} is at capacity.")
+        record = Record(topic=self.topic, partition=0, offset=self.next_offset, key=key, value=value)
+        ahead = self._queue.qsize()  # waiting records that arrived earlier
+        self.next_offset += 1
+        # Claim the key's place now, in arrival order (FIFO per session).
+        self._key_users[key] = self._key_users.get(key, 0) + 1
+        self._queue.put_nowait(record)
         return record, ahead
 
     def position(self, record: Record) -> int:
-        """Records still ahead of ``record`` in its partition (0 = being processed)."""
-        state = self._partitions[record.partition]
-        return max(0, record.offset - state.committed_offset - 1)
+        """Records that arrived earlier and have not started (0 = next or running)."""
+        return max(0, record.offset - self.started)
 
-    async def _consume(self, partition_index: int) -> None:
-        state = self._partitions[partition_index]
+    async def _consume(self) -> None:
+        assert self._queue is not None
+        queue = self._queue
         while True:
-            record = await state.queue.get()
+            record = await queue.get()  # FIFO: the oldest waiting record
+            self.started += 1
+            lock = self._key_locks.setdefault(record.key, asyncio.Lock())
+            try:
+                async with lock:  # an earlier turn of the same session finishes first
+                    await self._deliver(record)
+            finally:
+                self.committed += 1
+                remaining = self._key_users.get(record.key, 1) - 1
+                if remaining <= 0:
+                    self._key_users.pop(record.key, None)
+                    if not lock.locked():
+                        self._key_locks.pop(record.key, None)
+                else:
+                    self._key_users[record.key] = remaining
+                queue.task_done()
+
+    async def _deliver(self, record: Record) -> None:
+        """Hand the record to the handler, retrying; dead-letter it on failure."""
+        if self.max_age is not None and time.time() - record.timestamp > self.max_age:
+            await self._dead_letter(DeadLetter(record, "expired", "", 0))
+            return
+        for attempt in range(1, self.max_attempts + 1):
             try:
                 await self.handler(record)
-            except Exception:
+                return
+            except Exception as error:
                 logger.exception(
-                    "Consumer failed on %s[%d]@%d", self.topic, record.partition, record.offset
+                    "Consumer failed on %s@%d (attempt %d of %d)",
+                    self.topic,
+                    record.offset,
+                    attempt,
+                    self.max_attempts,
                 )
-            finally:
-                state.committed_offset = record.offset
-                state.queue.task_done()
+                if attempt == self.max_attempts:
+                    await self._dead_letter(
+                        DeadLetter(record, "failed", type(error).__name__, attempt)
+                    )
+                    return
+                await asyncio.sleep(self.retry_delay * attempt)
+
+    async def _dead_letter(self, letter: DeadLetter) -> None:
+        self.dead_letters.append(letter)
+        self.dead_letter_total += 1
+        logger.warning("Dead-lettered %s", letter.summary())
+        if self.on_dead_letter is not None:
+            try:
+                await self.on_dead_letter(letter)
+            except Exception:
+                logger.exception("Dead-letter handler failed.")
 
     def stats(self) -> dict[str, Any]:
+        waiting = self._queue.qsize() if self._queue is not None else 0
         return {
             "topic": self.topic,
-            "partitions": [
-                {
-                    "partition": index,
-                    "log_end_offset": state.next_offset,
-                    "committed_offset": state.committed_offset,
-                    "lag": state.lag,
-                }
-                for index, state in enumerate(self._partitions)
-            ],
+            "order": "fifo",
+            "consumers": self.consumer_count,
+            "capacity": self.capacity,
+            "log_end_offset": self.next_offset,
+            "waiting": waiting,
+            "in_progress": self.started - self.committed,
+            "committed": self.committed,
+            "dead_letter": {
+                "topic": f"{self.topic}.dlq",
+                "total": self.dead_letter_total,
+                "recent": [letter.summary() for letter in list(self.dead_letters)[-10:]],
+            },
         }

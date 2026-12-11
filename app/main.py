@@ -47,10 +47,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
+from app import call_tally
 from app.access_control import VISITOR, Principal
 from app.admin import resume_update_in_progress
 from app.admin import router as admin_router
-from app.agent import ResumeAgentContext, build_resume_agent
+from app.agent import ResumeAgentContext, ResumeSearchUnavailable, build_resume_agent
 from app.assets import version_asset_links
 from app.audit import record_audit_event
 from app.certificates import (
@@ -139,8 +140,10 @@ from app.guardrails import (
     word_count,
 )
 from app.index_sync import ensure_index_current
+from app.key_pool import enable_persistence as enable_key_usage_persistence
+from app.key_pool import flush_all as flush_key_usage
 from app.load_shedding import overload_message, overloaded, should_shed
-from app.message_queue import MessageBroker, QueueFullError, Record
+from app.message_queue import DeadLetter, MessageBroker, QueueFullError, Record
 from app.retrieval import ANSWER_CACHE, HybridRetriever, SemanticAnswerCache
 from app.settings import PROJECT_ROOT, Settings
 from app.storage import (
@@ -161,6 +164,7 @@ from app.usage import (
     mark_provider_exhausted,
     provider_exhausted,
 )
+from app.usage_store import UsageStore
 
 export_tracing_environment()
 
@@ -232,7 +236,7 @@ class AgentStep(BaseModel):
     """One user-visible step of the agent's thought process (not raw reasoning)."""
 
     stage: Literal[
-        "guardrails", "scope", "plan", "cache", "search", "evidence", "draft", "verify"
+        "guardrails", "scope", "plan", "cache", "search", "evidence", "draft", "verify", "usage"
     ]
     detail: str
 
@@ -315,6 +319,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     start_index_sync()
     start_tracing_check()  # background; tracing turns itself off if LangSmith fails
     yield
+    # Deploys stop the old instance: store the last few requests' counts first.
+    await run_in_threadpool(flush_key_usage)
 
 
 app = FastAPI(
@@ -362,6 +368,13 @@ def _startup_maintenance(settings: Settings) -> None:
     # Ephemeral disks (Render): restore an admin-uploaded PDF before indexing, so
     # the image's older bundled copy is never re-indexed over it.
     restore_resume_from_storage(settings)
+    try:
+        # OpenRouter request counts survive restarts and deployments.
+        usage_store = UsageStore(settings.database_url)
+        usage_store.ensure_table()
+        enable_key_usage_persistence(usage_store)
+    except psycopg.Error:
+        logger.exception("Could not set up stored OpenRouter usage; counting in memory.")
     try:
         ensure_contact_table(settings.database_url)
         ensure_certificates_table(settings.database_url)
@@ -687,23 +700,40 @@ def _agent_answer(
     settings = Settings()
     _touch_thread(agent, session_id, settings.max_conversation_sessions)
     context = ResumeAgentContext(principal=principal, sub_questions=list(sub_questions))
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": question}]},
-        config=_agent_config(session_id),
-        context=context,
-    )
+    result = _invoke_agent(agent, question, session_id, context)
     attempts = 1
     while attempts < settings.agent_max_iterations:
         revision = _revision_request(result["messages"])
         if revision is None or not model_budget_available(settings):
             break
-        result = agent.invoke(
-            {"messages": [{"role": "user", "content": revision}]},
-            config=_agent_config(session_id),
-            context=context,
-        )
+        with call_tally.phase("revision"):
+            result = _invoke_agent(agent, revision, session_id, context)
         attempts += 1
     return _extract_agent_answer(result["messages"], turns=attempts)
+
+
+def _invoke_agent(
+    agent: Any, content: str, session_id: str, context: ResumeAgentContext
+) -> dict[str, Any]:
+    """Run the agent asynchronously (agent.ainvoke on the server's event loop,
+    so model calls, retries and the search tool are all async), from the REST
+    path's worker thread. Outside the server (scripts) it runs synchronously."""
+    payload = {"messages": [{"role": "user", "content": content}]}
+    config = _agent_config(session_id)
+    tally, phase = call_tally.snapshot()
+    ainvoke = getattr(agent, "ainvoke", None)
+    if ainvoke is not None and asyncio.iscoroutinefunction(ainvoke):
+
+        async def run() -> dict[str, Any]:
+            # Context variables don't cross into the loop: carry the tally over.
+            call_tally.restore(tally, phase)
+            return await ainvoke(payload, config=config, context=context)
+
+        try:
+            return anyio.from_thread.run(run)
+        except anyio.NoEventLoopError:
+            pass
+    return agent.invoke(payload, config=config, context=context)
 
 
 def _conversation_summary(
@@ -1593,30 +1623,35 @@ def _answer_chat(
         return ChatResponse(
             answer=answer, sources=sources, calls_remaining=calls_remaining
         )
-    except (
-        httpx.HTTPError,
-        requests.RequestException,
-        psycopg.Error,
-        APIError,
-        BotoCoreError,
-        EmbeddingResponseError,
-    ) as error:
+    except HTTPException:
+        raise
+    except EmbeddingConfigurationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(error),
+        ) from error
+    except Exception as error:  # service, tool or agent failure
+        if not isinstance(error, SERVICE_ERRORS):
+            logger.exception("The agent failed while answering.")
+        message, code = _service_error(error)
         _audit_request(
             http_request,
             settings,
             principal,
             "resume_chat",
-            "service_error",
+            code,
             {"error_type": type(error).__name__},
         )
+        _release_session_call(http_request.session, session_id)  # no answer: free
+        headers = {"X-Error-Code": code}
+        if code in ERROR_RETRY_SECONDS:
+            headers["Retry-After"] = str(ERROR_RETRY_SECONDS[code])
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=_service_error_message(error),
-        ) from error
-    except EmbeddingConfigurationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS
+            if code in {"model_busy", "daily_limit"}
+            else status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=message,
+            headers=headers,
         ) from error
 
 
@@ -2006,19 +2041,26 @@ def _blocked_detail(reasons: Sequence[str]) -> str:
 
 
 async def _handle_chat_record(record: Record) -> None:
-    job: ChatJob = record.value
-    try:
-        await _run_chat_job(job)
-    except Exception:
-        logger.exception("Chat job failed")
-        await job.reply.put(
-            {
-                "type": "error",
-                "message": "Resume chat hit an unexpected error; please try again.",
-                "calls_remaining": job.calls_remaining,
-                "close_code": 1011,
-            }
-        )
+    # Failures inside the answer are handled in _run_chat_job; anything that
+    # escapes is retried by the broker and then dead-lettered (_dead_letter_chat).
+    await _run_chat_job(record.value)
+
+
+async def _dead_letter_chat(letter: DeadLetter) -> None:
+    """A chat record that failed every attempt, or waited too long: the visitor
+    gets the agent-down reply (not an endless wait) and the question back."""
+    job: ChatJob = letter.record.value
+    _release_session_call(job.connection.session, job.session_id)
+    await job.reply.put(
+        {
+            "type": "error",
+            "message": AGENT_ERROR_MESSAGE,
+            "code": "agent_error",
+            "retry_after": ERROR_RETRY_SECONDS["agent_error"],
+            "calls_remaining": job.calls_remaining + 1,
+            "close_code": 1011,
+        }
+    )
 
 
 async def _run_chat_job(job: ChatJob) -> None:
@@ -2028,6 +2070,8 @@ async def _run_chat_job(job: ChatJob) -> None:
     safe_question = job.question
     steps: list[AgentStep] = []
     model_streamed = False  # set once the model's own tokens have been sent
+    # Every OpenRouter request behind this answer, by kind (app.call_tally).
+    llm_calls = call_tally.start()
 
     async def step(stage: str, detail: str) -> None:
         item = AgentStep(stage=stage, detail=detail)
@@ -2042,6 +2086,8 @@ async def _run_chat_job(job: ChatJob) -> None:
     ) -> None:
         if job.answer_prefix:
             answer = f"{job.answer_prefix}\n\n{answer}"
+        if cost := call_tally.describe(llm_calls):
+            await step("usage", cost)
         if not model_streamed:  # cache hits and refusals: stream them too
             await _stream_text(job.reply.put, answer)
         await job.reply.put(
@@ -2055,15 +2101,23 @@ async def _run_chat_job(job: ChatJob) -> None:
             ).model_dump()
         )
 
-    async def fail(message: str, close_code: int) -> None:
-        await job.reply.put(
-            {
-                "type": "error",
-                "message": message,
-                "calls_remaining": calls_remaining,
-                "close_code": close_code,
-            }
-        )
+    async def fail(
+        message: str,
+        close_code: int,
+        code: str | None = None,
+        retry_after: int | None = None,
+    ) -> None:
+        event: dict[str, Any] = {
+            "type": "error",
+            "message": message,
+            "calls_remaining": calls_remaining,
+            "close_code": close_code,
+        }
+        if code:
+            event["code"] = code
+        if retry_after:
+            event["retry_after"] = retry_after
+        await job.reply.put(event)
 
     await step("guardrails", _input_check_detail(job.redactions))
     try:
@@ -2205,7 +2259,8 @@ async def _run_chat_job(job: ChatJob) -> None:
             if revision is None or not model_budget_available(settings):
                 break
             await step("verify", REVISION_STEP)
-            await run_agent(revision, stream_tokens=False)
+            with call_tally.phase("revision"):
+                await run_agent(revision, stream_tokens=False)
             state = await agent.aget_state(config)
             turns += 1
         answer, sources = _extract_agent_answer(state.values.get("messages", []), turns)
@@ -2246,25 +2301,24 @@ async def _run_chat_job(job: ChatJob) -> None:
             },
         )
         await complete(answer, sources)
-    except (
-        httpx.HTTPError,
-        requests.RequestException,
-        psycopg.Error,
-        APIError,
-        BotoCoreError,
-        EmbeddingResponseError,
-    ) as error:
+    except EmbeddingConfigurationError as error:
+        await fail(str(error), 1011)
+    except Exception as error:  # service, tool or agent failure: never a broken chat
+        if not isinstance(error, SERVICE_ERRORS):
+            logger.exception("The agent failed while answering.")
+        message, code = _service_error(error)
         _audit_request(
             connection,
             settings,
             VISITOR,
             "resume_chat",
-            "service_error",
+            code,
             {"error_type": type(error).__name__},
         )
-        await fail(_service_error_message(error), 1011)
-    except EmbeddingConfigurationError as error:
-        await fail(str(error), 1011)
+        # Not the visitor's fault and no answer given: the question is free.
+        _release_session_call(connection.session, job.session_id)
+        calls_remaining += 1
+        await fail(message, 1011, code=code, retry_after=ERROR_RETRY_SECONDS.get(code))
 
 
 def model_budget_available(settings: Settings) -> bool:
@@ -2272,19 +2326,56 @@ def model_budget_available(settings: Settings) -> bool:
     return daily_usage(settings).available
 
 
-def _service_error_message(error: Exception) -> str:
+# What the visitor reads when an answer fails. None of these count as a question.
+MODEL_BUSY_MESSAGE = (
+    "I'm a little swamped right now: all my free model keys are busy. Your "
+    "question wasn't counted. Give me a minute and ask again?"
+)
+TOOL_ERROR_MESSAGE = (
+    "Sorry, I couldn't open Priyojit's resume just now; my search hit a hiccup. "
+    "Your question wasn't counted. Please try again in a few seconds."
+)
+AGENT_ERROR_MESSAGE = (
+    "Sorry, I'm feeling a bit under the weather and couldn't finish that answer. "
+    "Your question wasn't counted. Please try again in a little while."
+)
+SERVICE_ERROR_MESSAGE = (
+    "Sorry, I can't reach the services I need right now, so I'm down for a moment. "
+    "Your question wasn't counted. Please try again in a minute."
+)
+ERROR_RETRY_SECONDS = {"model_busy": 60, "tool_error": 15, "agent_error": 30, "service_error": 60}
+SERVICE_ERRORS = (
+    httpx.HTTPError,
+    requests.RequestException,
+    psycopg.Error,
+    APIError,
+    BotoCoreError,
+    EmbeddingResponseError,
+)
+
+
+def _service_error(error: Exception) -> tuple[str, str]:
+    """(message, code) for a failed answer. A 429 reaches here only after every
+    key refused it (the key pool retries the next key at once and tenacity tries
+    again): "daily_limit" when no key has requests left today, "model_busy" when
+    they are only rate-limited for the moment. "tool_error": the resume search
+    failed after its retries; "service_error": the model or database could not
+    be reached; "agent_error": anything else that went wrong in the agent."""
     if is_daily_limit_error(error):
-        # A daily-limit 429 retires only that key (the pool fails over to the
-        # others); the bot pauses for the day once no key has requests left.
         pool = key_pool(get_settings())
         if pool is None or pool.usage().remaining <= 0:
             mark_provider_exhausted()
-            return daily_limit_message()
-        return "The free model is busy right now. Please try again in a minute."
-    return (
-        "Resume chat is temporarily unavailable; check the configured model and "
-        "database services."
-    )
+            return daily_limit_message(), "daily_limit"
+        return MODEL_BUSY_MESSAGE, "model_busy"
+    if isinstance(error, ResumeSearchUnavailable):
+        return TOOL_ERROR_MESSAGE, "tool_error"
+    if isinstance(error, SERVICE_ERRORS):
+        return SERVICE_ERROR_MESSAGE, "service_error"
+    return AGENT_ERROR_MESSAGE, "agent_error"
+
+
+def _service_error_message(error: Exception) -> str:
+    return _service_error(error)[0]
 
 
 def _chunk_text(content: Any) -> str:
@@ -2382,6 +2473,11 @@ chat_broker = MessageBroker(
     handler=_handle_chat_record,
     partitions=session_settings.chat_queue_partitions,
     max_queued_per_partition=session_settings.chat_queue_capacity,
+    max_attempts=2,
+    # A question that waited this long has most likely been abandoned: don't
+    # spend model requests on it.
+    max_age_seconds=300,
+    on_dead_letter=_dead_letter_chat,
 )
 
 

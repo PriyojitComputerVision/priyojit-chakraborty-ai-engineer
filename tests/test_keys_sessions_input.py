@@ -78,7 +78,7 @@ def test_sync_failures_are_ignored() -> None:
     assert pool.usage().remaining == 50
 
 
-def test_chat_http_hook_sets_the_key_and_counts_the_request() -> None:
+def test_chat_transport_sets_the_key_and_fails_over_on_429() -> None:
     pool = KeyPool(["k1", "k2"], per_key_limit=50, fetch_status=None)
     seen: list[str] = []
 
@@ -91,9 +91,10 @@ def test_chat_http_hook_sets_the_key_and_counts_the_request() -> None:
     client = pool.http_client(transport=httpx.MockTransport(handler))
     first = client.post("https://openrouter.ai/api/v1/chat/completions", json={})
     second = client.post("https://openrouter.ai/api/v1/chat/completions", json={})
-    assert first.status_code == 429 and second.status_code == 200
-    assert seen == ["Bearer k1", "Bearer k2"]
-    assert pool.usage().used == 50 + 1  # k1 retired, one request on k2
+    # k1's daily 429 is retried on k2 at once: the caller never sees it.
+    assert first.status_code == 200 and second.status_code == 200
+    assert seen == ["Bearer k1", "Bearer k2", "Bearer k2"]
+    assert pool.usage().used == 50 + 2  # k1 retired, two requests on k2
 
 
 def test_async_chat_hook_routes_too() -> None:

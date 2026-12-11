@@ -5,7 +5,9 @@ free-model requests per UTC day (50), and chat completions and embeddings both
 count. With three keys that is 150 requests a day, capped further by
 OPENROUTER_DAILY_MAX_CALLS. The key pool (app.key_pool) counts every request as
 it is sent and reconciles with OpenRouter's figures, so the counter visitors see
-moves with real usage, not just with questions asked.
+moves with real usage, not just with questions asked. The counts are stored in
+PostgreSQL per UTC day (app.usage_store), so deployments don't reset them, and
+the next day starts from zero at 00:00 UTC.
 
 Two signals shut the chatbot down until OpenRouter's reset at 00:00 UTC
 (5:30 AM IST): the pool has no requests left, or OpenRouter answers with its
@@ -20,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.key_pool import KeyPool, get_key_pool
+from app.key_pool import KeyPool, get_key_pool, mark_all_pools_exhausted
 from app.settings import Settings
 
 # India has no daylight saving time, so a fixed offset is exact (and needs no
@@ -90,6 +92,8 @@ def mark_provider_exhausted() -> None:
     global _provider_exhausted_on
     with _lock:
         _provider_exhausted_on = _today()
+    # Stored with the key counts, so it survives a restart until 00:00 UTC.
+    mark_all_pools_exhausted()
 
 
 def provider_exhausted() -> bool:

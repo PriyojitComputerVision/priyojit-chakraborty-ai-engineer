@@ -81,7 +81,9 @@ class OpenRouterEmbeddings:
         key_failovers = len(self.key_pool) - 1 if self.key_pool is not None else 0
         attempt = 0
         while attempt <= self.max_retries:
-            api_key = self.key_pool.acquire() if self.key_pool is not None else self.api_key
+            first = attempt == 0 and key_failovers == len(self.key_pool or []) - 1
+            kind = "embedding" if first else ("retry" if attempt else "key_switch")
+            api_key = self.key_pool.acquire(kind) if self.key_pool is not None else self.api_key
             try:
                 response = requests.post(
                     url="https://openrouter.ai/api/v1/embeddings",
@@ -104,8 +106,10 @@ class OpenRouterEmbeddings:
                 sleep(min(0.5 * (2**attempt), 4.0))
                 attempt += 1
                 continue
-            if _is_daily_quota_error(response) and self.key_pool is not None:
-                self.key_pool.mark_exhausted(api_key)
+            if response.status_code == 429 and self.key_pool is not None:
+                # Per-day: the key is used up until 00:00 UTC; per-minute: it rests.
+                # Either way the next key is tried at once.
+                self.key_pool.note_rate_limited(api_key, response.text)
                 if key_failovers > 0 and self.key_pool.usage().remaining > 0:
                     key_failovers -= 1
                     continue
