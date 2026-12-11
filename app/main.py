@@ -1166,7 +1166,10 @@ def export_chat(request: Request, export: ChatExport) -> Response:
         pdf,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": 'attachment; filename="Priyojit-Chakraborty-chat.pdf"',
+            "Content-Disposition": (
+                "attachment; filename="
+                f'"Priyojit-Chakraborty-chat-{export.local_time():%Y-%m-%d_%H-%M}.pdf"'
+            ),
             "Cache-Control": "no-store",
         },
     )

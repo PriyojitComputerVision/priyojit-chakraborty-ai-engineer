@@ -564,6 +564,8 @@ function chatTranscript() {
     .slice(-80);
 }
 
+document.querySelector("#chat-save-pdf").addEventListener("click", () => chatExportButton.click());
+
 chatExportButton.addEventListener("click", () => {
   const messages = chatTranscript();
   if (!messages.length) return;
@@ -572,7 +574,11 @@ chatExportButton.addEventListener("click", () => {
   fetch("/api/chat/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({
+      messages,
+      // The reader's zone (e.g. Asia/Kolkata), so the PDF shows their local time and IST etc.
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    }),
   })
     .then((response) => {
       if (!response.ok) throw new Error("Could not create the PDF.");
@@ -582,7 +588,10 @@ chatExportButton.addEventListener("click", () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "Priyojit-Chakraborty-chat.pdf";
+      const now = new Date();
+      const pad = (value) => String(value).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+      link.download = `Priyojit-Chakraborty-chat-${stamp}.pdf`; // local date and time
       document.body.append(link);
       link.click();
       link.remove();
@@ -2145,8 +2154,18 @@ function personaVoice() {
   const other = persona.value === "female" ? "male" : "female";
   const pool = matches.length ? matches : voices.filter((voice) => voiceKind(voice) !== other);
   const choices = pool.length ? pool : voices;
-  // Prefer Indian English, then any English voice of that kind.
-  return choices.find((voice) => /en[-_]IN/i.test(voice.lang)) || choices[0] || null;
+  // Best-sounding first: neural voices (Edge "Online (Natural)", Apple
+  // "Premium/Enhanced", Android "-network"), then Indian English, then cloud voices.
+  return choices.reduce((best, voice) => (voiceQuality(voice) > voiceQuality(best) ? voice : best), choices[0]) || null;
+}
+
+function voiceQuality(voice) {
+  const id = `${voice.name} ${voice.voiceURI || ""}`;
+  let score = 0;
+  if (/natural|neural|premium|enhanced|-network\b/i.test(id)) score += 4;
+  if (/en[-_]IN/i.test(voice.lang)) score += 2;
+  if (voice.localService === false || /^google\b/i.test(voice.name)) score += 1;
+  return score;
 }
 if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); // starts loading voices
 

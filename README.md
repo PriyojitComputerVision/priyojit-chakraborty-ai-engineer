@@ -93,10 +93,12 @@ assistant questions that it answers with page-level citations.
   (free). "Is he the best?" / "Should I hire him?" get "I can't rank people…"
   followed by his cited achievements; "but you were answering" gets an apology
   and example questions.
-- **Copy and download:** every answer has a Copy button, and the download button
-  in the chat header saves the whole chat as a PDF: Priyojit's name, title and
-  links in the header, date, page numbers and "AI can make mistakes" in the
-  footer, and every citation a link to the cited resume page.
+- **Copy and download:** every answer has Copy (keeps headings, lists and links),
+  and the ⤓ button in the chat header or "Save chat as PDF" under the input saves
+  the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's photo,
+  name, title and links in the header; the reader's local date and zone (e.g.
+  "20:57 IST (UTC+05:30)", UTC when the browser's zone is unknown), page numbers
+  and "AI can make mistakes" in the footer; every citation links to its page.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.

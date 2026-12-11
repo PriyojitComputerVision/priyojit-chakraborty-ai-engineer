@@ -40,10 +40,15 @@ search, evidence, draft, verify.
   Tech", CBSE spelled out…; the table is `SAY_AS` in `static/app.js`).
 - **Citations:** `[S1, S2,S3]`, `[S1] [S2]`, `[S1-S3]`, `[P1, P2]` are all
   accepted, shown as separate links and never read aloud.
-- **Copy and PDF:** each answer has a Copy button; the header's download button
-  saves the chat as a PDF with Priyojit's name, title and links in the header and
-  the date, page numbers and disclaimer in the footer; citations link to the
-  cited resume page.
+- **Copy and PDF:** each answer has a Copy button (HTML and plain text, so the
+  formatting survives a paste); the header's ⤓ button or "Save chat as PDF" saves
+  `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf` with Priyojit's photo, name,
+  title and links in the header and the date in the reader's zone (browser sends
+  e.g. `Asia/Kolkata` → "IST (UTC+05:30)"; unknown or missing → UTC), page
+  numbers and disclaimer in the footer; citations link to the cited resume page.
+- **Voice choice:** neural voices are preferred when the device has them (Edge
+  "Online (Natural)", Apple "Premium/Enhanced", Android `-network`), then Indian
+  English, then cloud voices.
 - **Phone voices:** Android voices are matched by their id (male `-x-iom`,
   `-x-end`… / female `-x-sfg`, `-x-ahp`…); with no voice of the right kind the
   pitch is shifted. Acronyms are spelled as letters for phone voices ("A I",

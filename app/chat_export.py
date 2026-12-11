@@ -7,14 +7,18 @@ and links on this site are kept as links; anything else stays plain text.
 
 import re
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, tzinfo
 from urllib.parse import urlencode, urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.guardrails import normalize_citations
+from app.settings import PROJECT_ROOT
+
+PHOTO = PROJECT_ROOT / "static" / "photo-192.jpg"
 
 NAME = "Priyojit Chakraborty"
 TITLE = "Senior AI Engineer · EPAM Systems"
@@ -47,6 +51,31 @@ class ExportMessage(BaseModel):
 class ChatExport(BaseModel):
     model_config = ConfigDict(extra="ignore")
     messages: list[ExportMessage] = Field(min_length=1, max_length=MAX_MESSAGES)
+    # The browser's time zone (e.g. "Asia/Kolkata"), so dates are in the
+    # reader's region. Missing or unknown zones fall back to UTC.
+    timezone: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_+\-/]*$")
+
+    def local_time(self, now: datetime | None = None) -> datetime:
+        """`now` on the reader's clock (daylight saving included), else UTC."""
+        zone: tzinfo = UTC
+        if self.timezone:
+            try:
+                zone = ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                zone = UTC
+        return (now or datetime.now(UTC)).astimezone(zone)
+
+    def time_label(self, now: datetime | None = None) -> str:
+        """For example "11 Dec 2026, 20:52 IST (UTC+05:30)"."""
+        local = self.local_time(now)
+        total = int((local.utcoffset() or timedelta()).total_seconds() // 60)
+        offset = f"UTC{'-' if total < 0 else '+'}{abs(total) // 60:02d}:{abs(total) % 60:02d}"
+        abbreviation = local.tzname() or ""
+        if total == 0 and abbreviation in ("UTC", ""):
+            return f"{local:%d %b %Y, %H:%M} UTC"
+        if abbreviation.isalpha():  # IST, PST, CET, GMT; not "+04"
+            return f"{local:%d %b %Y, %H:%M} {abbreviation} ({offset})"
+        return f"{local:%d %b %Y, %H:%M} {offset}"
 
 
 # Core PDF fonts are Latin-1: common typography is mapped, the rest dropped.
@@ -122,6 +151,8 @@ class _ChatPDF(FPDF):
         self.set_creator("Resume assistant")
 
     def header(self) -> None:
+        if PHOTO.is_file():  # Priyojit's photo at the top right, like the site
+            self.image(str(PHOTO), x=self.w - self.r_margin - 18, y=9, w=18, h=18)
         self.set_y(10)
         self.set_text_color(*INK)
         self.set_font("Helvetica", "B", 15)
@@ -161,8 +192,7 @@ class _ChatPDF(FPDF):
 def build_chat_pdf(export: ChatExport, base_url: str, now: datetime | None = None) -> bytes:
     """Render the transcript; returns the PDF bytes."""
     base_url = base_url.rstrip("/")
-    exported = (now or datetime.now(UTC)).strftime("%d %b %Y, %H:%M UTC")
-    pdf = _ChatPDF(base_url, exported)
+    pdf = _ChatPDF(base_url, export.time_label(now))
     pdf.alias_nb_pages()
     pdf.add_page()
     width = pdf.w - pdf.l_margin - pdf.r_margin
