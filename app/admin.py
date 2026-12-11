@@ -242,16 +242,28 @@ SettingsDep = Annotated[Settings, Depends(_settings)]
 # --- pages ---------------------------------------------------------------------
 
 
+# Back returns to the previous page on this site (admin.js); without JavaScript,
+# or when the visitor arrived from elsewhere, both links go to the homepage.
+ADMIN_NAV = (
+    "<nav class='admin-nav' aria-label='Admin navigation'>"
+    "<a href='/' class='nav-back' data-back>← Back</a>"
+    "<a href='/' class='nav-home'>Home</a>"
+    "</nav>"
+)
+
+
 def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
+    # admin.js runs on every admin page (Back link); `script` is kept for callers.
+    del script
     return HTMLResponse(
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='noindex'>"
         f"<title>{escape(title)}</title>"
         "<link rel='stylesheet' href='/static/admin.css'>"
-        + ("<script src='/static/admin.js' defer></script>" if script else "")
-        + "</head>"
-        f"<body><main class='admin'>{body}</main></body></html>"
+        "<script src='/static/admin.js' defer></script>"
+        "</head>"
+        f"<body><main class='admin'>{ADMIN_NAV}{body}</main></body></html>"
     )
 
 
@@ -448,6 +460,30 @@ def admin_home(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _dashboard(request, settings, principal)
 
 
+TOO_MANY_FAILURES_MESSAGE = "Too many failed attempts. Start a new browser session."
+INCORRECT_LOGIN_MESSAGE = "Incorrect username or password."
+
+
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
+@router.get("/admin/session", include_in_schema=False)
+def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
+    """Form token for the homepage sign-in popup (same-origin fetch only)."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    # Browsers always send Sec-Fetch-Site; only this site's own pages may read
+    # the token, never another origin or a typed-in/bookmarked URL.
+    if request.headers.get("sec-fetch-site") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    principal = admin_principal(request)
+    return JSONResponse(
+        {"csrf": _csrf_token(request), "signed_in": principal is not None},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.post("/admin/login", include_in_schema=False)
 def admin_login(
     request: Request,
@@ -456,23 +492,33 @@ def admin_login(
     password: Annotated[str, Form(max_length=256)],
     csrf: Annotated[str, Form(max_length=64)],
 ) -> Any:
+    """Sign in. The homepage popup asks for JSON; the no-JS form gets HTML."""
     if not _admin_enabled(settings):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     _check_csrf(request, csrf)
+    as_json = _wants_json(request)
+
+    def failure(message: str, code: int) -> Any:
+        if as_json:
+            return JSONResponse({"ok": False, "error": message}, status_code=code)
+        return _login_page(request, message)
+
     failures = int(request.session.get("admin_failures", 0))
     if failures >= MAX_LOGIN_FAILURES:
-        return _login_page(request, "Too many failed attempts. Start a new browser session.")
+        return failure(TOO_MANY_FAILURES_MESSAGE, status.HTTP_429_TOO_MANY_REQUESTS)
     username_ok = hmac.compare_digest(
         username.strip().casefold(), settings.admin_username.strip().casefold()
     )
     password_ok = verify_password(password, settings.admin_password_hash)
     if not (username_ok and password_ok):
         request.session["admin_failures"] = failures + 1
-        return _login_page(request, "Incorrect username or password.")
+        return failure(INCORRECT_LOGIN_MESSAGE, status.HTTP_401_UNAUTHORIZED)
     request.session.pop("admin_failures", None)
     request.session["admin_subject"] = settings.admin_username
     request.session["admin_login_at"] = time.time()
     request.session["admin_csrf"] = secrets.token_urlsafe(24)  # rotate on login
+    if as_json:
+        return JSONResponse({"ok": True, "redirect": "/admin"})
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 

@@ -14,6 +14,7 @@ from html import escape
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
+import anyio.to_thread
 import httpx
 import psycopg
 import requests
@@ -224,6 +225,10 @@ class FAQResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Memory: cap the worker thread pool (default 40) used for blocking work.
+    anyio.to_thread.current_default_thread_limiter().total_tokens = (
+        session_settings.worker_threads
+    )
     # Table setup, PDF restore and index sync run in the background so the port
     # opens immediately (Render health checks); see _startup_maintenance.
     start_index_sync()
