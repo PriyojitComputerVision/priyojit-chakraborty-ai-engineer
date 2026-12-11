@@ -1076,18 +1076,6 @@ def health() -> dict[str, str]:
     return {"status": "ok", "commit": commit} if commit else {"status": "ok"}
 
 
-@app.get("/api/models")
-def model_info(settings: SettingsDependency) -> dict[str, Any]:
-    return {
-        "provider": "OpenRouter",
-        "llm_model": settings.openrouter_model,
-        "llm_free": settings.openrouter_model.endswith(":free"),
-        "embedding_model": settings.embedding_model,
-        "embedding_free": settings.embedding_model.endswith(":free"),
-        "embedding_dimensions": settings.embedding_dimension,
-    }
-
-
 @app.get("/api/faqs", response_model=FAQResponse)
 def faqs() -> FAQResponse:
     return FAQResponse(items=list(FAQS))
