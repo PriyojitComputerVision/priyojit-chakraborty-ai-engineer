@@ -16,6 +16,7 @@ from app.logging_config import configure_logging
 from app.settings import Settings
 from app.sql_guard import maintenance_session
 from app.storage import S3ConfigurationError, upload_resume_pdf
+from app.usage import key_pool
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ def ingest_resume(settings: Settings, upload: bool = True) -> int:
     if upload:
         _upload_pdf_best_effort(settings)
     embeddings = OpenRouterEmbeddings(
-        api_key=settings.openrouter_embedding_api_key,
+        key_pool=key_pool(settings),
         model=settings.embedding_model,
         site_url=settings.public_base_url,
         site_name="Priyojit Chakraborty Resume",

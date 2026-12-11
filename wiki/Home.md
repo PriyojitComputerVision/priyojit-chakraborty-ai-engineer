@@ -25,8 +25,12 @@ citations.
   S3-compatible storage.
 - **Hosting:** Render free web service (512 MB), deployed from `main` by the
   GitHub Actions CD workflow once CI passes.
-- **Limits:** 5 questions per visitor session, 50 model calls per day site-wide
-  (resets at 12:00 AM IST).
+- **Limits:** 10 questions per visitor session (refusals are free), 150
+  OpenRouter calls per day site-wide across three keys (refills 00:00 UTC, 5:30 AM
+  IST); sessions end after 15 minutes idle.
+- **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
+  reads answers aloud, splits multi-part questions, and is started by a traffic
+  policeman "agent harness".
 
 The [README](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer#readme) is the
 full reference. This wiki explains how the parts fit together.

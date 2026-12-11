@@ -120,6 +120,7 @@ def test_overloaded_server_returns_429_with_retry_after(monkeypatch) -> None:
 def test_overloaded_websocket_does_not_spend_a_question(monkeypatch) -> None:
     monkeypatch.setattr(main_module, "overloaded", lambda settings: True)
     client = TestClient(main_module.app, base_url="http://testserver")
+    client.get("/api/session")  # the page starts the session before chatting
     with client.websocket_connect(
         "/api/chat/stream", headers={"origin": "http://testserver"}
     ) as socket:

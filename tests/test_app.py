@@ -83,15 +83,15 @@ def test_small_talk_is_answered_without_model_credentials(
 ) -> None:
     response = client.post(
         "/api/chat",
-        json={"question": "Hi"},
+        json={"question": "Hey"},
     )
 
     assert response.status_code == 200
     assert response.json()["cached"] is True
     assert response.json()["cache_type"] == "social"
-    assert response.json()["calls_remaining"] == 4
+    assert response.json()["calls_remaining"] == 9
     assert response.json()["sources"] == []
-    assert "Hi!" in response.json()["answer"]
+    assert "Hey!" in response.json()["answer"]
 
 
 @pytest.mark.parametrize(
@@ -110,8 +110,8 @@ def test_resume_questions_use_vector_retrieval(
     resume_related: bool,
 ) -> None:
     settings = Settings(
-        openrouter_llm_api_key="test-llm-key",
-        openrouter_embedding_api_key="test-embedding-key",
+        openrouter_api_key_1="test-key-1",
+        openrouter_api_key_2="test-key-2",
     )
     monkeypatch.setitem(
         app.dependency_overrides, main_module.get_settings, lambda: settings
@@ -154,7 +154,7 @@ def test_resume_questions_use_vector_retrieval(
 
     monkeypatch.setattr(main_module, "HybridRetriever", FakeRetriever)
     monkeypatch.setattr(main_module, "SemanticAnswerCache", FakeCache)
-    monkeypatch.setattr(main_module, "reserve_daily_call", lambda *_args: True)
+    monkeypatch.setattr(main_module, "model_budget_available", lambda *_args: True)
     monkeypatch.setattr(main_module, "_get_resume_agent", lambda *_args: object())
     monkeypatch.setattr(
         main_module,
@@ -180,8 +180,8 @@ def test_chat_summarizes_prior_conversation_without_vector_search(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = Settings(
-        openrouter_llm_api_key="",
-        openrouter_embedding_api_key="",
+        openrouter_api_key_1="",
+        openrouter_api_key_2="",
     )
     monkeypatch.setitem(
         app.dependency_overrides, main_module.get_settings, lambda: settings
@@ -233,8 +233,8 @@ def test_websocket_summarizes_prior_conversation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = Settings(
-        openrouter_llm_api_key="",
-        openrouter_embedding_api_key="",
+        openrouter_api_key_1="",
+        openrouter_api_key_2="",
     )
     monkeypatch.setattr(main_module, "get_settings", lambda: settings)
     state = SimpleNamespace(
@@ -271,8 +271,9 @@ def test_websocket_summarizes_prior_conversation(
         websocket.send_json({"question": "Can you recap our conversation?"})
         tokens = []
         response = websocket.receive_json()
-        while response["type"] == "token":
-            tokens.append(response["text"])
+        while response["type"] in {"step", "token"}:
+            if response["type"] == "token":
+                tokens.append(response["text"])
             response = websocket.receive_json()
         assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
 
@@ -299,8 +300,8 @@ def test_resume_chat_reports_missing_model_configuration(
         app.dependency_overrides,
         main_module.get_settings,
         lambda: Settings(
-            openrouter_llm_api_key="",
-            openrouter_embedding_api_key="",
+            openrouter_api_key_1="",
+            openrouter_api_key_2="",
         ),
     )
     response = client.post(
@@ -309,8 +310,7 @@ def test_resume_chat_reports_missing_model_configuration(
     )
 
     assert response.status_code == 503
-    assert "OPENROUTER_LLM_API_KEY" in response.json()["detail"]
-    assert "OPENROUTER_EMBEDDING_API_KEY" in response.json()["detail"]
+    assert "OPENROUTER_API_KEY_1" in response.json()["detail"]
 
 
 def test_ingestion_is_not_exposed_as_an_api(client: TestClient) -> None:
@@ -390,21 +390,22 @@ def test_websocket_responds_to_greeting_and_updates_session_quota(
         "/api/chat/stream",
         headers={"origin": "http://testserver"},
     ) as websocket:
-        websocket.send_json({"question": "Hi"})
+        websocket.send_json({"question": "Hey"})
         tokens = []
         response = websocket.receive_json()
-        while response["type"] == "token":
-            tokens.append(response["text"])
+        while response["type"] in {"step", "token"}:
+            if response["type"] == "token":
+                tokens.append(response["text"])
             response = websocket.receive_json()
         assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
 
     assert response["type"] == "complete"
     assert response["cached"] is True
     assert response["cache_type"] == "social"
-    assert response["calls_remaining"] == 4
+    assert response["calls_remaining"] == 9
     assert response["sources"] == []
-    assert "Hi!" in response["answer"]
-    assert client.get("/api/session").json()["remaining"] == 4
+    assert "Hey!" in response["answer"]
+    assert client.get("/api/session").json()["remaining"] == 9
 
 
 @pytest.mark.parametrize(
@@ -421,12 +422,12 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
     resume_related: bool,
 ) -> None:
     settings = Settings(
-        openrouter_llm_api_key="test-llm-key",
-        openrouter_embedding_api_key="test-embedding-key",
+        openrouter_api_key_1="test-key-1",
+        openrouter_api_key_2="test-key-2",
     )
     monkeypatch.setattr(main_module, "get_settings", lambda: settings)
     monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(main_module, "reserve_daily_call", lambda *_args: True)
+    monkeypatch.setattr(main_module, "model_budget_available", lambda *_args: True)
     class FakeEmbeddings:
         def embed_query(self, _query: str) -> list[float]:
             return [1.0] * 2048
@@ -531,11 +532,11 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
     assert searched_questions == [question]
 
 
-def test_session_quota_is_five_questions_and_is_displayed(client: TestClient) -> None:
-    for remaining in range(4, -1, -1):
+def test_session_quota_is_ten_questions_and_is_displayed(client: TestClient) -> None:
+    for remaining in range(9, -1, -1):
         response = client.post(
             "/api/chat",
-            json={"question": "Hi"},
+            json={"question": "Hey"},
         )
         assert response.status_code == 200
         assert response.json()["calls_remaining"] == remaining
@@ -543,13 +544,13 @@ def test_session_quota_is_five_questions_and_is_displayed(client: TestClient) ->
     status_response = client.get("/api/session")
     over_quota = client.post(
         "/api/chat",
-        json={"question": "Hi"},
+        json={"question": "Hey"},
     )
 
     body = status_response.json()
     assert {k: body[k] for k in ("limit", "used", "remaining")} == {
-        "limit": 5,
-        "used": 5,
+        "limit": 10,
+        "used": 10,
         "remaining": 0,
     }
     assert body["daily_limit"] == 50 and body["chatbot_available"] is True
@@ -565,7 +566,7 @@ def test_security_metadata_routes_and_api_docs(client: TestClient) -> None:
     assert "Disallow: /api/" in robots.text
     assert "Sitemap:" in robots.text
     assert sitemap.status_code == 200
-    assert "<loc>http://localhost:8000/</loc>" in sitemap.text
+    assert "<loc>http://testserver/</loc>" in sitemap.text
     assert "Contact: mailto:" in security.text
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
@@ -584,7 +585,7 @@ def _fail_if_model_used(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("FAQ answers must not reach the model or the daily quota")
 
     monkeypatch.setattr(main_module, "_get_resume_agent", boom)
-    monkeypatch.setattr(main_module, "reserve_daily_call", boom)
+    monkeypatch.setattr(main_module, "model_budget_available", boom)
     monkeypatch.setattr(main_module, "OpenRouterEmbeddings", boom)
 
 
@@ -615,8 +616,8 @@ def test_suggested_questions_use_stored_answers_without_the_model(
     assert "[S1]" in body["answer"]
     assert body["sources"]
     assert all(source["url"] == f"/api/resume/page/{source['page']}" for source in body["sources"])
-    assert body["calls_remaining"] == 5
-    assert client.get("/api/session").json()["remaining"] == 5
+    assert body["calls_remaining"] == 10
+    assert client.get("/api/session").json()["remaining"] == 10
     assert [step["stage"] for step in body["steps"]] == ["cache"]
     assert "No cached answer" not in str(body["steps"])
 
@@ -643,7 +644,7 @@ def test_websocket_answers_suggested_questions_from_stored_answers(
     assert complete["cache_type"] == "faq"
     assert "Senior AI Engineer" in complete["answer"]
     assert complete["sources"]
-    assert client.get("/api/session").json()["remaining"] == 5
+    assert client.get("/api/session").json()["remaining"] == 10
 
 
 def test_homepage_shows_admin_login_links(client: TestClient) -> None:
@@ -677,7 +678,7 @@ def test_profile_notes_are_answered_without_citations_or_the_model(
     assert body["sources"] == []
     assert "[S" not in body["answer"]
     assert body["steps"][0]["detail"] == main_module.PROFILE_FAQ_STEP
-    assert body["calls_remaining"] == 5
+    assert body["calls_remaining"] == 10
 
 
 def test_salary_questions_point_visitors_to_priyojit(client: TestClient) -> None:

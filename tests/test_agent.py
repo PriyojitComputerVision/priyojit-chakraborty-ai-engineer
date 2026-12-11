@@ -32,7 +32,7 @@ def test_agent_uses_agent_state_context_memory_and_guardrails(monkeypatch) -> No
     )
 
     build_resume_agent(
-        Settings(openrouter_llm_api_key="not-used"),
+        Settings(openrouter_api_key_1="not-used", openrouter_key_usage_sync=False),
         FakeRetriever(),
         checkpointer,
     )
@@ -55,3 +55,37 @@ def test_agent_uses_agent_state_context_memory_and_guardrails(monkeypatch) -> No
     assert any(isinstance(item, ToolCallLimitMiddleware) for item in middleware)
     assert any(isinstance(item, ModelCallLimitMiddleware) for item in middleware)
     assert ResumeAgentContext(principal=VISITOR).principal == VISITOR
+
+
+class OneHitRetriever:
+    def search(self, _query: str):
+        return [{"content": "Built a GraphRAG assistant on Neo4j.", "metadata": {"page": 1}}]
+
+
+def test_search_tool_runs_inside_the_agent_with_its_injected_runtime(monkeypatch) -> None:
+    """Regression: the tool's input schema must accept LangChain's injected
+    `runtime`; a strict schema made every search fail before it ran."""
+    from langchain_core.messages import AIMessage
+    from langgraph.graph import START, MessagesState, StateGraph
+    from langgraph.prebuilt import ToolNode
+
+    captured = {}
+    monkeypatch.setattr(
+        agent_module, "create_agent", lambda **kwargs: captured.update(kwargs) or kwargs
+    )
+    build_resume_agent(
+        Settings(openrouter_api_key_1="not-used", openrouter_key_usage_sync=False),
+        OneHitRetriever(),
+    )
+    (search_tool,) = captured["tools"]
+    graph = StateGraph(MessagesState, context_schema=ResumeAgentContext)
+    graph.add_node("tools", ToolNode([search_tool], handle_tool_errors=False))
+    graph.add_edge(START, "tools")
+    call = {"name": "search_resume", "args": {"query": "  RAG projects  "}, "id": "call-1"}
+    result = graph.compile().invoke(
+        {"messages": [AIMessage(content="", tool_calls=[call])]},
+        context=ResumeAgentContext(principal=VISITOR),
+    )
+    output = result["messages"][-1].content
+    assert "[S1] [Resume page 1]" in output
+    assert "GraphRAG" in output

@@ -7,6 +7,7 @@ from typing import Any
 import requests
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
 
+from app.key_pool import KeyPool
 from app.ttl_cache import TTLCache
 
 # Query vectors are deterministic per (model, text); caching them saves one
@@ -42,18 +43,20 @@ class OpenRouterEmbeddings:
 
     def __init__(
         self,
-        api_key: str,
-        model: str,
-        site_url: str,
-        site_name: str,
+        api_key: str = "",
+        model: str = "",
+        site_url: str = "",
+        site_name: str = "",
         dimension: int = 2048,
         timeout: float = 60.0,
         max_retries: int = 2,
         cache_ttl_seconds: float = 86_400,
+        key_pool: KeyPool | None = None,
     ) -> None:
-        if not api_key:
+        if not api_key and not (key_pool is not None and len(key_pool)):
             raise EmbeddingConfigurationError(
-                "Set OPENROUTER_EMBEDDING_API_KEY to use hosted embeddings."
+                "Set OPENROUTER_API_KEY_1 (and optionally _2, _3) to use "
+                "hosted embeddings."
             )
         if not 1 <= dimension <= 4000:
             raise ValueError("Embedding dimensions must be between 1 and 4000.")
@@ -67,18 +70,23 @@ class OpenRouterEmbeddings:
         self.dimension = dimension
         self.max_retries = max_retries
         self.cache_ttl_seconds = cache_ttl_seconds
+        self.key_pool = key_pool
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:
             return []
         inputs: str | list[str] = texts[0] if len(texts) == 1 else list(texts)
         response = None
-        for attempt in range(self.max_retries + 1):
+        # A key that hits its daily cap is skipped; each key fails over at most once.
+        key_failovers = len(self.key_pool) - 1 if self.key_pool is not None else 0
+        attempt = 0
+        while attempt <= self.max_retries:
+            api_key = self.key_pool.acquire() if self.key_pool is not None else self.api_key
             try:
                 response = requests.post(
                     url="https://openrouter.ai/api/v1/embeddings",
                     headers={
-                        "Authorization": f"Bearer {self.api_key}",
+                        "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",
                         "HTTP-Referer": self.site_url,
                         "X-OpenRouter-Title": self.site_name,
@@ -94,13 +102,20 @@ class OpenRouterEmbeddings:
                 if attempt >= self.max_retries:
                     raise
                 sleep(min(0.5 * (2**attempt), 4.0))
+                attempt += 1
                 continue
+            if _is_daily_quota_error(response) and self.key_pool is not None:
+                self.key_pool.mark_exhausted(api_key)
+                if key_failovers > 0 and self.key_pool.usage().remaining > 0:
+                    key_failovers -= 1
+                    continue
             if (
                 response.status_code in {408, 425, 429, 500, 502, 503, 504}
                 and attempt < self.max_retries
                 and not _is_daily_quota_error(response)
             ):
                 sleep(min(0.5 * (2**attempt), 4.0))
+                attempt += 1
                 continue
             response.raise_for_status()
             break
@@ -139,6 +154,28 @@ class OpenRouterEmbeddings:
             _QUERY_VECTOR_CACHE.ttl_seconds = self.cache_ttl_seconds
             _QUERY_VECTOR_CACHE.set(key, array("f", vector))
         return vector
+
+
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        """Several queries in one request (cached ones are reused), for
+        decomposed questions: one embedding call however many parts."""
+        keys = [(self.model, self.dimension, " ".join(text.split())) for text in texts]
+        vectors: list[list[float] | None] = [None] * len(texts)
+        missing: list[int] = []
+        for index, key in enumerate(keys):
+            cached = _QUERY_VECTOR_CACHE.get(key) if self.cache_ttl_seconds > 0 else None
+            if cached is not None:
+                vectors[index] = list(cached)
+            else:
+                missing.append(index)
+        if missing:
+            fresh = self.embed_documents([texts[index] for index in missing])
+            for index, vector in zip(missing, fresh, strict=True):
+                vectors[index] = vector
+                if self.cache_ttl_seconds > 0:
+                    _QUERY_VECTOR_CACHE.ttl_seconds = self.cache_ttl_seconds
+                    _QUERY_VECTOR_CACHE.set(keys[index], array("f", vector))
+        return [vector for vector in vectors if vector is not None]
 
 
 def clear_query_vector_cache() -> None:

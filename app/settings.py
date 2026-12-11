@@ -16,8 +16,15 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://resume:resume@localhost:5432/resume"
     llm_provider: Literal["openrouter"] = "openrouter"
-    openrouter_llm_api_key: str = ""
-    openrouter_embedding_api_key: str = ""
+    # Up to three OpenRouter keys; every request (chat and embeddings) goes to the
+    # key with the most free requests left today.
+    openrouter_api_key_1: str = ""
+    openrouter_api_key_2: str = ""
+    openrouter_api_key_3: str = ""
+    # OpenRouter's free tier: requests per key per UTC day (chat + embeddings).
+    openrouter_key_daily_requests: int = Field(default=50, gt=0)
+    # Read each key's real count from OpenRouter's /api/v1/key now and then.
+    openrouter_key_usage_sync: bool = True
     openrouter_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
     openrouter_provider_only: str = "nvidia"
     openrouter_allow_fallbacks: bool = False
@@ -28,7 +35,12 @@ class Settings(BaseSettings):
     ] = "low"
     openrouter_max_retries: int = Field(default=1, ge=0)
     openrouter_timeout_seconds: float = Field(default=90.0, gt=0)
-    openrouter_daily_max_calls: int = Field(default=50, gt=0)
+    # Site-wide cap on OpenRouter requests per UTC day, on top of the per-key cap
+    # (3 keys x 50 = 150).
+    openrouter_daily_max_calls: int = Field(default=150, gt=0)
+    # Typical OpenRouter requests per answered question (embedding + 2 chat
+    # turns); used to size a new session's question allowance.
+    openrouter_requests_per_question: int = Field(default=2, ge=1, le=20)
     audit_retention_days: int = Field(default=180, gt=0)
     embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dimension: int = Field(default=2048, ge=2048, le=2048)
@@ -41,7 +53,9 @@ class Settings(BaseSettings):
     # In-process TTL caches in front of the paid/quota-limited services.
     embedding_cache_ttl_seconds: int = Field(default=86_400, ge=0)
     answer_cache_ttl_seconds: int = Field(default=3_600, ge=0)
-    session_question_limit: int = Field(default=5, gt=0)
+    # Most questions a session may ask; a new session gets fewer when the day's
+    # remaining requests would not cover that many (but always at least one).
+    session_question_limit: int = Field(default=10, gt=0)
     # Admin panel at /admin. Disabled unless both are set. The password is stored
     # only as a PBKDF2 hash: `uv run python -m scripts.set_admin_password`.
     admin_username: str = ""
@@ -96,10 +110,34 @@ class Settings(BaseSettings):
     # Extra origins allowed to *read* the public JSON API from a browser (exact
     # origins such as https://example.com; no wildcards). Default: same-origin only.
     cors_allowed_origins: list[str] = Field(default_factory=list)
+    # The chat WebSocket accepts only PUBLIC_BASE_URL's origin, plus these exact
+    # origins (e.g. a custom domain). Nothing else, whatever the Host header says.
+    websocket_allowed_origins: list[str] = Field(default_factory=list)
+    # A chat session idle this long (no question asked, or a WebSocket open with
+    # no message) is ended: its conversation memory is dropped and the next
+    # visit starts a new session.
+    session_idle_timeout_seconds: int = Field(default=900, ge=30, le=86_400)
+    # With the chat open and no reply for this long, the assistant's avatar
+    # knocks on the screen ("where are you?") and then snoozes.
+    chat_nudge_seconds: int = Field(default=120, ge=15, le=3_600)
+    # Question input rules (checked on the server and shown live under the input).
+    question_min_characters: int = Field(default=3, ge=1, le=50)  # spaces don't count
+    question_max_words: int = Field(default=100, ge=5, le=1000)
+    question_max_characters: int = Field(default=500, ge=50, le=4000)
     # true: search engines may index the home page only; false: nothing is indexed.
     allow_search_indexing: bool = True
 
-    @field_validator("cors_allowed_origins")
+    @property
+    def openrouter_api_keys(self) -> list[str]:
+        """Distinct keys for chat and embeddings, in order (OPENROUTER_API_KEY_1..3)."""
+        pool = [self.openrouter_api_key_1, self.openrouter_api_key_2, self.openrouter_api_key_3]
+        keys: list[str] = []
+        for key in (item.strip() for item in pool):
+            if key and key not in keys:
+                keys.append(key)
+        return keys
+
+    @field_validator("cors_allowed_origins", "websocket_allowed_origins")
     @classmethod
     def _validate_cors_origins(cls, origins: list[str]) -> list[str]:
         from urllib.parse import urlsplit

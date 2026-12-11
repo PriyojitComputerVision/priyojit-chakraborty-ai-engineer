@@ -64,6 +64,24 @@ class HybridRetriever:
         vector_results, keyword_results = self._ranked_lists(query, limit, query_vector)
         return reciprocal_rank_fusion([vector_results, keyword_results])[:limit]
 
+    def search_many(self, queries: Sequence[str], limit: int = 5) -> list[dict[str, Any]]:
+        """Search several sub-questions and fuse the rankings, so passages for
+        every part of a multi-part question come back in one result list."""
+        unique = list(dict.fromkeys(" ".join(query.split()) for query in queries if query.strip()))
+        if len(unique) <= 1:
+            return self.search(unique[0] if unique else "", limit)
+        embed_many = getattr(self.embeddings, "embed_queries", None)
+        vectors = (
+            embed_many(unique)
+            if callable(embed_many)
+            else [self.embeddings.embed_query(query) for query in unique]
+        )
+        ranked: list[list[dict[str, Any]]] = []
+        for query, vector in zip(unique, vectors, strict=True):
+            ranked.extend(self._ranked_lists(query, limit, vector))
+        # A little more room than one question gets, so each part keeps its evidence.
+        return reciprocal_rank_fusion(ranked)[: limit + len(unique) - 1]
+
     def vector_search(
         self,
         query: str,

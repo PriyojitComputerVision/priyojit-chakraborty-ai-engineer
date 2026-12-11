@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -73,18 +74,19 @@ from app.contact import (
 )
 from app.conversation import (
     agent_question,
+    decompose_question,
     is_conversation_summary_request,
     is_resume_overview_request,
     is_resume_summary_request,
     personal_topic_response,
     prepare_conversational_message,
+    split_small_talk,
     summarize_conversation,
 )
 from app.crawl_protection import NO_INDEX, is_direct_asset_view, robots_tag
 from app.crawl_protection import robots_txt as build_robots_txt
 from app.crawl_protection import should_block as should_block_crawler
 from app.crawl_protection import sitemap_xml as build_sitemap_xml
-from app.database import reserve_daily_call
 from app.embeddings import (
     EmbeddingConfigurationError,
     EmbeddingResponseError,
@@ -101,17 +103,29 @@ from app.faq import (
 )
 
 FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
+SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
+DEFERRAL_STEP = (
+    "This is a personal topic Priyojit prefers to discuss directly, so I pointed you to him."
+)
+SUMMARY_STEP = "Recapped this session's conversation from its memory; nothing new was searched."
 PROFILE_FAQ_STEP = (
     "This is one of the frequently asked questions, answered with details Priyojit "
     "shared himself."
 )
 from app.guardrails import (
     BLOCKED_INPUT_ANSWER,
+    NO_LETTERS_MESSAGE,
     PROFILE_NOTE_FOOTER,
     TOOL_SOURCE_PATTERN,
     UNSUPPORTED_ANSWER,
     enforce_resume_citations,
+    has_letters,
+    question_text,
     screen_user_input,
+    too_long_message,
+    too_short_message,
+    visible_length,
+    word_count,
 )
 from app.index_sync import ensure_index_current
 from app.load_shedding import overload_message, overloaded, should_shed
@@ -127,19 +141,32 @@ from app.storage import (
     s3_delivery_available,
     validate_resume_page,
 )
+from app.tracing import export_tracing_environment, start_tracing_check
 from app.usage import (
     daily_limit_message,
     daily_usage,
     is_daily_limit_error,
+    key_pool,
     mark_provider_exhausted,
     provider_exhausted,
 )
+
+export_tracing_environment()
 
 PDF_ROUTES = {"/api/resume/view", "/api/resume/download"}
 
 STATIC_DIR = PROJECT_ROOT / "static"
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
-SESSION_CALL_LIMIT = Settings().session_question_limit  # 5 questions per session
+# Most questions a session can get; each new session is sized from the day's
+# remaining OpenRouter requests (see _session_limit), so it can be as low as 1.
+_STARTUP_SETTINGS = Settings()
+SESSION_CALL_LIMIT = _STARTUP_SETTINGS.session_question_limit
+# Question input rules (QUESTION_MIN_CHARACTERS / _MAX_WORDS / _MAX_CHARACTERS).
+MIN_QUESTION_CHARACTERS = _STARTUP_SETTINGS.question_min_characters
+MAX_QUESTION_WORDS = _STARTUP_SETTINGS.question_max_words
+MAX_QUESTION_CHARACTERS = _STARTUP_SETTINGS.question_max_characters
+TOO_SHORT_MESSAGE = too_short_message(MIN_QUESTION_CHARACTERS)
+TOO_LONG_MESSAGE = too_long_message(MAX_QUESTION_WORDS)
 SESSION_EXPIRED_MESSAGE = (
     "Unfortunately, the number of calls for this session has expired. You can try "
     "with a new session or call Priyojit to get more details."
@@ -156,18 +183,29 @@ _agent_lock = threading.Lock()
 _resume_agent: Any | None = None
 _session_usage_lock = threading.Lock()
 _session_call_counts: dict[str, int] = {}
+_session_limits: dict[str, int] = {}
+# Last question time per session (monotonic seconds) and recently ended sessions.
+_session_last_seen: OrderedDict[str, float] = OrderedDict()
+_ended_sessions: OrderedDict[str, None] = OrderedDict()
 
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    question: str = Field(min_length=2, max_length=500)
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARACTERS)
 
     @field_validator("question")
     @classmethod
     def question_must_contain_text(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Question must contain non-whitespace characters.")
+        text = question_text(value)
+        if visible_length(text) < MIN_QUESTION_CHARACTERS:
+            raise ValueError(TOO_SHORT_MESSAGE)
+        if not has_letters(text):
+            raise ValueError(NO_LETTERS_MESSAGE)
+        if word_count(value) > MAX_QUESTION_WORDS:
+            raise ValueError(TOO_LONG_MESSAGE)
         return value
 
 
@@ -182,7 +220,9 @@ class CitationSource(BaseModel):
 class AgentStep(BaseModel):
     """One user-visible step of the agent's thought process (not raw reasoning)."""
 
-    stage: Literal["guardrails", "scope", "cache", "search", "evidence", "draft", "verify"]
+    stage: Literal[
+        "guardrails", "scope", "plan", "cache", "search", "evidence", "draft", "verify"
+    ]
     detail: str
 
 
@@ -193,6 +233,7 @@ class ChatResponse(BaseModel):
     cache_type: str | None = None
     calls_remaining: int
     steps: list[AgentStep] = Field(default_factory=list)
+    blocked: bool = False
 
 
 class ChatStreamComplete(ChatResponse):
@@ -230,9 +271,18 @@ class SessionStatus(BaseModel):
     limit: int
     used: int
     remaining: int
+    session_id: str = ""  # hashed; for support and tracing, never the cookie value
+    idle_timeout_seconds: int = 900
+    nudge_after_seconds: int = 120
+    min_question_characters: int = MIN_QUESTION_CHARACTERS
+    max_question_words: int = MAX_QUESTION_WORDS
+    max_question_characters: int = MAX_QUESTION_CHARACTERS
+    restarted: Literal["idle", "new"] | None = None  # set once after a session ended
+    restarted_message: str | None = None
     daily_limit: int = 0
     daily_used: int = 0
     daily_remaining: int = 0
+    daily_keys: int = 0
     daily_resets_at: str = ""
     daily_resets_label: str = ""
     chatbot_available: bool = True
@@ -252,6 +302,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Table setup, PDF restore and index sync run in the background so the port
     # opens immediately (Render health checks); see _startup_maintenance.
     start_index_sync()
+    start_tracing_check()  # background; tracing turns itself off if LangSmith fails
     yield
 
 
@@ -590,17 +641,43 @@ def _faq_answer(
     return answer, sources, FAQ_STEP
 
 
+def session_trace_id(session_id: str) -> str:
+    """Stable, non-reversible id for one chat session (audit log, tracing)."""
+    return hashlib.sha256(session_id.encode()).hexdigest()
+
+
+def _agent_config(session_id: str) -> dict[str, Any]:
+    """Run config: memory per session plus trace metadata. LangSmith groups a
+    conversation's runs into one thread by `session_id`; only the hashed id
+    leaves the process."""
+    trace_id = session_trace_id(session_id)
+    metadata = {"session_id": trace_id, "thread_id": trace_id}
+    for name, variable in (
+        ("agent_id", "LANGSMITH_AGENT_ID"),
+        ("environment", "LANGSMITH_AGENT_ENVIRONMENT"),
+    ):
+        if value := os.environ.get(variable, "").strip():
+            metadata[name] = value
+    return {
+        "configurable": {"thread_id": session_id},
+        "metadata": metadata,
+        "tags": ["resume-chat"],
+        "run_name": "resume-chat",
+    }
+
+
 def _agent_answer(
     agent: Any,
     question: str,
     session_id: str,
     principal: Principal,
+    sub_questions: Sequence[str] = (),
 ) -> tuple[str, list[dict[str, int | str]]]:
     _touch_thread(agent, session_id, Settings().max_conversation_sessions)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": question}]},
-        config={"configurable": {"thread_id": session_id}},
-        context=ResumeAgentContext(principal=principal),
+        config=_agent_config(session_id),
+        context=ResumeAgentContext(principal=principal, sub_questions=list(sub_questions)),
     )
     return _extract_agent_answer(result["messages"])
 
@@ -718,25 +795,115 @@ def _extract_agent_answer(
     return UNSUPPORTED_ANSWER, []
 
 
+def _new_session_allowance(settings: Settings) -> int:
+    """Questions a new session gets: up to the cap, fewer when the day is nearly spent."""
+    daily = daily_usage(settings)
+    per_question = max(1, settings.openrouter_requests_per_question)
+    return max(1, min(settings.session_question_limit, daily.remaining // per_question))
+
+
+SESSION_TRACKING_MAX = 10_000
+
+
+def _session_idle_message(settings: Settings) -> str:
+    minutes = max(1, round(settings.session_idle_timeout_seconds / 60))
+    return (
+        f"This chat session ended after {minutes} minutes of inactivity. A new session "
+        "has started, so the earlier conversation context is gone. Please ask again."
+    )
+
+
+def _end_session(session_id: str) -> None:
+    """Forget a session: its question count, allowance and conversation memory."""
+    with _session_usage_lock:
+        _session_call_counts.pop(session_id, None)
+        _session_limits.pop(session_id, None)
+        _session_last_seen.pop(session_id, None)
+        _ended_sessions[session_id] = None
+        while len(_ended_sessions) > SESSION_TRACKING_MAX:
+            _ended_sessions.popitem(last=False)
+    with _threads_lock:
+        _active_threads.pop(session_id, None)
+    with _agent_lock:
+        agent = _resume_agent
+    checkpointer = getattr(agent, "checkpointer", None)
+    if checkpointer is not None and hasattr(checkpointer, "delete_thread"):
+        checkpointer.delete_thread(session_id)
+
+
+def _session_expired(session: dict[str, Any]) -> bool:
+    """Ended, or idle longer than SESSION_IDLE_TIMEOUT_SECONDS since its last question."""
+    session_id = session.get("session_id")
+    if not isinstance(session_id, str) or not session_id:
+        return False
+    with _session_usage_lock:
+        if session_id in _ended_sessions:
+            return True
+        last_seen = _session_last_seen.get(session_id)
+    timeout = get_settings().session_idle_timeout_seconds
+    if last_seen is not None and time.monotonic() - last_seen > timeout:
+        _end_session(session_id)
+        return True
+    return False
+
+
+def _session_id(session: dict[str, Any]) -> str:
+    """This visitor's session id; a new one replaces an ended or idle session."""
+    if _session_expired(session):
+        session.pop("session_id", None)
+        session.pop("chat_calls_used", None)
+        session.pop("chat_call_limit", None)
+        session["session_restarted"] = "idle"
+    return session.setdefault("session_id", secrets.token_urlsafe(18))
+
+
+def _touch_session(session_id: str) -> None:
+    with _session_usage_lock:
+        _session_last_seen[session_id] = time.monotonic()
+        _session_last_seen.move_to_end(session_id)
+        while len(_session_last_seen) > SESSION_TRACKING_MAX:
+            _session_last_seen.popitem(last=False)
+
+
+def _session_limit(session: dict[str, Any]) -> int:
+    """This session's question allowance, fixed when the session starts."""
+    session_id = _session_id(session)
+    with _session_usage_lock:
+        limit = _session_limits.get(session_id)
+    if limit is None:
+        stored = session.get("chat_call_limit")
+        limit = stored if isinstance(stored, int) and stored >= 1 else None
+    if limit is None:
+        limit = _new_session_allowance(get_settings())
+    limit = min(limit, SESSION_CALL_LIMIT)
+    with _session_usage_lock:
+        limit = _session_limits.setdefault(session_id, limit)
+    session["chat_call_limit"] = limit
+    return limit
+
+
 def _session_usage(session: dict[str, Any]) -> tuple[str, int]:
-    session_id = session.setdefault("session_id", secrets.token_urlsafe(18))
+    session_id = _session_id(session)
+    limit = _session_limit(session)
     with _session_usage_lock:
         used = _session_call_counts.get(
             session_id,
-            min(int(session.get("chat_calls_used", 0)), SESSION_CALL_LIMIT),
+            min(int(session.get("chat_calls_used", 0)), limit),
         )
         _session_call_counts[session_id] = used
     return session_id, used
 
 
 def _reserve_session_call(session: dict[str, Any]) -> tuple[str, int] | None:
-    session_id = session.setdefault("session_id", secrets.token_urlsafe(18))
+    session_id = _session_id(session)
+    _touch_session(session_id)
+    limit = _session_limit(session)
     with _session_usage_lock:
         used = _session_call_counts.get(
             session_id,
-            min(int(session.get("chat_calls_used", 0)), SESSION_CALL_LIMIT),
+            min(int(session.get("chat_calls_used", 0)), limit),
         )
-        if used >= SESSION_CALL_LIMIT:
+        if used >= limit:
             return None
         used += 1
         _session_call_counts[session_id] = used
@@ -744,23 +911,28 @@ def _reserve_session_call(session: dict[str, Any]) -> tuple[str, int] | None:
     return session_id, used
 
 
+def _origin_key(url: str) -> tuple[str, str]:
+    parts = urlsplit(url.strip())
+    return parts.scheme.casefold(), parts.netloc.casefold()
+
+
 def _same_origin_websocket(websocket: WebSocket, settings: Settings) -> bool:
-    origin = websocket.headers.get("origin")
-    host = websocket.headers.get("host", "").casefold()
-    if not origin or not host:
+    """Only this site's own pages may open the chat socket.
+
+    The Origin must exactly match PUBLIC_BASE_URL (or an origin listed in
+    WEBSOCKET_ALLOWED_ORIGINS); the Host header is not trusted. Browsers also
+    send Sec-Fetch-Site, which must say same-origin when present.
+    """
+    origin = websocket.headers.get("origin", "")
+    if not origin or urlsplit(origin).path not in {"", "/"}:
         return False
-    origin_parts = urlsplit(origin)
-    configured_parts = urlsplit(settings.public_base_url)
-    configured_origin = (
-        origin_parts.scheme == configured_parts.scheme
-        and origin_parts.netloc.casefold() == configured_parts.netloc.casefold()
-    )
-    request_origin = (
-        origin_parts.netloc.casefold() == host
-        and origin_parts.scheme
-        in ({"https", "wss"} if websocket.url.scheme == "wss" else {"http", "ws"})
-    )
-    return origin_parts.path == "" and (configured_origin or request_origin)
+    fetch_site = websocket.headers.get("sec-fetch-site")
+    if fetch_site is not None and fetch_site != "same-origin":
+        return False
+    allowed = {_origin_key(settings.public_base_url)} | {
+        _origin_key(item) for item in settings.websocket_allowed_origins
+    }
+    return _origin_key(origin) in allowed
 
 
 def _audit_request(
@@ -885,20 +1057,53 @@ def legacy_security_txt() -> RedirectResponse:
 
 @app.get("/api/session", response_model=SessionStatus)
 def session_status(request: Request) -> SessionStatus:
-    _, used = _session_usage(request.session)
-    daily = daily_usage(get_settings())
+    settings = get_settings()
+    session_id, used = _session_usage(request.session)
+    limit = _session_limit(request.session)
+    restarted = request.session.pop("session_restarted", None)
+    daily = daily_usage(settings)
     return SessionStatus(
-        limit=SESSION_CALL_LIMIT,
+        limit=limit,
         used=used,
-        remaining=SESSION_CALL_LIMIT - used,
+        remaining=max(0, limit - used),
+        session_id=session_trace_id(session_id)[:16],
+        idle_timeout_seconds=settings.session_idle_timeout_seconds,
+        nudge_after_seconds=settings.chat_nudge_seconds,
+        restarted="idle" if restarted == "idle" else None,
+        restarted_message=_session_idle_message(settings) if restarted == "idle" else None,
         daily_limit=daily.limit,
         daily_used=daily.used,
         daily_remaining=daily.remaining,
+        daily_keys=daily.keys,
         chatbot_available=daily.available,
         unavailable_message=None if daily.available else daily_limit_message(),
         daily_resets_at=daily.resets_at,
         daily_resets_label=daily.resets_at_label,
     )
+
+
+NEW_SESSION_MESSAGE = (
+    "A new session has started with a fresh context, so the earlier conversation "
+    "is gone. Ask away!"
+)
+
+
+@app.post("/api/session/end", response_model=SessionStatus)
+def end_session(
+    request: Request, reason: Annotated[Literal["idle", "new"], Query()] = "idle"
+) -> SessionStatus:
+    """End this session (idle, or the visitor asked for a new one): drop its
+    context and start a fresh one with a new question allowance."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+    session_id = request.session.get("session_id")
+    if isinstance(session_id, str) and session_id:
+        _end_session(session_id)
+    result = session_status(request)
+    if reason == "new":
+        result.restarted = "new"
+        result.restarted_message = NEW_SESSION_MESSAGE
+    return result
 
 
 def _local_resume_pdf(settings: Settings, disposition: str) -> FileResponse:
@@ -1089,16 +1294,19 @@ def _answer_chat(
             principal,
             "resume_chat",
             "session_quota_exceeded",
-            {"limit": SESSION_CALL_LIMIT},
+            {"limit": _session_limit(http_request.session)},
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=SESSION_EXPIRED_MESSAGE,
         )
     session_id, calls_used = reservation
-    calls_remaining = SESSION_CALL_LIMIT - calls_used
+    calls_remaining = _session_limit(http_request.session) - calls_used
     screened = screen_user_input(request.question)
     if screened.blocked:
+        # Refusals never reach the model, so they don't use a question.
+        _release_session_call(http_request.session, session_id)
+        calls_remaining += 1
         _audit_request(
             http_request,
             settings,
@@ -1111,6 +1319,7 @@ def _answer_chat(
             answer=BLOCKED_INPUT_ANSWER,
             calls_remaining=calls_remaining,
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
+            blocked=True,
         )
     safe_question, social_response = prepare_conversational_message(screened.text)
     if social_response is not None:
@@ -1128,6 +1337,7 @@ def _answer_chat(
             cache_type="social",
             calls_remaining=calls_remaining,
         )
+    answer_prefix, safe_question = split_small_talk(safe_question)
 
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
@@ -1178,17 +1388,7 @@ def _answer_chat(
             calls_remaining=calls_remaining,
         )
 
-    missing = [
-        name
-        for name, value in (
-            ("OPENROUTER_LLM_API_KEY", settings.openrouter_llm_api_key),
-            (
-                "OPENROUTER_EMBEDDING_API_KEY",
-                settings.openrouter_embedding_api_key,
-            ),
-        )
-        if not value
-    ]
+    missing = [] if settings.openrouter_api_keys else ["OPENROUTER_API_KEY_1"]
     if missing:
         _audit_request(
             http_request,
@@ -1205,7 +1405,7 @@ def _answer_chat(
 
     try:
         embeddings = OpenRouterEmbeddings(
-            api_key=settings.openrouter_embedding_api_key,
+            key_pool=key_pool(settings),
             model=settings.embedding_model,
             site_url=settings.public_base_url,
             site_name="Priyojit Chakraborty Resume",
@@ -1258,10 +1458,7 @@ def _answer_chat(
                 calls_remaining=calls_remaining,
             )
 
-        if not reserve_daily_call(
-            settings.database_url,
-            settings.openrouter_daily_max_calls,
-        ):
+        if not model_budget_available(settings):
             mark_provider_exhausted()
             _audit_request(
                 http_request,
@@ -1276,9 +1473,18 @@ def _answer_chat(
             )
 
         agent = _get_resume_agent(settings, embeddings)
-        answer, sources = _agent_answer(agent, agent_question(safe_question), session_id, principal)
+        sub_questions = decompose_question(safe_question)
+        answer, sources = _agent_answer(
+            agent,
+            agent_question(safe_question),
+            session_id,
+            principal,
+            sub_questions if len(sub_questions) > 1 else (),
+        )
         if sources and not decision.contextual:
             cache.store(safe_question, answer, query_vector, sources)
+        if answer_prefix:
+            answer = f"{answer_prefix}\n\n{answer}"
         _audit_request(
             http_request,
             settings,
@@ -1323,6 +1529,18 @@ def _answer_chat(
         ) from error
 
 
+async def _close_idle_websocket(websocket: WebSocket, settings: Settings) -> None:
+    await websocket.send_json(
+        {
+            "type": "error",
+            "code": "session_idle",
+            "session_ended": True,
+            "message": _session_idle_message(settings),
+        }
+    )
+    await websocket.close(code=4408, reason="Session ended after inactivity.")
+
+
 @app.websocket("/api/chat/stream")
 async def chat_stream(websocket: WebSocket) -> None:
     settings = get_settings()
@@ -1331,16 +1549,43 @@ async def chat_stream(websocket: WebSocket) -> None:
         return
 
     await websocket.accept()
+    # Only a visitor whose page already started a session may chat; an idle or
+    # ended session is reported so the page can start a fresh one.
+    if "session_id" not in websocket.session:
+        await websocket.send_json(
+            {"type": "error", "message": "Please reload the page to start a chat session."}
+        )
+        await websocket.close(code=1008)
+        return
+    if _session_expired(websocket.session):
+        await _close_idle_websocket(websocket, settings)
+        return
     try:
-        payload = await websocket.receive_json()
+        # A socket that never sends its question is a zombie: close it after the
+        # idle timeout and end the session.
+        payload = await asyncio.wait_for(
+            websocket.receive_json(), timeout=settings.session_idle_timeout_seconds
+        )
     except WebSocketDisconnect:
+        return
+    except TimeoutError:
+        session_id = websocket.session.get("session_id")
+        if isinstance(session_id, str):
+            _end_session(session_id)
+        await _close_idle_websocket(websocket, settings)
         return
     try:
         request = ChatRequest.model_validate(payload)
-    except ValidationError:
-        await websocket.send_json(
-            {"type": "error", "message": "Please enter a valid question."}
+    except ValidationError as error:
+        message = next(
+            (
+                text
+                for text in (TOO_SHORT_MESSAGE, NO_LETTERS_MESSAGE, TOO_LONG_MESSAGE)
+                if text in str(error)
+            ),
+            "Please enter a valid question.",
         )
+        await websocket.send_json({"type": "error", "code": "invalid_question", "message": message})
         await websocket.close(code=1008)
         return
 
@@ -1375,20 +1620,22 @@ async def chat_stream(websocket: WebSocket) -> None:
             VISITOR,
             "resume_chat",
             "session_quota_exceeded",
-            {"limit": SESSION_CALL_LIMIT},
+            {"limit": _session_limit(websocket.session)},
         )
         await websocket.send_json(
             {
                 "type": "error",
                 "message": SESSION_EXPIRED_MESSAGE,
-                "calls_remaining": SESSION_CALL_LIMIT - calls_used,
+                "calls_remaining": max(0, _session_limit(websocket.session) - calls_used),
             }
         )
         await websocket.close(code=1008)
         return
 
     session_id, calls_used = reservation
-    calls_remaining = SESSION_CALL_LIMIT - calls_used
+    calls_remaining = _session_limit(websocket.session) - calls_used
+    input_step: AgentStep | None = None
+    answer_prefix = ""  # small-talk reply put before the answer ("Hi! ...")
 
     async def send_complete(
         answer: str,
@@ -1396,11 +1643,21 @@ async def chat_stream(websocket: WebSocket) -> None:
         cached: bool = False,
         cache_type: str | None = None,
         steps: list[AgentStep] | None = None,
+        blocked: bool = False,
     ) -> None:
         # Show the thought process first, then stream the text, then the final
-        # event with citations, the same order as a live model answer.
-        for item in steps or []:
-            await websocket.send_json({"type": "step", **item.model_dump()})
+        # event with citations, the same order as a live model answer. Every
+        # answer's thought process starts with the input check.
+        if answer_prefix:
+            answer = f"{answer_prefix}\n\n{answer}"
+        steps = list(steps or [])
+        if input_step is not None and not any(item.stage == "guardrails" for item in steps):
+            steps.insert(0, input_step)
+        for item in steps:
+            step_event = {"type": "step", **item.model_dump()}
+            if blocked:
+                step_event["blocked"] = True
+            await websocket.send_json(step_event)
         await _stream_text(websocket.send_json, answer)
         event = ChatStreamComplete(
             answer=answer,
@@ -1408,7 +1665,8 @@ async def chat_stream(websocket: WebSocket) -> None:
             cached=cached,
             cache_type=cache_type,
             calls_remaining=calls_remaining,
-            steps=steps or [],
+            steps=steps,
+            blocked=blocked,
         )
         await websocket.send_json(event.model_dump())
         await run_in_threadpool(
@@ -1417,6 +1675,9 @@ async def chat_stream(websocket: WebSocket) -> None:
 
     screened = screen_user_input(request.question)
     if screened.blocked:
+        # Refusals never reach the model, so they don't use a question.
+        _release_session_call(websocket.session, session_id)
+        calls_remaining += 1
         _audit_request(
             websocket,
             settings,
@@ -1428,8 +1689,10 @@ async def chat_stream(websocket: WebSocket) -> None:
         await send_complete(
             BLOCKED_INPUT_ANSWER,
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
+            blocked=True,
         )
         return
+    input_step = AgentStep(stage="guardrails", detail=_input_check_detail(screened.redactions))
     safe_question, social_response = prepare_conversational_message(screened.text)
     if social_response is not None:
         _audit_request(
@@ -1444,8 +1707,11 @@ async def chat_stream(websocket: WebSocket) -> None:
             social_response,
             cached=True,
             cache_type="social",
+            steps=[AgentStep(stage="scope", detail=SOCIAL_STEP)],
         )
         return
+    # "Hi! Who are you? What are his skills?": greet back, answer the rest.
+    answer_prefix, safe_question = split_small_talk(safe_question)
 
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
@@ -1457,7 +1723,12 @@ async def chat_stream(websocket: WebSocket) -> None:
             "personal_topic_deferred",
             {"calls_remaining": calls_remaining},
         )
-        await send_complete(deferral, cached=True, cache_type="deferral")
+        await send_complete(
+            deferral,
+            cached=True,
+            cache_type="deferral",
+            steps=[AgentStep(stage="scope", detail=DEFERRAL_STEP)],
+        )
         return
 
     faq = _faq_answer(safe_question)
@@ -1490,17 +1761,11 @@ async def chat_stream(websocket: WebSocket) -> None:
             sources=sources,
             cached=True,
             cache_type="summary",
+            steps=[AgentStep(stage="evidence", detail=SUMMARY_STEP)],
         )
         return
 
-    missing = [
-        name
-        for name, value in (
-            ("OPENROUTER_LLM_API_KEY", settings.openrouter_llm_api_key),
-            ("OPENROUTER_EMBEDDING_API_KEY", settings.openrouter_embedding_api_key),
-        )
-        if not value
-    ]
+    missing = [] if settings.openrouter_api_keys else ["OPENROUTER_API_KEY_1"]
     if missing:
         _audit_request(
             websocket,
@@ -1530,6 +1795,7 @@ async def chat_stream(websocket: WebSocket) -> None:
         calls_remaining=calls_remaining,
         redactions=screened.redactions,
         reply=asyncio.Queue(),
+        answer_prefix=answer_prefix,
     )
     try:
         record, ahead = await chat_broker.produce(session_id, job)
@@ -1586,18 +1852,47 @@ class ChatJob:
     calls_remaining: int
     redactions: dict[str, int]
     reply: "asyncio.Queue[dict[str, Any]]"
+    answer_prefix: str = ""
+
+
+_REDACTION_NAMES = {
+    "link": ("link", "links"),
+    "email": ("email address", "email addresses"),
+    "phone": ("phone number", "phone numbers"),
+    "credit_card": ("card number", "card numbers"),
+}
+
+
+def _input_check_detail(redactions: dict[str, int]) -> str:
+    """The guardrail step of the thought process: what was checked and changed."""
+    checked = (
+        "Checked your message: it has real words, no hidden characters, no code or "
+        "database commands"
+    )
+    if not redactions:
+        return checked + ", no links and nothing personal. All clear."
+    removed = []
+    for kind, count in redactions.items():
+        singular, plural = _REDACTION_NAMES.get(kind, (kind.replace("_", " "),) * 2)
+        removed.append(f"{count} {singular if count == 1 else plural}")
+    notes = []
+    if "link" in redactions:
+        notes.append("links are never opened")
+    if set(redactions) - {"link"}:
+        notes.append("personal details stay private")
+    return f"{checked}. Removed {', '.join(removed)} ({' and '.join(notes)})."
 
 
 def _blocked_detail(reasons: Sequence[str]) -> str:
     labels = {
-        "sql_injection": "SQL-injection pattern",
-        "jailbreak": "prompt-injection / jailbreak pattern",
+        "sql_injection": "a database (SQL) command",
+        "jailbreak": "an attempt to change the assistant's instructions",
     }
     found = sorted({labels.get(reason.split(":")[0], reason) for reason in reasons})
     return (
-        "This message looks like an attempt to change how the assistant works ("
-        + ", ".join(found)
-        + "), so it was set aside."
+        "Checked your message: it contains "
+        + " and ".join(found)
+        + ", so it was set aside. Nothing was run, and no question was sent to the model."
     )
 
 
@@ -1636,6 +1931,8 @@ async def _run_chat_job(job: ChatJob) -> None:
         cached: bool = False,
         cache_type: str | None = None,
     ) -> None:
+        if job.answer_prefix:
+            answer = f"{job.answer_prefix}\n\n{answer}"
         if not model_streamed:  # cache hits and refusals: stream them too
             await _stream_text(job.reply.put, answer)
         await job.reply.put(
@@ -1659,16 +1956,10 @@ async def _run_chat_job(job: ChatJob) -> None:
             }
         )
 
-    redacted = ", ".join(f"{count} {kind.replace('_', ' ')}" for kind, count in job.redactions.items())
-    await step(
-        "guardrails",
-        f"Checked your message and removed {redacted} to keep it private."
-        if redacted
-        else "Checked your message: all clear.",
-    )
+    await step("guardrails", _input_check_detail(job.redactions))
     try:
         embeddings = OpenRouterEmbeddings(
-            api_key=settings.openrouter_embedding_api_key,
+            key_pool=key_pool(settings),
             model=settings.embedding_model,
             site_url=settings.public_base_url,
             site_name="Priyojit Chakraborty Resume",
@@ -1746,11 +2037,7 @@ async def _run_chat_job(job: ChatJob) -> None:
             await complete(cached_answer, cached_sources, cached=True, cache_type="semantic")
             return
 
-        if not await run_in_threadpool(
-            reserve_daily_call,
-            settings.database_url,
-            settings.openrouter_daily_max_calls,
-        ):
+        if not model_budget_available(settings):
             mark_provider_exhausted()
             _audit_request(
                 connection, settings, VISITOR, "resume_chat", "daily_model_limit_exceeded"
@@ -1758,18 +2045,25 @@ async def _run_chat_job(job: ChatJob) -> None:
             await fail(daily_limit_message(), 1008)
             return
 
+        sub_questions = decompose_question(safe_question)
+        if len(sub_questions) > 1:
+            await step("plan", _plan_detail(sub_questions))
         agent = _get_resume_agent(settings, embeddings)
         _touch_thread(agent, job.session_id, settings.max_conversation_sessions)
-        config = {"configurable": {"thread_id": job.session_id}}
+        config = _agent_config(job.session_id)
         drafting_announced = False
+        seen_messages: set[str] = set()  # node updates repeat earlier messages
         async for mode, payload in agent.astream(
             {"messages": [{"role": "user", "content": agent_question(safe_question)}]},
             config=config,
-            context=ResumeAgentContext(principal=VISITOR),
+            context=ResumeAgentContext(
+                principal=VISITOR,
+                sub_questions=sub_questions if len(sub_questions) > 1 else [],
+            ),
             stream_mode=["messages", "updates"],
         ):
             if mode == "updates":
-                for detail in _agent_update_steps(payload):
+                for detail in _agent_update_steps(payload, seen_messages):
                     await step(*detail)
                 continue
             message_chunk, _metadata = payload
@@ -1780,6 +2074,10 @@ async def _run_chat_job(job: ChatJob) -> None:
                 if not drafting_announced:
                     drafting_announced = True
                     await step("draft", "Writing the answer from what the resume says.")
+                    if job.answer_prefix:
+                        await job.reply.put(
+                            ChatStreamToken(text=f"{job.answer_prefix}\n\n").model_dump()
+                        )
                 model_streamed = True
                 await job.reply.put(ChatStreamToken(text=text).model_dump())
 
@@ -1843,10 +2141,20 @@ async def _run_chat_job(job: ChatJob) -> None:
         await fail(str(error), 1011)
 
 
+def model_budget_available(settings: Settings) -> bool:
+    """Are there OpenRouter requests (any key) left today for an agent run?"""
+    return daily_usage(settings).available
+
+
 def _service_error_message(error: Exception) -> str:
     if is_daily_limit_error(error):
-        mark_provider_exhausted()  # shut the chatbot down for the rest of the day
-        return daily_limit_message()
+        # A daily-limit 429 retires only that key (the pool fails over to the
+        # others); the bot pauses for the day once no key has requests left.
+        pool = key_pool(get_settings())
+        if pool is None or pool.usage().remaining <= 0:
+            mark_provider_exhausted()
+            return daily_limit_message()
+        return "The free model is busy right now. Please try again in a minute."
     return (
         "Resume chat is temporarily unavailable; check the configured model and "
         "database services."
@@ -1873,8 +2181,22 @@ def _page_phrase(pages: Sequence[int]) -> str:
     return f"pages {', '.join(labels[:-1])} and {labels[-1]}"
 
 
-def _agent_update_steps(payload: Any) -> list[tuple[str, str]]:
-    """Turn LangGraph node updates into user-facing thought-process steps."""
+def _plan_detail(sub_questions: Sequence[str]) -> str:
+    """The thought-process step for a message holding several questions."""
+    listed = " ".join(f"({n}) {question}" for n, question in enumerate(sub_questions, 1))
+    return (
+        f"Elementary! Your message holds {len(sub_questions)} questions, so I'll "
+        f"investigate each one: {listed}"
+    )
+
+
+def _agent_update_steps(
+    payload: Any, seen: set[str] | None = None
+) -> list[tuple[str, str]]:
+    """Turn LangGraph node updates into user-facing thought-process steps.
+
+    Middleware nodes can repeat messages already reported; `seen` (message ids)
+    makes each search and its result appear once."""
     steps: list[tuple[str, str]] = []
     if not isinstance(payload, dict):
         return steps
@@ -1882,8 +2204,28 @@ def _agent_update_steps(payload: Any) -> list[tuple[str, str]]:
         if not isinstance(update, dict):
             continue
         for message in update.get("messages", None) or []:
+            identity = getattr(message, "id", None) or getattr(message, "tool_call_id", None)
+            if seen is not None and identity:
+                if identity in seen:
+                    continue
+                seen.add(str(identity))
             for call in getattr(message, "tool_calls", None) or []:
-                query = str((call.get("args") or {}).get("query", "")).strip()
+                args = call.get("args") or {}
+                query = str(args.get("query", "")).strip()
+                queries = [
+                    str(item).strip()
+                    for item in (args.get("queries") or [])
+                    if str(item).strip()
+                ]
+                if len(queries) > 1:
+                    steps.append(
+                        (
+                            "search",
+                            "Looking through Priyojit's resume for each question: "
+                            + " ".join(f"({n}) {q[:100]}" for n, q in enumerate(queries[:4], 1)),
+                        )
+                    )
+                    continue
                 steps.append(
                     (
                         "search",

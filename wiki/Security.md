@@ -92,7 +92,13 @@ logs.
 - CORS is same-origin by default. Extra origins must be exact `https` origins,
   allowed `GET` only, with no credentials.
 - Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`.
-- `/docs` and the OpenAPI schema are disabled. WebSockets must be same-origin.
+- `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
+  `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
+  closes anything else; a socket opened with no message is closed as a zombie.
+- Input rules: at least 3 characters, real words, at most 100 words / 500
+  characters; links are stripped and SQL statements refused before the agent runs.
+- OpenRouter keys are pooled (`OPENROUTER_API_KEY_1..3`) and never logged; each
+  request goes to the key with the most free requests left.
 - Audit events never contain question or answer text. The admin chat history
   stores questions only after PII redaction (see [Admin panel](Admin-Panel)).
 

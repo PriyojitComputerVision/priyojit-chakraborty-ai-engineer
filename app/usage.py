@@ -1,25 +1,27 @@
 """Site-wide daily LLM budget.
 
-Two signals shut the chatbot down:
+The budget is OpenRouter's own: each configured key may make a fixed number of
+free-model requests per UTC day (50), and chat completions and embeddings both
+count. With three keys that is 150 requests a day, capped further by
+OPENROUTER_DAILY_MAX_CALLS. The key pool (app.key_pool) counts every request as
+it is sent and reconciles with OpenRouter's figures, so the counter visitors see
+moves with real usage, not just with questions asked.
 
-* the app's own counter of model-backed turns reaches OPENROUTER_DAILY_MAX_CALLS
-  (default 50). This counter is per India Standard Time day and resets at
-  12:00 AM IST;
-* OpenRouter answers with its free-tier daily-limit 429 (its cap counts every
-  embedding and chat request, so it can arrive first). OpenRouter resets at
-  00:00 UTC, which is 5:30 AM IST, so that pause lasts until then.
+Two signals shut the chatbot down until OpenRouter's reset at 00:00 UTC
+(5:30 AM IST): the pool has no requests left, or OpenRouter answers with its
+daily-limit 429 on every key.
 
-Visitors always see the reset time in IST.
+Visitors see the reset time in their own time zone (from the browser) and in IST.
 """
 
 import threading
 from datetime import UTC, date, datetime, time, timedelta, timezone
+from typing import Any
 
-import psycopg
 from pydantic import BaseModel
 
+from app.key_pool import KeyPool, get_key_pool
 from app.settings import Settings
-from app.sql_guard import guarded_execute
 
 # India has no daylight saving time, so a fixed offset is exact (and needs no
 # tz database, which Windows lacks without the tzdata package).
@@ -38,6 +40,7 @@ class DailyUsage(BaseModel):
     used: int
     remaining: int
     available: bool
+    keys: int = 0
     resets_at: str = ""  # ISO 8601 with +05:30 offset
     resets_at_label: str = ""  # e.g. "12:00 AM IST, 11 Dec"
 
@@ -75,7 +78,8 @@ def format_ist(moment: datetime) -> str:
 
 
 def current_reset(now: datetime | None = None) -> datetime:
-    return next_provider_reset(now) if provider_exhausted() else next_site_reset(now)
+    """The budget is OpenRouter's, so it refills at 00:00 UTC (5:30 AM IST)."""
+    return next_provider_reset(now)
 
 
 def daily_limit_message(now: datetime | None = None) -> str:
@@ -99,27 +103,41 @@ def reset_provider_exhausted() -> None:
         _provider_exhausted_on = None
 
 
-def daily_calls_used(database_url: str, day: date | None = None) -> int:
-    with psycopg.connect(database_url) as connection:
-        exists = guarded_execute(
-            connection, "SELECT to_regclass('daily_call_usage') IS NOT NULL"
-        ).fetchone()
-        if not exists or not exists[0]:
-            return 0
-        row = guarded_execute(
-            connection,
-            "SELECT calls FROM daily_call_usage WHERE usage_date = %s",
-            (day or ist_today(),),
-        ).fetchone()
-    return int(row[0]) if row else 0
+def key_pool(settings: Settings) -> KeyPool | None:
+    keys = settings.openrouter_api_keys
+    if not keys:
+        return None
+    return get_key_pool(
+        keys, settings.openrouter_key_daily_requests, settings.openrouter_key_usage_sync
+    )
+
+
+def chat_model_routing(settings: Settings) -> dict[str, Any]:
+    """ChatOpenAI kwargs that send every chat request through the key pool."""
+    pool = key_pool(settings)
+    if pool is None:
+        return {"api_key": "missing-openrouter-key"}  # fails with a clear 401
+    timeout = settings.openrouter_timeout_seconds
+    return {
+        "api_key": pool.keys[0],  # replaced per request by the pool's hook
+        "http_client": pool.http_client(timeout=timeout),
+        "http_async_client": pool.http_async_client(timeout=timeout),
+    }
 
 
 def daily_usage(settings: Settings) -> DailyUsage:
+    """OpenRouter requests (chat + embeddings) left today across keys 1-3,
+    capped at OPENROUTER_DAILY_MAX_CALLS."""
+    pool = key_pool(settings)
     limit = settings.openrouter_daily_max_calls
-    try:
-        used = min(daily_calls_used(settings.database_url), limit)
-    except psycopg.Error:
-        used = 0
+    used = 0
+    keys = 0
+    if pool is not None:
+        pool.sync_in_background()
+        pool_usage = pool.usage()
+        keys = pool_usage.keys
+        limit = min(limit, pool_usage.limit)
+        used = min(pool_usage.used, limit)
     if provider_exhausted():
         used = limit
     remaining = max(0, limit - used)
@@ -129,6 +147,7 @@ def daily_usage(settings: Settings) -> DailyUsage:
         used=used,
         remaining=remaining,
         available=remaining > 0,
+        keys=keys,
         resets_at=reset.isoformat(),
         resets_at_label=format_ist(reset),
     )

@@ -47,6 +47,7 @@ from app.drift import (
 from app.embeddings import OpenRouterEmbeddings
 from app.logging_config import configure_logging
 from app.settings import PROJECT_ROOT, Settings
+from app.usage import key_pool
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def _load_baseline() -> dict | None:
 def data_drift_checks(settings: Settings, days: int) -> list[DriftCheck]:
     checks = [check_index_freshness(settings)]
     embeddings = OpenRouterEmbeddings(
-        api_key=settings.openrouter_embedding_api_key,
+        key_pool=key_pool(settings),
         model=settings.embedding_model,
         site_url=settings.public_base_url,
         site_name="Resume assistant drift check",

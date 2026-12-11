@@ -1,6 +1,29 @@
+import os
+
+# Keep tests offline and independent of the developer's .env: no tracing, no
+# real OpenRouter keys, no key-usage lookups. Set before the app is imported.
+os.environ["LANGSMITH_TRACING"] = "false"
+for _name in ("OPENROUTER_API_KEY_1", "OPENROUTER_API_KEY_2", "OPENROUTER_API_KEY_3"):
+    os.environ[_name] = ""
+os.environ["OPENROUTER_KEY_USAGE_SYNC"] = "false"
+os.environ["SESSION_QUESTION_LIMIT"] = "10"
+os.environ["OPENROUTER_REQUESTS_PER_QUESTION"] = "2"
+os.environ["OPENROUTER_DAILY_MAX_CALLS"] = "150"
+# TestClient's origin is the site origin; the chat WebSocket accepts only that.
+os.environ["PUBLIC_BASE_URL"] = "http://testserver"
+
 import pytest
 
 import app.main as main_module
+from app.key_pool import clear_key_pools
+
+
+@pytest.fixture(autouse=True)
+def fresh_key_pools() -> None:
+    clear_key_pools()
+    main_module._session_limits.clear()
+    main_module._session_last_seen.clear()
+    main_module._ended_sessions.clear()
 
 
 @pytest.fixture(autouse=True)

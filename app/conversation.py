@@ -34,6 +34,33 @@ _SOCIAL_RESPONSES = {
     "see you": "See you! Feel free to come back with questions about Priyojit's experience or projects.",
     "what can you do": "I can help you explore Priyojit's resume, including his experience, projects, education, and technical skills.",
 }
+IDENTITY_ANSWER = (
+    "I am Priyojit's assistant. I can answer questions about his experience, projects, "
+    "and skills from his resume. What would you like to know?"
+)
+# "Who are you?", "what's your name", "are you a bot / human / Priyojit?",
+# "introduce yourself"... (matched on the normalized question).
+_IDENTITY_REQUEST = re.compile(
+    r"^(?:(?:and|so|ok|okay|wait|hmm|sorry)\s+)?(?:"
+    r"who\s+(?:are|r)\s+(?:you|u)(?:\s+(?:exactly|really|again))?"
+    r"|who\s+is\s+this|who\s+am\s+i\s+(?:talking|chatting|speaking)\s+(?:to|with)"
+    r"|what\s+(?:are|r)\s+(?:you|u)"
+    r"|what\s+(?:is|s)\s+your\s+name|(?:do\s+you\s+have|tell\s+me)\s+your\s+name|your\s+name"
+    r"|(?:please\s+)?introduce\s+yourself|tell\s+me\s+about\s+yourself"
+    r"|are\s+(?:you|u)\s+(?:a\s+|an\s+)?(?:bot|robot|ai|human|real|person|chatbot|assistant|priyojit)"
+    r"(?:\s+or\s+(?:a\s+|an\s+)?(?:bot|robot|ai|human|real person|person))?"
+    r"|is\s+this\s+(?:a\s+)?(?:bot|ai|priyojit|a real person)"
+    r")(?:\s+(?:please|then|now))?$"
+)
+
+
+def identity_response(question: str) -> str | None:
+    """'Who are you?' and similar: the assistant introduces itself."""
+    if _IDENTITY_REQUEST.fullmatch(normalize_question(question)):
+        return IDENTITY_ANSWER
+    return None
+
+
 _SUMMARY_REQUEST = re.compile(
     r"^(?:please\s+)?(?:(?:can|could|would) you\s+)?"
     r"(?:also\s+)?(?:summari[sz]e|recap)(?:\s+(?:our|this|the))?\s+"
@@ -127,10 +154,182 @@ def personal_topic_response(question: str) -> str | None:
     return None
 
 
+# Small talk mixed in one message ("hi, who are you and how are you?") gets
+# one reply covering every part, in a fixed, natural order.
+_PART_SPLIT = re.compile(r"\s*(?:[?.!,;:]+|\band\b|&|\balso\b)\s*", re.IGNORECASE)
+_GREETING_PARTS = {
+    "hi", "hello", "hey", "hi there", "hello there", "hey there",
+    "good morning", "good afternoon", "good evening",
+}
+_WELLBEING_PARTS = {
+    "how are you", "how are you doing", "how s it going", "what s up", "how do you do",
+    "how are things", "how is it going", "how r u", "how are u",
+}
+_THANKS_PARTS = {"thanks", "thank you", "thanks a lot", "thank you so much"}
+_CAPABILITY_PARTS = {"what can you do", "how can you help", "what do you do"}
+_FAREWELL_PARTS = {"bye", "goodbye", "see you", "see ya", "take care", "good night"}
+_SMALL_TALK_CLOSING = (
+    "I can answer questions about his experience, projects, and skills from his "
+    "resume. What would you like to know?"
+)
+
+
+def _small_talk_kind(part: str) -> str | None:
+    normalized = normalize_question(part)
+    if not normalized:
+        return "empty"
+    if normalized in _GREETING_PARTS:
+        return "greeting"
+    if identity_response(normalized):
+        return "identity"
+    if normalized in _WELLBEING_PARTS:
+        return "wellbeing"
+    if normalized in _THANKS_PARTS:
+        return "thanks"
+    if normalized in _CAPABILITY_PARTS:
+        return "capability"
+    if normalized in _FAREWELL_PARTS:
+        return "farewell"
+    return None
+
+
+def _part_kinds(part: str) -> list[str | None]:
+    """Kinds in one part; a leading greeting ("hi who are you") counts separately."""
+    greeting = _GREETING_PREFIX.match(part)
+    rest = part[greeting.end():] if greeting else part
+    kinds: list[str | None] = ["greeting"] if greeting and greeting.group().strip() else []
+    if rest.strip():
+        kinds.append(_small_talk_kind(rest))
+    return kinds or [_small_talk_kind(part)]
+
+
+def combined_small_talk_response(question: str) -> str | None:
+    """A reply when a message is only several small-talk parts, else None."""
+    kinds = [kind for part in _PART_SPLIT.split(question) for kind in _part_kinds(part)]
+    kinds = [kind for kind in kinds if kind != "empty"]
+    if len(kinds) < 2 or None in kinds:
+        return None
+    pieces = []
+    if "greeting" in kinds:
+        pieces.append("Hi!")
+    if "identity" in kinds:
+        pieces.append("I am Priyojit's assistant.")
+    if "wellbeing" in kinds:
+        pieces.append("I'm doing well, thanks for asking!")
+    if "thanks" in kinds:
+        pieces.append("You're welcome!")
+    if "farewell" in kinds:
+        pieces.append(
+            "Thanks for stopping by. Feel free to come back with questions about "
+            "Priyojit's experience, projects, or skills."
+        )
+    else:
+        pieces.append(_SMALL_TALK_CLOSING)
+    return " ".join(pieces)
+
+
+# ---- Question decomposition -------------------------------------------------------
+# "Hi! What are your core skills? What's your experience?" holds two questions;
+# "tell me about Priyojit and what projects use those skills" holds two related
+# ones. Messages are split only at question boundaries (?, ;, or "and"/","
+# before a new question word), so "Azure and AWS" stays one question.
+_QUESTION_START = (
+    r"(?:what|which|where|when|who|whom|why|how|does|do|did|is|are|was|were|has|have|"
+    r"had|can|could|will|would|tell|list|describe|give|show|explain|share|summari[sz]e|"
+    r"name|mention)"
+)
+_QUESTION_SPLIT = re.compile(
+    rf"\s*(?:[?;!]+|\.\s+(?={_QUESTION_START}\b)|,\s*(?:and\s+|also\s+)?(?={_QUESTION_START}\b)"
+    rf"|\s+(?:and|also|plus)\s+(?={_QUESTION_START}\b))\s*",
+    re.IGNORECASE,
+)
+_IMPERATIVE_START = re.compile(
+    r"^(?:tell|list|describe|give|show|explain|share|summari[sz]e|name|mention)\b", re.IGNORECASE
+)
+MAX_SUB_QUESTIONS = 4
+
+
+def _question_parts(question: str) -> list[str]:
+    return [part.strip(" ,.") for part in _QUESTION_SPLIT.split(question) if part.strip(" ,.")]
+
+
+def polish_question(part: str) -> str:
+    """Tidy one sub-question so it stands alone: questions put to the assistant
+    ("your skills") are about Priyojit, it starts with a capital letter and ends
+    with "?" (or "." for requests such as "Tell me about ...")."""
+    text = " ".join(part.split()).strip(" ,.?!")
+    # Fix misspellings ("expereince"), keeping the original casing when none.
+    corrected = correct_spelling(text)
+    if corrected != normalize_question(text):
+        text = corrected
+    text = re.sub(r"\b(what|where|who|how|that)[’']s\b", r"\1 is", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(what|where|who|how|that) s\b", r"\1 is", text, flags=re.IGNORECASE)
+    # "those skills", "these projects" in a later part point back to Priyojit's.
+    text = re.sub(r"\b(?:those|these|the same)\s+(?=\w)", "Priyojit's ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\byourself\b", "Priyojit", text, flags=re.IGNORECASE)
+    text = re.sub(r"\byour\b", "Priyojit's", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:you|u)\b", "Priyojit", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bpriyojit\b", "Priyojit", text, flags=re.IGNORECASE)
+    if not text:
+        return text
+    text = text[0].upper() + text[1:]
+    return f"{text}." if _IMPERATIVE_START.match(text) else f"{text}?"
+
+
+def decompose_question(question: str) -> list[str]:
+    """The separate, polished questions in a message (one item if it has one)."""
+    parts = [
+        polish_question(part)
+        for part in _question_parts(question)
+        if re.search(r"[^\W\d_]", part) and _small_talk_kind(part) is None
+    ]
+    unique = list(dict.fromkeys(part for part in parts if len(part) > 3))
+    return unique[:MAX_SUB_QUESTIONS] or [question]
+
+
+def split_small_talk(question: str) -> tuple[str, str]:
+    """For a message mixing small talk with resume questions, return the
+    small-talk reply to put before the answer and the resume part to answer.
+    Otherwise ("", question)."""
+    kinds: list[str] = []
+    resume_parts: list[str] = []
+    for part in _question_parts(question):
+        greeting = _GREETING_PREFIX.match(part)
+        rest = part[greeting.end():].strip() if greeting else part
+        if greeting and greeting.group().strip():
+            kinds.append("greeting")
+        if not rest:
+            continue
+        kind = _small_talk_kind(rest)
+        if kind and kind != "empty":
+            kinds.append(kind)
+        else:
+            resume_parts.append(rest)
+    if not kinds or not resume_parts:
+        return "", question
+    pieces = []
+    if "greeting" in kinds:
+        pieces.append("Hi!")
+    if "identity" in kinds:
+        pieces.append("I am Priyojit's assistant.")
+    if "wellbeing" in kinds:
+        pieces.append("I'm doing well, thanks for asking!")
+    if "thanks" in kinds:
+        pieces.append("You're welcome!")
+    rest_text = " ".join(
+        part if part.endswith(("?", ".")) else f"{part}?" for part in resume_parts
+    )
+    return " ".join(pieces), rest_text
+
+
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:
     cleaned_question = _GREETING_PREFIX.sub("", question, count=1).strip()
     lookup_text = cleaned_question or question
-    response = _SOCIAL_RESPONSES.get(normalize_question(lookup_text))
+    response = (
+        _SOCIAL_RESPONSES.get(normalize_question(lookup_text))
+        or identity_response(lookup_text)
+        or combined_small_talk_response(question)
+    )
     return cleaned_question or question, response
 
 

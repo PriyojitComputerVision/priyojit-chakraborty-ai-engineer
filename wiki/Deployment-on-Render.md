@@ -36,8 +36,8 @@ only enter the secrets.
    | Variable | Value |
    | --- | --- |
    | `DATABASE_URL` | Neon **direct** connection string (not the `-pooler` one) |
-   | `OPENROUTER_LLM_API_KEY` | From `.env` |
-   | `OPENROUTER_EMBEDDING_API_KEY` | From `.env` |
+   | `OPENROUTER_API_KEY_1`, `_2`, `_3` | From `.env` (key pool; each key 50 free requests per UTC day) |
+   | `LANGSMITH_API_KEY` | Optional; set `LANGSMITH_TRACING=true` to trace agent runs |
    | `AWS_ENDPOINT_URL_S3` | Neon storage endpoint |
    | `S3_BUCKET` | `resume` |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage keys |
@@ -79,7 +79,7 @@ Then make the app and the uptime monitor use it:
 | Check | Expected |
 | --- | --- |
 | `https://<url>/api/health` | `{"status":"ok","commit":"<first 12 chars of the deployed sha>"}` |
-| Home page | Loads; the chat shows "5 of 5 questions left" and the daily count |
+| Home page | Loads; the chat widget shows "0/10 calls used this session" and the daily count |
 | Ask "What does Priyojit work on?" | Streams an answer with `[S1]` citations |
 | **Download resume** | PDF downloads (served from Neon storage) |
 | `https://<url>/admin` | Login works with your admin credentials |
@@ -180,6 +180,23 @@ git push -u origin fix-header-spacing
 If the PR says **"This branch is out-of-date"**, click **Update branch** and
 wait for the checks to pass again.
 
+## Updating an existing service (key pool, LangSmith, 10-question sessions)
+
+A Blueprint **sync** applies the non-secret values in `render.yaml`
+(`OPENROUTER_DAILY_MAX_CALLS=150`, `SESSION_QUESTION_LIMIT=10`,
+`OPENROUTER_REQUESTS_PER_QUESTION=2`, the idle, nudge, input and WebSocket
+settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
+**Environment** page:
+
+1. Add `OPENROUTER_API_KEY_1`, `OPENROUTER_API_KEY_2`, `OPENROUTER_API_KEY_3`
+   (one key per OpenRouter account or key, 50 free requests each per UTC day).
+2. Add `LANGSMITH_API_KEY` (optional; tracing turns itself off without it).
+3. Delete the old `OPENROUTER_LLM_API_KEY` and `OPENROUTER_EMBEDDING_API_KEY`.
+4. Check `PUBLIC_BASE_URL` is exactly the live origin (`https://…onrender.com`, no
+   trailing slash): the chat WebSocket only accepts that origin.
+5. If the service was not created from the Blueprint, set the values above by hand.
+6. **Save, rebuild and deploy**, then check `/api/health`.
+
 ## How the app fits Render's free plan
 
 | Constraint | Handling |
@@ -202,7 +219,8 @@ wait for the checks to pass again.
 | CD warns "Set the RENDER_URL repository variable" | The deploy was triggered but not verified; add the variable |
 | Two deploys per push | Render's own auto-deploy is still on; set **Settings → Auto-Deploy → Off** |
 | "Health check failed" | Logs usually show a bad `DATABASE_URL`; use the direct Neon URL |
-| Chat says not configured | An OpenRouter key is missing in **Environment** |
+| Chat says not configured | No `OPENROUTER_API_KEY_1..3` in **Environment** |
+| Chat never connects ("reconnecting") | `PUBLIC_BASE_URL` differs from the address in the browser; the WebSocket origin check refuses it |
 | PDF served by the app, not storage | Check the four storage variables; `auto` falls back to local serving |
 | Admin login fails | `ADMIN_PASSWORD_HASH` must be the full value, without quotes |
 | Canonical or sitemap shows `localhost` | `PUBLIC_BASE_URL` not set (step 3) |

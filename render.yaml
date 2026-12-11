@@ -36,10 +36,19 @@ services:
         sync: false
 
       # --- OpenRouter -------------------------------------------------------
-      - key: OPENROUTER_LLM_API_KEY
+      # Key pool: every chat and embedding request goes to the key with the
+      # most free requests left today (OpenRouter's free tier: 50 per key per
+      # UTC day, chat + embeddings together).
+      - key: OPENROUTER_API_KEY_1
         sync: false
-      - key: OPENROUTER_EMBEDDING_API_KEY
+      - key: OPENROUTER_API_KEY_2
         sync: false
+      - key: OPENROUTER_API_KEY_3
+        sync: false
+      - key: OPENROUTER_KEY_DAILY_REQUESTS
+        value: "50"
+      - key: OPENROUTER_KEY_USAGE_SYNC
+        value: "true" # read each key's real count from OpenRouter's /api/v1/key
       - key: OPENROUTER_MODEL
         value: nvidia/nemotron-3-ultra-550b-a55b:free
       - key: OPENROUTER_PROVIDER_ONLY
@@ -49,7 +58,9 @@ services:
       - key: OPENROUTER_REASONING_EFFORT
         value: low
       - key: OPENROUTER_DAILY_MAX_CALLS
-        value: "50"
+        value: "150" # site-wide OpenRouter requests per UTC day (3 keys x 50)
+      - key: OPENROUTER_REQUESTS_PER_QUESTION
+        value: "2" # ~2 OpenRouter calls per question: a 10-question session is ~20 calls
       - key: EMBEDDING_MODEL
         value: nvidia/nemotron-3.5-embed-1b:free
       - key: RESUME_RELEVANCE_THRESHOLD
@@ -68,6 +79,34 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
+
+      # --- Chat sessions and questions ------------------------------------------
+      - key: SESSION_QUESTION_LIMIT
+        value: "10" # most questions per session (~20 calls); fewer when the day is nearly spent
+      - key: SESSION_IDLE_TIMEOUT_SECONDS
+        value: "900" # 15 minutes idle ends the session and its context
+      - key: CHAT_NUDGE_SECONDS
+        value: "120" # chat open, no reply: the agent knocks, then snoozes
+      - key: QUESTION_MIN_CHARACTERS
+        value: "3" # spaces don't count
+      - key: QUESTION_MAX_WORDS
+        value: "100"
+      - key: QUESTION_MAX_CHARACTERS
+        value: "500"
+      - key: WEBSOCKET_ALLOWED_ORIGINS
+        value: "[]" # chat WebSocket: PUBLIC_BASE_URL's origin only
+
+      # --- Tracing (LangSmith, optional) ------------------------------------------
+      - key: LANGSMITH_TRACING
+        value: "true" # needs LANGSMITH_API_KEY; switches itself off if LangSmith fails
+      - key: LANGSMITH_ENDPOINT
+        value: https://api.smith.langchain.com
+      - key: LANGSMITH_API_KEY
+        sync: false
+      - key: LANGSMITH_AGENT_ID
+        value: resume
+      - key: LANGSMITH_AGENT_ENVIRONMENT
+        value: production
 
       # --- 512 MB protection --------------------------------------------------
       - key: MEMORY_SOFT_LIMIT_MB

@@ -69,9 +69,13 @@
         <a href="#skills">Skills &amp; domains</a>
         <a href="#work">Selected work</a>
         <a href="#experience">Experience</a>
-        <a href="#conversation">Ask my resume</a>
+        <a href="#conversation" data-chat-open>Ask my resume</a>
       </nav>
       <div class="header-actions">
+        <button type="button" class="header-usage" data-chat-open aria-controls="chat-widget" title="Questions used in this chat session — open the chat">
+          <span class="header-usage-dot" aria-hidden="true"></span>
+          <span data-session-usage>Chat</span>
+        </button>
         <a class="social-icon" href="https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/" target="_blank" rel="noopener noreferrer me" aria-label="LinkedIn profile (opens in a new tab)" title="LinkedIn">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.13 1.45-2.13 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zm1.78 13.02H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>
         </a>
@@ -414,27 +418,18 @@
               <button type="button" class="faq-button">Can I download Priyojit's resume? <span>↗</span></button>
             </div>
           </div>
-          <div class="chat-card">
-            <div class="chat-head"><div class="chat-avatar">PC</div><div><strong>Resume assistant</strong><span>Answers from my experience</span></div><i class="status-dot"></i></div>
-            <div class="chat-models" id="chat-models" aria-live="polite">
-              <span>OpenRouter · free models</span>
-              <span>LLM: nvidia/nemotron-3-ultra-550b-a55b:free</span>
-              <span>Embeddings: nvidia/nemotron-3.5-embed-1b:free · 2,048 dimensions</span>
-            </div>
-            <div class="chat-messages" id="chat-messages" aria-live="polite">
-              <div class="chat-message assistant-message">
-                <p>Hi there. I can help you explore my experience, projects, and technical background. What would you like to know?</p>
-                <button class="speech-button" type="button" aria-label="Read welcome message aloud">▶ Listen</button>
+          <div class="chat-teaser">
+            <div class="chat-head"><div class="chat-avatar">PC</div><div><strong>Resume assistant</strong><span>Answers from my experience, with citations</span></div><i class="status-dot"></i></div>
+            <div class="chat-teaser-body">
+              <p>Open the chat from the <strong>chat button at the bottom right</strong>, or pick a question on the left.</p>
+              <p class="chat-teaser-usage"><span data-session-usage-long>Loading your session…</span></p>
+              <button type="button" class="chat-teaser-open" data-chat-open aria-controls="chat-widget">Open the resume assistant <span>↗</span></button>
+              <div class="freemium-note">
+                <p class="daily-usage" data-daily-usage aria-live="polite">Checking today's free model calls…</p>
+                <p class="daily-reset" data-daily-reset></p>
+                <p>This site runs on a <strong>freemium LLM</strong> (free OpenRouter models), which allows only a limited number of calls per day for everyone. Each answered question uses about three calls (search plus answer).</p>
               </div>
             </div>
-            <form class="chat-form" id="chat-form">
-              <label class="sr-only" for="chat-input">Ask a question about the resume</label>
-              <input id="chat-input" name="question" type="text" maxlength="500" placeholder="Ask about my experience or summarize our chat..." autocomplete="off" required>
-              <button type="submit" aria-label="Send question">↑</button>
-            </form>
-            <p class="chat-caption">AI-generated · <span id="call-usage" aria-live="polite">Loading questions…</span> · <span id="daily-usage" aria-live="polite"></span> · <a href="/api/resume/download">Download PDF</a></p>
-            <p class="chat-offline" id="chat-offline" role="status" hidden></p>
-            <p class="chat-notice">Questions are sent to an AI model provider (OpenRouter) to generate answers. A redacted copy of recent chats is kept for quality review. Please don't share personal or sensitive information. <a href="/privacy">Privacy</a></p>
           </div>
         </div>
       </section>
@@ -487,6 +482,63 @@
         <a href="/admin" rel="nofollow" data-admin-login aria-haspopup="dialog">Admin login</a>
       </nav>
     </footer>
+
+    <button type="button" class="chat-launcher" id="chat-launcher" aria-controls="chat-widget" aria-expanded="false" aria-label="Open the resume assistant chat">
+      <svg class="chat-launcher-open" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6.5a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01z"/></svg>
+      <svg class="chat-launcher-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>
+      <span class="chat-launcher-label" aria-hidden="true">Ask my resume</span>
+      <span class="chat-launcher-badge" data-session-usage-short aria-hidden="true"></span>
+    </button>
+
+    <section class="chat-widget" id="chat-widget" aria-labelledby="chat-widget-title" hidden>
+      <div class="chat-card">
+        <div class="chat-head">
+          <div class="chat-avatar">PC</div>
+          <div><strong id="chat-widget-title">Resume assistant</strong><span>Answers from my experience</span></div>
+          <span class="chat-session-usage" id="call-usage" data-session-usage aria-live="polite">Loading…</span>
+          <button type="button" class="chat-sound" id="chat-sound" aria-pressed="true" aria-label="Assistant sounds on (click to mute)" title="Sounds on">
+            <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM19.3 5.7a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/></svg>
+            <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9h4l5-4v14l-5-4H4zM16.3 9.7l1.4-1.4L20 10.6l2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3z"/></svg>
+          </button>
+          <button type="button" class="chat-persona" id="chat-persona" aria-pressed="false" aria-label="Switch to the female assistant" title="Switch to the female assistant">
+            <span class="persona-icon persona-male" aria-hidden="true">♂</span>
+            <span class="persona-icon persona-female" aria-hidden="true">♀</span>
+          </button>
+          <button type="button" class="chat-close" id="chat-close" aria-label="Minimize the chat">−</button>
+        </div>
+        <div class="chat-models" id="chat-models" aria-live="polite">
+          <span>OpenRouter · free models</span>
+          <span>LLM: nvidia/nemotron-3-ultra-550b-a55b:free</span>
+          <span>Embeddings: nvidia/nemotron-3.5-embed-1b:free · 2,048 dimensions</span>
+        </div>
+        <p class="chat-session-note" id="chat-session-note">Every session starts with a new context: earlier chats aren't remembered. A session ends after <span data-idle-minutes>15</span> minutes without a question.</p>
+        <div class="agent-harness" id="agent-harness" data-light="off" role="status" aria-live="polite">
+          <span class="harness-cop" aria-hidden="true"></span>
+          <span class="harness-light" aria-hidden="true"><i class="lamp-red"></i><i class="lamp-amber"></i><i class="lamp-green"></i></span>
+          <span class="harness-text"><b class="harness-title">Agent harness</b><span class="harness-status">Engine off</span></span>
+          <span class="harness-gauge" aria-hidden="true"><i></i></span>
+        </div>
+        <div class="chat-messages" id="chat-messages" aria-live="polite">
+          <div class="chat-message assistant-message">
+            <p>Hi there. I can help you explore my experience, projects, and technical background. What would you like to know?</p>
+            <button class="speech-button" type="button" aria-label="Read welcome message aloud">▶ Listen</button>
+          </div>
+        </div>
+        <form class="chat-form" id="chat-form" novalidate>
+          <label class="sr-only" for="chat-input">Ask a question about the resume</label>
+          <input id="chat-input" name="question" type="text" maxlength="500" placeholder="Ask about my experience or summarize our chat..." autocomplete="off" aria-describedby="chat-input-meta" required>
+          <button type="submit" aria-label="Send question" disabled>↑</button>
+        </form>
+        <p class="chat-input-meta" id="chat-input-meta" aria-live="polite"><span id="chat-input-count">0/3 characters</span><span id="chat-input-hint"></span></p>
+        <p class="chat-offline" id="chat-offline" role="status" hidden></p>
+        <details class="chat-footnotes">
+          <summary><span class="chat-disclaimer">AI can make mistakes, so do recheck the answers.</span><span class="chat-footnotes-more" aria-hidden="true">More</span></summary>
+          <p class="chat-caption"><span class="daily-usage" data-daily-usage aria-live="polite"></span> <span class="daily-reset" data-daily-reset></span> · <a href="/api/resume/download">Download PDF</a></p>
+          <p class="chat-caption freemium-line">Running on a freemium LLM with a daily call limit for the whole site.</p>
+          <p class="chat-notice">Questions are sent to an AI model provider (OpenRouter) to generate answers. A redacted copy of recent chats is kept for quality review. Please don't share personal or sensitive information. <a href="/privacy">Privacy</a></p>
+        </details>
+      </div>
+    </section>
 
     <dialog class="login-dialog" id="admin-login-dialog" aria-labelledby="admin-login-title">
       <div class="login-head">

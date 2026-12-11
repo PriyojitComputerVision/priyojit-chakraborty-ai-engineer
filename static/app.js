@@ -2,7 +2,6 @@ const chatForm = document.querySelector("#chat-form");
 const chatInput = document.querySelector("#chat-input");
 const chatMessages = document.querySelector("#chat-messages");
 const faqList = document.querySelector("#faq-list");
-const callUsage = document.querySelector("#call-usage");
 const contactForm = document.querySelector("#contact-form");
 let activeSpeechButton;
 
@@ -70,6 +69,11 @@ function addMessage(text, role, error = false) {
   content.className = "message-content";
   content.textContent = text;
   message.append(content);
+  if (role === "assistant" || role === "user") {
+    message.classList.add("has-figure");
+    message.prepend(cartoonFigure(role === "assistant" ? "agent" : "visitor"));
+    setMood(message, role === "assistant" ? "happy" : "asking");
+  }
   if (role === "assistant" && "speechSynthesis" in window) {
     const speechButton = document.createElement("button");
     speechButton.className = "speech-button";
@@ -84,7 +88,391 @@ function addMessage(text, role, error = false) {
   return message;
 }
 
-function speak(text, button) {
+// A small cartoon person beside each message: the visitor asking, and the
+// assistant thinking, talking, smiling, or angry when a request is refused.
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgPart(tag, attributes, className) {
+  const node = document.createElementNS(SVG_NS, tag);
+  Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+  if (className) node.setAttribute("class", className);
+  return node;
+}
+
+function cartoonFigure(kind) {
+  const figure = document.createElement("span");
+  figure.className = `cartoon cartoon-${kind}`;
+  if (kind === "agent" && document.documentElement.dataset.persona === "female") figure.classList.add("is-female");
+  figure.setAttribute("aria-hidden", "true");
+  const svg = svgPart("svg", { viewBox: "0 0 48 52", width: "36", height: "39" });
+  const parts = [
+    svgPart("path", { d: "M7 52 C7 41 15 37 24 37 C33 37 41 41 41 52 Z" }, "cartoon-shirt"),
+    svgPart("path", { d: "M20 37 L24 43 L28 37 Z" }, "cartoon-collar"),
+    svgPart("rect", { x: "20.5", y: "30", width: "7", height: "8", rx: "2" }, "cartoon-skin"),
+    svgPart("circle", { cx: "12.6", cy: "22", r: "2.6" }, "cartoon-skin"),
+    svgPart("circle", { cx: "35.4", cy: "22", r: "2.6" }, "cartoon-skin"),
+    ...(kind === "agent"
+      ? [svgPart("path", { d: "M11.5 21 C10 8.5 18 4.5 24 5 C30 4.5 38 8.5 36.5 21 L38.5 37 C35.5 39 32 38 30.5 34.5 L17.5 34.5 C16 38 12.5 39 9.5 37 Z" }, "cartoon-hair cartoon-hair-long")]
+      : []),
+    svgPart("ellipse", { cx: "24", cy: "21", rx: "11", ry: "12" }, "cartoon-skin cartoon-head"),
+    svgPart("ellipse", { cx: "24", cy: "21", rx: "11", ry: "12" }, "cartoon-flush"),
+    svgPart("path", { d: kind === "agent"
+      ? "M13 20 C11.5 9 19 6.5 25 7 C32 7.5 37 12 35 20 C33.5 15.5 29 13 24.5 13.5 C20 13.5 16 15.5 13 20 Z"
+      : "M13 19 C12 10 18 6 24 7 C27 5 34 8 35.5 13 C36 16 35.5 18 35 20 C33 16 30 14.5 27 15 C24 12.5 17 14 13 19 Z" }, "cartoon-hair"),
+    svgPart("circle", { cx: "18", cy: "26.5", r: "1.8" }, "cartoon-cheek"),
+    svgPart("circle", { cx: "30", cy: "26.5", r: "1.8" }, "cartoon-cheek"),
+    svgPart("path", { d: "M17.5 17.6 L22 17.6" }, "cartoon-brow brow-left"),
+    svgPart("path", { d: "M26 17.6 L30.5 17.6" }, "cartoon-brow brow-right"),
+  ];
+  const eyes = svgPart("g", {}, "cartoon-eyes");
+  eyes.append(svgPart("circle", { cx: "20", cy: "21.5", r: "1.5" }), svgPart("circle", { cx: "28", cy: "21.5", r: "1.5" }));
+  if (kind === "agent") {
+    eyes.append(svgPart("path", { d: "M18.2 20.2 L17 19.2 M19.4 19.7 L18.9 18.5 M29.8 20.2 L31 19.2 M28.6 19.7 L29.1 18.5" }, "cartoon-lashes"));
+    parts.push(
+      svgPart("circle", { cx: "12.6", cy: "25.6", r: "1.1" }, "cartoon-earring"),
+      svgPart("circle", { cx: "35.4", cy: "25.6", r: "1.1" }, "cartoon-earring"),
+    );
+  }
+  parts.push(
+    eyes,
+    svgPart("path", { d: "M20.5 26.5 Q24 30 27.5 26.5" }, "cartoon-mouth mouth-smile"),
+    svgPart("ellipse", { cx: "24", cy: "27.6", rx: "2.3", ry: "1.7" }, "cartoon-mouth mouth-talk"),
+    svgPart("path", { d: "M21 29 Q24 25.8 27 29" }, "cartoon-mouth mouth-frown"),
+    svgPart("path", { d: "M22 27.8 Q24.5 26.6 26.8 27.4" }, "cartoon-mouth mouth-hmm"),
+  );
+  if (kind === "agent") {
+    // Headset: marks the assistant apart from the visitor.
+    parts.push(
+      svgPart("path", { d: "M12 22 C11 8 37 8 36 22" }, "cartoon-headset"),
+      svgPart("path", { d: "M12.6 24 C13 30 17 31.5 20.5 30.5" }, "cartoon-headset"),
+      svgPart("circle", { cx: "21", cy: "30.4", r: "1.2" }, "cartoon-mic"),
+    );
+    const steam = svgPart("g", {}, "cartoon-steam");
+    steam.append(
+      svgPart("path", { d: "M8 12 q-2 -3 0 -6 q2 -3 0 -6" }),
+      svgPart("path", { d: "M40 12 q2 -3 0 -6 q-2 -3 0 -6" }),
+    );
+    const dots = svgPart("g", {}, "cartoon-dots");
+    dots.append(
+      svgPart("circle", { cx: "36", cy: "6", r: "1.6" }),
+      svgPart("circle", { cx: "41", cy: "4", r: "2" }),
+      svgPart("circle", { cx: "46", cy: "2.4", r: "1.6" }),
+    );
+    const nightcap = svgPart("g", {}, "cartoon-nightcap");
+    nightcap.append(
+      svgPart("path", { d: "M12.5 16.5 C13.5 6.5 28 3.5 34.5 8 C39.5 11.5 42.5 18 45 23.5 L42 24 C39.5 18.5 36.5 15 34 15.5 C29 14 20 14.2 12.5 16.5 Z" }, "nightcap-cloth"),
+      svgPart("path", { d: "M12 16.8 C18.5 13.6 29.5 13.6 36 16.4" }, "nightcap-band"),
+      svgPart("circle", { cx: "44", cy: "24.6", r: "2.7" }, "nightcap-pom"),
+    );
+    const bulb = svgPart("g", {}, "cartoon-bulb");
+    bulb.append(
+      svgPart("path", { d: "M41 -5 L41 -8 M35.5 -2.5 L33.5 -4.5 M46.5 -2.5 L48.5 -4.5 M33.5 3 L31 3 M48.5 3 L51 3" }, "bulb-rays"),
+      svgPart("circle", { cx: "41", cy: "3", r: "4.2" }, "bulb-glass"),
+      svgPart("rect", { x: "39.2", y: "6.6", width: "3.6", height: "2.6", rx: ".6" }, "bulb-base"),
+    );
+    parts.push(steam, dots, bulb, nightcap, ...agentGestures());
+  } else if (kind === "cop") {
+    parts.push(
+      svgPart("path", { d: "M12 15 C13 7 35 7 36 15 Z" }, "cop-cap"),
+      svgPart("path", { d: "M10.5 15.5 L37.5 15.5 L35 18 L13 18 Z" }, "cop-peak"),
+      svgPart("circle", { cx: "24", cy: "11.6", r: "1.6" }, "cop-badge"),
+      svgPart("path", { d: "M9 52 L15 39 L19 39 L13 52 Z M39 52 L33 39 L29 39 L35 52 Z" }, "cop-vest"),
+      svgPart("rect", { x: "25.5", y: "27.2", width: "5", height: "2.4", rx: "1.1" }, "cop-whistle"),
+    );
+    const arm = svgPart("g", {}, "cop-arm");
+    arm.append(
+      svgPart("path", { d: "M37 47 C41 44 42.5 39 43 33" }, "gesture-arm"),
+      svgPart("circle", { cx: "43.2", cy: "30.6", r: "3" }, "gesture-hand"),
+      svgPart("path", { d: "M41.4 28 L41 25.6 M43.2 27.5 L43.2 25 M45 28 L45.4 25.6" }, "gesture-finger"),
+    );
+    parts.push(arm);
+  } else {
+    // A raised hand: the visitor is asking.
+    parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
+  }
+  svg.append(...parts);
+  figure.append(svg);
+  return figure;
+}
+
+// Arms and hands, one pose per mood; CSS shows the one that matches.
+function gesture(name, arms, hands, extras = []) {
+  const group = svgPart("g", {}, `gesture gesture-${name}`);
+  arms.forEach((d) => group.append(svgPart("path", { d }, "gesture-arm")));
+  hands.forEach(([cx, cy, r = 2.8]) => group.append(svgPart("circle", { cx, cy, r }, "gesture-hand")));
+  extras.forEach((d) => group.append(svgPart("path", { d }, "gesture-finger")));
+  return group;
+}
+
+function agentGestures() {
+  return [
+    // Thinking: hand on the chin, tapping.
+    gesture("chin", ["M34 52 C34 45 31 39 27.5 35.5"], [[26.5, 34]], ["M25 32.4 L23.6 31"]),
+    // Thinking, reading: an open book, a page turning.
+    (() => {
+      const group = gesture("book", ["M9 52 C9 48 11 46.5 14 46.5", "M39 52 C39 48 37 46.5 34 46.5"], [[14, 46.5], [34, 46.5]]);
+      group.prepend(
+        svgPart("path", { d: "M13.5 39.5 L24 41.5 L34.5 39.5 L34.5 48.5 L24 50.5 L13.5 48.5 Z" }, "book-cover"),
+        svgPart("path", { d: "M14.5 39.8 L24 41.8 L24 49.8 L14.5 47.8 Z" }, "book-page"),
+        svgPart("path", { d: "M24 41.8 L33.5 39.8 L33.5 47.8 L24 49.8 Z" }, "book-page"),
+        svgPart("path", { d: "M16.5 42.4 L22 43.5 M16.5 44.4 L22 45.5 M26 43.5 L31.5 42.4 M26 45.5 L31.5 44.4" }, "book-lines"),
+      );
+      group.append(svgPart("path", { d: "M24 41.8 L33.5 39.8 L33.5 47.8 L24 49.8 Z" }, "book-flip"));
+      return group;
+    })(),
+    // Thinking, Sherlock: deerstalker and magnifying glass.
+    (() => {
+      const group = svgPart("g", {}, "gesture gesture-sherlock");
+      group.append(
+        svgPart("path", { d: "M12.4 17.5 C11.5 6.5 36.5 6.5 35.6 17.5 Z" }, "hat-crown"),
+        svgPart("path", { d: "M17.5 9.8 L16.6 17 M24 7.9 L24 17 M30.5 9.8 L31.4 17 M13 13.5 L35 13.5" }, "hat-check"),
+        svgPart("ellipse", { cx: "24", cy: "17.4", rx: "14.5", ry: "2.1" }, "hat-brim"),
+        svgPart("path", { d: "M22.6 7.6 L25.4 7.6" }, "hat-bow"),
+      );
+      const lens = svgPart("g", {}, "sherlock-lens");
+      lens.append(
+        svgPart("path", { d: "M37 47 C40 45 41 43.5 41.5 41.5" }, "gesture-arm"),
+        svgPart("path", { d: "M40.4 41.4 L42.6 37.6" }, "lens-handle"),
+        svgPart("circle", { cx: "41.2", cy: "41.6", r: "2.6" }, "gesture-hand"),
+        svgPart("circle", { cx: "44.2", cy: "33", r: "4.6" }, "lens-glass"),
+      );
+      group.append(lens);
+      return group;
+    })(),
+    // Aha: one finger up.
+    gesture("idea", ["M37 47 C40.5 45 42 42 42.5 38.5"], [[42.6, 36.6, 2.8]], ["M42.8 34 L43 30.2"]),
+    // Talking: an open hand, explaining.
+    gesture("talk", ["M37 47 C41 45 43 42 44 38"], [[44.6, 35.8, 3]], ["M44.6 32.8 L44.9 30.6", "M46.6 33.6 L47.8 31.8", "M42.6 33.6 L41.8 31.8"]),
+    // Happy: thumbs up.
+    gesture("thumb", ["M37 47 C41 45.5 43 43 43.5 40"], [[43.6, 38.4, 3]], ["M43.4 35.6 L43.4 32.4"]),
+    // Angry: a raised, shaking fist.
+    gesture("fist", ["M37 46 C41 41 42.5 36 42.5 31.5"], [[42.6, 29, 3.3]], ["M40.6 28 L44.6 28", "M40.6 30 L44.6 30"]),
+    // Sorry: a shrug, palms up.
+    gesture("shrug", ["M11 47 C6.5 46 4.5 43 4 40", "M37 47 C41.5 46 43.5 43 44 40"], [[3.8, 38.2], [44.2, 38.2]]),
+  ];
+}
+
+// Each question gets a random way of thinking.
+const THINK_STYLES = ["chin", "book", "walk", "sherlock"];
+
+function startThinking(message) {
+  if (!message.dataset.think) {
+    const pick = THINK_STYLES[Math.floor(Math.random() * THINK_STYLES.length)];
+    message.dataset.think = pick;
+    message.classList.add(`think-${pick}`);
+    playSfx(pick);
+  } else {
+    playSfx("step");
+  }
+  setMood(message, "thinking");
+  message.classList.add("is-pondering");
+}
+
+const STEP_BEAT_MS = 900;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// Fade the bubble's text out, change it, and fade it back in.
+function swapText(content, change) {
+  content.classList.add("is-swapping");
+  return wait(180).then(() => {
+    change();
+    content.classList.remove("is-swapping");
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  });
+}
+
+// Splitting a message into its questions is detective work: Sherlock pose.
+function becomeSherlock(message) {
+  if (message.dataset.think === "sherlock") return;
+  if (message.dataset.think) message.classList.remove(`think-${message.dataset.think}`);
+  message.dataset.think = "sherlock";
+  message.classList.add("think-sherlock");
+  playSfx("sherlock");
+}
+
+const MOODS = ["happy", "thinking", "idea", "talking", "shocked", "angry", "sorry", "asking"];
+const MOOD_SOUNDS = { idea: "idea", shocked: "gasp", angry: "grumble", sorry: "sorry" };
+
+function setMood(message, mood) {
+  if (!message) return;
+  if (MOOD_SOUNDS[mood] && !message.classList.contains(`mood-${mood}`)) playSfx(MOOD_SOUNDS[mood]);
+  MOODS.forEach((name) => message.classList.toggle(`mood-${name}`, name === mood));
+}
+
+// Words speech engines mispronounce ("AI" read as "eye"): spelled the way they're said.
+const SAY_AS = {
+  // Speech engines turn "A.I." back into "AI" and say "eye": spell it by sound.
+  AI: "ay eye",
+  AIs: "ay eyes",
+  GenAI: "Gen ay eye",
+  OpenAI: "Open ay eye",
+  "Agentic AI": "Agentic ay eye",
+  A2A: "ay to ay",
+  a2a: "ay to ay",
+  "CI/CD": "C.I. C.D.",
+  "RBAC/ABAC": "R.B.A.C. and A.B.A.C.",
+  "ABAC/RBAC": "A.B.A.C. and R.B.A.C.",
+  RBAC: "R.B.A.C.",
+  ABAC: "A.B.A.C.",
+  LLM: "L.L.M.",
+  llm: "L.L.M.",
+  llms: "L.L.M.s",
+  LLMs: "L.L.M.s",
+  LLMOps: "L.L.M. Ops",
+  MLOps: "M.L. Ops",
+  ML: "M.L.",
+  NLP: "N.L.P.",
+  OCR: "O.C.R.",
+  MCP: "M.C.P.",
+  mcp: "M.C.P.",
+  Mcp: "M.C.P.",
+  GCP: "G.C.P.",
+  gcp: "G.C.P.",
+  AWS: "A.W.S.",
+  aws: "A.W.S.",
+  SDLC: "S.D.L.C.",
+  sdlc: "S.D.L.C.",
+  SKU: "S.K.U.",
+  SKUs: "S.K.U.s",
+  RFP: "R.F.P.",
+  RFQ: "R.F.Q.",
+  "RFP/RFQ": "R.F.P. and R.F.Q.",
+  "RFQ/RFP": "R.F.Q. and R.F.P.",
+  FDE: "F.D.E.",
+  UI: "U.I.",
+  UX: "U.X.",
+  "UI/UX": "U.I. and U.X.",
+  CV: "C.V.",
+  IST: "I.S.T.",
+  CTC: "C.T.C.",
+  SaaS: "sass",
+  GraphRAG: "Graph rag",
+  RAG: "rag",
+  "Neo4j": "Neo 4 J",
+  PyMuPDF: "Py Mu P.D.F.",
+  Detectron2: "Detectron 2",
+  k8s: "Kubernetes",
+  AKS: "A.K.S.",
+  aks: "A.K.S.",
+  EKS: "E.K.S.",
+  GKE: "G.K.E.",
+  ECS: "E.C.S.",
+  // Terms from the resume itself.
+  ACS: "A.C.S.",
+  AISSCE: "A.I.S.S.C.E.",
+  "AZ-900": "A.Z. 900",
+  DB: "D.B.",
+  AlloyDB: "Alloy D.B.",
+  CosmosDB: "Cosmos D.B.",
+  GPT: "G.P.T.",
+  PDF: "P.D.F.",
+  PDFs: "P.D.F.s",
+  QA: "Q.A.",
+  XER: "X.E.R.",
+  "NICE-DT": "nice D.T.",
+  P6: "pee 6",
+  CLIP: "clip",
+  DINO: "dino",
+  YOLO: "yolo",
+  YOLOv8: "yolo v 8",
+  ONNX: "onix",
+  EPAM: "ee pam",
+  WebApp: "Web App",
+  WebApps: "Web Apps",
+  WebJobs: "Web Jobs",
+  K8s: "Kubernetes",
+  // Education boards and grades.
+  CBSE: "C.B.S.E.",
+  ICSE: "I.C.S.E.",
+  ISC: "I.S.C.",
+  HS: "H.S.",
+  WBBSE: "W.B.B.S.E.",
+  WBCHSE: "W.B.C.H.S.E.",
+  CGPA: "C.G.P.A.",
+  SGPA: "S.G.P.A.",
+  GPA: "G.P.A.",
+  VIT: "V.I.T.",
+  PoC: "P.O.C.",
+  "Sr.": "Senior",
+  "Jr.": "Junior",
+  "M.Tech": "M Tech",
+  "B.Tech": "B Tech",
+  "e.g.": "for example",
+  "i.e.": "that is",
+  "vs.": "versus",
+};
+// Dotted letters ("R.B.A.C.", "L.L.M.s") become letter names ("ar bee ay see"):
+// engines read a lone "A." as "uh" and "A.I." as "eye".
+const LETTER_NAMES = {
+  A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "ef", G: "jee", H: "aitch",
+  I: "eye", J: "jay", K: "kay", L: "el", M: "em", N: "en", O: "oh", P: "pee",
+  Q: "cue", R: "ar", S: "es", T: "tee", U: "you", V: "vee", W: "double you",
+  X: "ex", Y: "why", Z: "zed",
+};
+Object.keys(SAY_AS).forEach((word) => {
+  SAY_AS[word] = SAY_AS[word].replace(
+    /((?:[A-Z]\.){2,})(s?)/g,
+    (_match, letters, plural) =>
+      letters.split(".").filter(Boolean).map((letter) => LETTER_NAMES[letter]).join(" ") +
+      (plural ? "s" : ""),
+  );
+});
+const SAY_AS_PATTERN = new RegExp(
+  `(?<![\\w.])(?:${Object.keys(SAY_AS)
+    .sort((x, y) => y.length - x.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"))
+    .join("|")})(?![\\w])`,
+  "g",
+);
+
+// What the voice reads: the answer without Markdown symbols or citation markers,
+// so "**Sr. AI Engineer** [S1]" is read as "Sr. AI Engineer".
+function speechText(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")                      // code blocks
+    .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
+    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "a link")     // bare web addresses
+    .replace(/\b[\w-]+\.(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi, "a link")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")             // images -> alt text
+    .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
+    .replace(/\[(?:S|P)\d+\]/g, "")                       // [S1], [P2] citations
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")                   // headings
+    .replace(/^\s{0,3}>\s?/gm, "")                        // block quotes
+    .replace(/^\s*(?:[-*+•]|\d+[.)])\s+/gm, "")           // list markers
+    .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, " ")     // horizontal rules
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")                   // bold
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, "$1$2") // italics
+    .replace(/~~(.+?)~~/g, "$1")                          // strikethrough
+    .replace(/`([^`]+)`/g, "$1")                          // inline code
+    .replace(SAY_AS_PATTERN, (word) => SAY_AS[word] ?? word)
+    .replace(/\b[A-Z]{6,}\b/g, (word) => word.toLowerCase()) // headings: "EXPERIENCE"
+    .replace(/[*_`#|]+/g, " ")                            // any stray symbols
+    .replace(/\s*(?:->|=>|-->|→|⟶|⇒|➜|➔|➝|➞|⮕|»)\s*/g, " to ")   // arrows read as "to"
+    .replace(/\s*(?:<-|<=|←|⇐|⟵|«)\s*/g, " from ")
+    .replace(/\s*[↑↓↔⇄⇅]\s*/g, " ")
+    .replace(/\s+&\s+/g, " and ")
+    // "Jul 2021 – Feb 2024", "2021-2024", "Oct 2026 – Present": ranges read "to".
+    .replace(/(\d)\s*[–—]\s*(?=\w)/g, "$1 to ")
+    .replace(/(\b\d{4})-(\d{4}\b)/g, "$1 to $2")
+    .replace(/(\d)\+(?=\s|$|[.,;)])/g, "$1 plus")         // 5+ years
+    .replace(/~\s*(?=\d)/g, "about ")                      // ~3 -> about 3
+    .replace(/(\d)\s*%/g, "$1 percent")
+    .replace(/(?<=[A-Za-z])\/(?=[A-Za-z])/g, " or ")     // RFP/RFQ -> RFP or RFQ
+    // Citation links show as "↗": never read arrows, shapes, check marks or bullets.
+    .replace(/[\u2190-\u21FF\u27F0-\u27FF\u2900-\u297F\u2B00-\u2BFF\u{1F800}-\u{1F8FF}\u2700-\u27BF\u25A0-\u25FF\u2600-\u26FF\u2022\u00B7]/gu, " ")
+    .replace(/\p{Extended_Pictographic}\uFE0F?/gu, " ")  // emoji
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .replace(/[ \t]+/g, " ")
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".") // "A.I.." at a sentence end
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    // Headings and list items have no full stop; add one so the voice pauses.
+    .map((line) => (/[.!?:;]$/.test(line) ? line : `${line}.`))
+    .join("\n");
+}
+
+function speak(text, button, onDone) {
   if (!("speechSynthesis" in window)) return;
   if (activeSpeechButton === button && window.speechSynthesis.speaking) {
     window.speechSynthesis.cancel();
@@ -94,16 +482,21 @@ function speak(text, button) {
   }
   window.speechSynthesis.cancel();
   if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
-  const utterance = new SpeechSynthesisUtterance(text.replace(/\[S\d+\]/g, ""));
+  const utterance = new SpeechSynthesisUtterance(speechText(text));
+  const voice = personaVoice();
+  if (voice) utterance.voice = voice;
+  utterance.pitch = persona.value === "female" ? 1.08 : 0.96;
   utterance.lang = "en-IN";
   utterance.rate = 0.96;
   utterance.onend = () => {
     button.textContent = "▶ Listen";
     activeSpeechButton = undefined;
+    if (onDone) onDone();
   };
   utterance.onerror = () => {
     button.textContent = "▶ Listen";
     activeSpeechButton = undefined;
+    if (onDone) onDone();
   };
   activeSpeechButton = button;
   button.textContent = "■ Stop";
@@ -115,59 +508,244 @@ document.querySelectorAll(".speech-button").forEach((button) => {
   button.addEventListener("click", () => speak(text, button));
 });
 
-const dailyUsage = document.querySelector("#daily-usage");
 const chatOffline = document.querySelector("#chat-offline");
 
-// Shut the chatbot down for everyone once today's site-wide LLM budget is used.
+// Shut the chatbot down for everyone once today's site-wide LLM budget is used:
+// "Work's over for the day!", the agent pulls its bed in, tucks in and falls
+// asleep next to an alarm clock set to the refill time.
+let bedtimeShown = false;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function wakeTimes() {
+  const ist = (chatState.resetLabel || "").replace(/, .*$/, "") || "5:30 AM IST";
+  const local = chatState.resetIso && !visitorIsInIndia ? formatLocalReset(chatState.resetIso) : "";
+  const clock = /^(\d{1,2}:\d{2})\s*(AM|PM)/i.exec(ist);
+  return { ist, local, clockTime: clock ? clock[1] : "5:30", clockPeriod: clock ? `${clock[2]} IST` : "IST" };
+}
+
+function buildBedtimeScene() {
+  const { ist, local, clockTime, clockPeriod } = wakeTimes();
+  const scene = el("div", "chat-message bedtime is-signoff");
+  scene.setAttribute("role", "status");
+  const banner = el("p", "bedtime-banner", "Work's over for the day! 🌙");
+  const stage = el("div", "bedtime-stage");
+  stage.setAttribute("aria-hidden", "true");
+  const bed = el("span", "bed");
+  bed.append(el("span", "bed-headboard"), el("span", "bed-footboard"), el("span", "bed-mattress"),
+    el("span", "bed-pillow"), el("span", "bed-blanket"), el("span", "bed-leg bed-leg-left"),
+    el("span", "bed-leg bed-leg-right"));
+  // The same cartoon agent as in the chat, now heading to bed.
+  const agent = el("span", "bed-agent");
+  agent.append(cartoonFigure("agent"));
+  const nightstand = el("span", "nightstand");
+  const zs = el("span", "bed-z");
+  ["z", "Z", "z"].forEach((letter) => zs.append(el("b", "", letter)));
+  const clock = el("span", "alarm-clock");
+  const clockFace = el("span", "alarm-face");
+  clockFace.append(el("b", "alarm-time", clockTime), el("small", "alarm-period", clockPeriod));
+  clock.append(el("span", "alarm-bell alarm-bell-left"), el("span", "alarm-bell alarm-bell-right"),
+    clockFace, el("span", "alarm-foot alarm-foot-left"), el("span", "alarm-foot alarm-foot-right"));
+  stage.append(el("span", "bedtime-stars"), el("span", "bedtime-moon"), nightstand, bed, agent, zs, clock);
+  const caption = el(
+    "p",
+    "bedtime-caption",
+    `Today's free model calls are all used up, so I'm off to bed. Alarm set for ${ist}` +
+      `${local ? ` (${local} your time)` : ""}. Meanwhile, please contact Priyojit directly.`,
+  );
+  scene.append(banner, stage, caption);
+  return scene;
+}
+
+function playBedtime(scene) {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    scene.className = "chat-message bedtime is-asleep";
+    return;
+  }
+  if (!chatWidget.hidden) playSfx("yawn");
+  setTimeout(() => {
+    scene.classList.replace("is-signoff", "is-pulling");
+    if (!chatWidget.hidden) playSfx("drag");
+  }, 1600);
+  setTimeout(() => scene.classList.replace("is-pulling", "is-tucking"), 3300);
+  setTimeout(() => {
+    scene.classList.replace("is-tucking", "is-asleep");
+    if (!chatWidget.hidden) {
+      playSfx("lullaby");
+      playSnore(1.6);
+    }
+  }, 4500);
+}
+
 function setChatbotAvailable(available, message) {
   if (available) return;
+  const { ist, local } = wakeTimes();
   chatOffline.hidden = false;
-  // Animated "sleeping agent": breathing avatar with drifting z's.
-  const sleeper = document.createElement("span");
-  sleeper.className = "sleeping-agent";
-  sleeper.setAttribute("aria-hidden", "true");
-  const face = document.createElement("span");
-  face.className = "sleeping-face";
-  face.append(document.createElement("i"), document.createElement("i"));
-  const zs = document.createElement("span");
-  zs.className = "sleeping-z";
-  ["z", "Z", "z"].forEach((letter) => {
-    const z = document.createElement("b");
-    z.textContent = letter;
-    zs.append(z);
-  });
-  sleeper.append(face, zs);
-  const text = document.createElement("span");
-  text.textContent = message ||
+  chatOffline.textContent = message ||
     "Today's LLM limit for this assistant has been exceeded. Please contact Priyojit directly for any details.";
-  chatOffline.replaceChildren(sleeper, text);
   chatInput.disabled = true;
-  const until = /until (.+? IST, \d+ \w+)/.exec(text.textContent);
-  chatInput.placeholder = until
-    ? `The assistant is paused until ${until[1]}`
-    : "The assistant is paused until the daily reset";
+  chatInput.placeholder = `Sleeping until ${ist}${local ? ` (${local} your time)` : ""}`;
   chatForm.querySelector("button").disabled = true;
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  document.documentElement.classList.add("assistant-asleep");
+  if (bedtimeShown) return;
+  bedtimeShown = true;
+  if (typeof wakeNudge === "function") wakeNudge();
+  const scene = buildBedtimeScene();
+  chatMessages.append(scene);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  playBedtime(scene);
+}
+
+// Session and site-wide counters. The server sizes each new session from the
+// day's remaining free-model calls, so the limit can be anything from 1 to 12.
+const chatState = {
+  limit: 0,
+  used: 0,
+  idleTimeoutMs: 15 * 60 * 1000,
+  minCharacters: 3,
+  maxWords: 100,
+  lastActivity: Date.now(),
+  asked: false,
+  busy: false,
+  nudgeAfterMs: 2 * 60 * 1000,
+  lastInteraction: Date.now(),
+};
+
+// The visitor's own time zone (from the browser; nothing is looked up).
+const visitorTimeZone = (() => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; }
+})();
+const visitorIsInIndia = visitorTimeZone === "Asia/Kolkata" || visitorTimeZone === "Asia/Calcutta" ||
+  new Date().getTimezoneOffset() === -330;
+
+function formatLocalReset(iso) {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return "";
+  const time = moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const zone = new Intl.DateTimeFormat([], { timeZoneName: "short" })
+    .formatToParts(moment).find((part) => part.type === "timeZoneName")?.value || visitorTimeZone;
+  return `${time} ${zone}`;
+}
+
+function setAll(selector, text) {
+  document.querySelectorAll(selector).forEach((element) => { element.textContent = text; });
+}
+
+function renderSessionUsage() {
+  if (!chatState.limit) return;
+  const used = Math.min(chatState.used, chatState.limit);
+  setAll("[data-session-usage]", `${used}/${chatState.limit} calls used this session`);
+  setAll("[data-session-usage-short]", `${used}/${chatState.limit}`);
+  setAll(
+    "[data-session-usage-long]",
+    `${used}/${chatState.limit} calls used in your current chat session. A new session gets up to ` +
+      `${chatState.limit} questions, fewer when today's free calls are nearly used up.`,
+  );
+  document.querySelectorAll(".header-usage").forEach((chip) => {
+    chip.classList.toggle("is-spent", used >= chatState.limit);
+  });
+  if (used >= chatState.limit) showTiredCard();
 }
 
 function updateCallUsage(status) {
-  callUsage.textContent = `${status.remaining} of ${status.limit} questions left this session`;
+  if (typeof status.limit === "number" && status.limit > 0) chatState.limit = status.limit;
+  if (typeof status.used === "number") {
+    chatState.used = status.used;
+  } else if (typeof status.remaining === "number" && chatState.limit) {
+    chatState.used = Math.max(0, chatState.limit - status.remaining);
+  }
+  if (typeof status.nudge_after_seconds === "number") chatState.nudgeAfterMs = status.nudge_after_seconds * 1000;
+  if (typeof status.idle_timeout_seconds === "number") {
+    chatState.idleTimeoutMs = status.idle_timeout_seconds * 1000;
+    setAll("[data-idle-minutes]", String(Math.round(status.idle_timeout_seconds / 60)));
+  }
+  if (typeof status.min_question_characters === "number") chatState.minCharacters = status.min_question_characters;
+  if (typeof status.max_question_words === "number") chatState.maxWords = status.max_question_words;
+  if (typeof status.max_question_characters === "number") chatInput.maxLength = status.max_question_characters;
+  renderSessionUsage();
+  updateInputMeter();
+
   if (typeof status.daily_limit === "number" && status.daily_limit > 0) {
-    const reset = status.daily_resets_label ? ` · resets ${status.daily_resets_label}` : "";
-    dailyUsage.textContent = `${status.daily_remaining} of ${status.daily_limit} site-wide calls left today${reset}`;
-    if (status.daily_resets_at) dailyUsage.title = `Daily limit resets at ${status.daily_resets_label} (India Standard Time)`;
+    const used = status.daily_limit - status.daily_remaining;
+    setAll(
+      "[data-daily-usage]",
+      `Site-wide today: ${used}/${status.daily_limit} free-model calls used (searches and answers).`,
+    );
+    if (status.daily_resets_at) {
+      chatState.resetIso = status.daily_resets_at;
+      chatState.resetLabel = status.daily_resets_label;
+      const ist = status.daily_resets_label.replace(/, .*$/, "");
+      const local = formatLocalReset(status.daily_resets_at);
+      setAll(
+        "[data-daily-reset]",
+        visitorIsInIndia || !local
+          ? `Calls refill daily at ${ist}.`
+          : `Calls refill daily at ${ist} (${local} your time).`,
+      );
+    }
+  }
+  if (status.restarted === "idle" && status.restarted_message && chatState.asked) {
+    showSessionNotice(status.restarted_message);
+    chatState.asked = false;
   }
   if (status.chatbot_available === false) {
     setChatbotAvailable(false, status.unavailable_message);
   }
 }
 
-fetch("/api/session")
-  .then((response) => response.json())
-  .then(updateCallUsage)
-  .catch(() => {
-    callUsage.textContent = "5 questions per session";
-  });
+function refreshSession() {
+  return fetch("/api/session")
+    .then((response) => response.json())
+    .then(updateCallUsage)
+    .catch(() => {});
+}
+
+refreshSession().then(() => {
+  if (!chatState.limit) setAll("[data-session-usage]", "Chat");
+});
+
+// A note in the chat when the session ended (idle) and a new one began.
+function showSessionNotice(text) {
+  const notice = document.createElement("div");
+  notice.className = "chat-message session-notice";
+  notice.setAttribute("role", "status");
+  notice.textContent = text;
+  playSfx("notice");
+  chatMessages.append(notice);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// Idle detector: after the idle timeout without a question, end the session on
+// the server (its conversation memory is dropped) and say so in the chat.
+let endingSession = false;
+function checkIdleSession() {
+  if (!chatState.asked || endingSession || chatInput.disabled) return;
+  if (Date.now() - chatState.lastActivity < chatState.idleTimeoutMs) return;
+  endingSession = true;
+  fetch("/api/session/end", { method: "POST" })
+    .then((response) => response.json())
+    .then((status) => {
+      chatState.asked = false;
+      updateCallUsage({ ...status, restarted: null });
+      showSessionNotice(
+        status.restarted_message ||
+          "This chat session ended after a period of inactivity. A new session has started, so the earlier conversation context is gone.",
+      );
+    })
+    .catch(() => {})
+    .finally(() => { endingSession = false; });
+}
+setInterval(checkIdleSession, 30 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkIdleSession();
+});
 
 fetch("/api/models")
   .then((response) => {
@@ -336,6 +914,7 @@ const STEP_LABELS = {
   guardrails: "Safety check",
   scope: "Scope",
   cache: "Cache",
+  plan: "🔍 Deduction",
   search: "Search",
   evidence: "Evidence",
   draft: "Draft",
@@ -390,11 +969,15 @@ function showOverloaded(pending, content, question, message, seconds) {
 
 async function askQuestion(question) {
   addMessage(question, "user");
+  playSfx("send");
+  setHarness("red", "Checking your question…");
   const pending = addMessage("Thinking…", "assistant");
+  startThinking(pending);
   const content = pending.querySelector(".message-content");
   const sendButton = chatForm.querySelector("button");
   sendButton.disabled = true;
   chatInput.disabled = true;
+  chatState.busy = true;
 
   try {
     await fetch("/api/session");
@@ -404,6 +987,7 @@ async function askQuestion(question) {
       const socket = new WebSocket(address);
       let streamedText = "";
       let settled = false;
+      let refused = false;
       const fail = (message) => {
         if (settled) return;
         settled = true;
@@ -413,6 +997,15 @@ async function askQuestion(question) {
       socket.addEventListener("open", () => {
         socket.send(JSON.stringify({ question }));
       });
+      // Events play in order with short beats in between, so the assistant
+      // visibly thinks through each step before it starts answering.
+      let stage = Promise.resolve();
+      let finished = false;
+      let talking = false;
+      let renderQueued = false;
+      const later = (action, pause = 0) => {
+        stage = stage.then(action).then(() => wait(pause)).catch((error) => fail(error?.message));
+      };
       socket.addEventListener("message", (event) => {
         let payload;
         try {
@@ -427,46 +1020,120 @@ async function askQuestion(question) {
             ? `You're #${payload.position + 1} in the queue…`
             : "Thinking…";
         } else if (payload.type === "step") {
-          addThoughtStep(pending, payload);
-          if (!streamedText) content.textContent = `${payload.detail}`;
+          if (payload.blocked && !refused) {
+            refused = true;
+            later(() => {
+              addThoughtStep(pending, payload);
+              harnessDone("refused");
+              pending.classList.remove("is-pondering");
+              setMood(pending, "shocked");
+              return swapText(content, () => { content.textContent = payload.detail; });
+            }, 650);
+            later(() => {
+              setMood(pending, "angry");
+              pending.classList.add("is-refused");
+            }, 700);
+            return;
+          }
+          later(() => {
+            addThoughtStep(pending, payload);
+            harnessForStep(payload.stage);
+            if (talking) return undefined;
+            if (payload.stage === "plan") becomeSherlock(pending); // deducing the parts
+            startThinking(pending); // each intermediate step: still thinking
+            return swapText(content, () => { content.textContent = payload.detail; });
+          }, STEP_BEAT_MS);
         } else if (payload.type === "token") {
           // Render as it streams (bold, bullets, links); citation markers become
           // clickable when the final "complete" event brings the sources.
           streamedText += payload.text;
-          renderMarkdown(content, streamedText, []);
+          if (!talking) {
+            talking = true;
+            if (!refused) {
+              later(() => {
+                pending.classList.remove("is-pondering");
+                setMood(pending, "idea"); // the "aha" before answering
+              }, 750);
+            }
+            later(() => {
+              if (!refused) {
+                setMood(pending, "talking");
+                setHarness("green", "Go! Writing the answer…");
+              }
+              return swapText(content, () => renderMarkdown(content, streamedText, []));
+            });
+          } else if (!renderQueued) {
+            renderQueued = true;
+            later(() => {
+              renderQueued = false;
+              renderMarkdown(content, streamedText, []);
+              chatMessages.scrollTop = chatMessages.scrollHeight;
+            });
+          }
         } else if (payload.type === "complete") {
-          updateCallUsage({ remaining: payload.calls_remaining, limit: 5 });
-          if (!pending.querySelector(".thought-process") && payload.steps) {
-            payload.steps.forEach((step) => addThoughtStep(pending, step));
-          }
-          renderMarkdown(content, payload.answer, payload.sources);
-          settled = true;
-          resolve();
-          socket.close();
-        } else if (payload.type === "error") {
-          if (typeof payload.calls_remaining === "number") {
-            updateCallUsage({ remaining: payload.calls_remaining, limit: 5 });
-          }
-          if (/LLM limit/.test(payload.message || "")) {
-            setChatbotAvailable(false, payload.message);
-          }
-          if (payload.code === "overloaded") {
+          finished = true;
+          later(() => {
+            updateCallUsage({ remaining: payload.calls_remaining });
+            chatState.asked = true;
+            chatState.lastActivity = Date.now();
+            if (!pending.querySelector(".thought-process") && payload.steps) {
+              payload.steps.forEach((step) => addThoughtStep(pending, step));
+            }
+            pending.classList.remove("is-pondering");
+            const show = () => renderMarkdown(content, payload.answer, payload.sources);
+            if (talking) return show();
+            return swapText(content, show);
+          }, payload.blocked ? 0 : 900);
+          later(() => {
+            if (payload.blocked) {
+              setMood(pending, "angry");
+              pending.classList.add("is-refused");
+            } else {
+              setMood(pending, "happy");
+              playSfx("done");
+            }
+            readAloud(pending, payload.answer, payload.blocked ? "angry" : "happy");
+            harnessDone(payload.blocked ? "refused" : "done");
             settled = true;
-            const error = new Error(payload.message);
-            error.retryAfter = Number(payload.retry_after) || 30;
-            reject(error);
+            resolve();
             socket.close();
-            return;
-          }
-          fail(payload.message);
-          socket.close();
+          });
+        } else if (payload.type === "error") {
+          finished = true;
+          later(() => {
+            if (typeof payload.calls_remaining === "number") {
+              updateCallUsage({ remaining: payload.calls_remaining });
+            }
+            if (payload.code === "session_idle") {
+              // The old session ended (idle); the page starts a new one.
+              settled = true;
+              const error = new Error(payload.message);
+              error.sessionEnded = true;
+              reject(error);
+              socket.close();
+              return;
+            }
+            if (/LLM limit/.test(payload.message || "")) {
+              setChatbotAvailable(false, payload.message);
+            }
+            if (payload.code === "overloaded") {
+              settled = true;
+              const error = new Error(payload.message);
+              error.retryAfter = Number(payload.retry_after) || 30;
+              reject(error);
+              socket.close();
+              return;
+            }
+            fail(payload.message);
+            socket.close();
+          });
         }
       });
       socket.addEventListener("error", () => {
         fail("The live connection failed. Please try again.");
       });
       socket.addEventListener("close", () => {
-        if (!settled) fail("The live connection closed before the answer finished.");
+        if (!settled && !finished) fail("The live connection closed before the answer finished.");
       });
     });
   } catch (error) {
@@ -474,32 +1141,123 @@ async function askQuestion(question) {
       showOverloaded(pending, content, question, error.message, error.retryAfter);
       return;
     }
-    pending.classList.add("is-error");
-    content.textContent = error.message || "The assistant could not answer right now.";
-    fetch("/api/session")
-      .then((response) => response.json())
-      .then(updateCallUsage)
-      .catch(() => {});
+    if (error.sessionEnded) {
+      // Keep the question so it can be sent again in the new session.
+      pending.remove();
+      chatState.asked = false;
+      showSessionNotice(error.message);
+      chatInput.value = question;
+    } else if (/calls for this session has expired/.test(error.message || "")) {
+      pending.remove();
+      chatState.used = chatState.limit;
+      renderSessionUsage(); // shows the tired agent and its brother
+      chatInput.value = question;
+    } else {
+      pending.classList.add("is-error");
+      pending.classList.remove("is-pondering");
+      setMood(pending, "sorry");
+      harnessDone("error");
+      content.textContent = error.message || "The assistant could not answer right now.";
+      readAloud(pending, content.textContent, "sorry");
+    }
   } finally {
+    chatState.busy = false;
+    noteChatActivity();
     const offline = !chatOffline.hidden;
     const coolingDown = pending.classList.contains("is-busy");
-    sendButton.disabled = offline || coolingDown;
-    chatInput.disabled = offline;
+    chatInput.disabled = offline || sessionSpent();
+    updateInputMeter();
+    sendButton.disabled = sendButton.disabled || offline || coolingDown;
     if (!offline) chatInput.focus();
-    fetch("/api/session")
-      .then((response) => response.json())
-      .then(updateCallUsage)
-      .catch(() => {});
+    refreshSession();
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 }
 
+// Live input rules, matching the server: at least N characters (spaces don't
+// count), some letters (not only numbers or symbols), at most M words.
+const inputCount = document.querySelector("#chat-input-count");
+const inputHint = document.querySelector("#chat-input-hint");
+
+function questionProblem(value) {
+  const withoutLinks = value
+    .replace(/!?\[([^\]\n]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?:\b(?:https?|ftp|wss?):\/\/|\bwww\.|\b(?:javascript|vbscript|data|file):)[^\s<>"]*/gi, "");
+  const visible = withoutLinks.replace(/\s/g, "").length;
+  const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+  if (visible < chatState.minCharacters) return { visible, words, problem: "short" };
+  if (!/\p{L}/u.test(withoutLinks)) return { visible, words, problem: "letters" };
+  if (words > chatState.maxWords) return { visible, words, problem: "long" };
+  return { visible, words, problem: "" };
+}
+
+function updateInputMeter() {
+  if (!inputCount) return;
+  const { visible, words, problem } = questionProblem(chatInput.value);
+  if (visible < chatState.minCharacters) {
+    inputCount.textContent = `${visible}/${chatState.minCharacters} characters`;
+  } else {
+    inputCount.textContent = `${words}/${chatState.maxWords} words`;
+  }
+  inputCount.classList.toggle("is-short", problem === "short");
+  inputCount.classList.toggle("is-over", problem === "long");
+  const hints = {
+    short: chatInput.value.trim() ? `Type at least ${chatState.minCharacters} characters (spaces don't count).` : "",
+    letters: "Please use words — numbers, symbols or links alone can't be answered.",
+    long: `Please keep it to ${chatState.maxWords} words or fewer.`,
+    "": "",
+  };
+  inputHint.textContent = hints[problem];
+  chatForm.querySelector("button").disabled = Boolean(problem) || chatInput.disabled;
+}
+
+chatInput.addEventListener("input", updateInputMeter);
+
 chatForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = chatInput.value.trim();
-  if (!question || chatInput.disabled) return;
+  if (!question || chatInput.disabled || questionProblem(question).problem) {
+    updateInputMeter();
+    return;
+  }
   chatInput.value = "";
+  updateInputMeter();
+  chatState.lastActivity = Date.now();
   askQuestion(question);
+});
+
+// The chat lives in a floating widget: a launcher button at the bottom right
+// expands it (full screen on phones). Header links and suggested questions
+// open it too.
+const chatWidget = document.querySelector("#chat-widget");
+const chatLauncher = document.querySelector("#chat-launcher");
+
+function setChatOpen(open, { focus = true } = {}) {
+  chatWidget.hidden = !open;
+  chatLauncher.setAttribute("aria-expanded", String(open));
+  chatLauncher.setAttribute("aria-label", open ? "Minimize the chat" : "Open the resume assistant chat");
+  document.documentElement.classList.toggle("chat-is-open", open);
+  if (open) {
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    if (focus && !chatInput.disabled) chatInput.focus();
+    if (typeof startHarness === "function") startHarness();
+  } else if (focus) {
+    chatLauncher.focus();
+  }
+}
+
+chatLauncher.addEventListener("click", () => setChatOpen(chatWidget.hidden));
+document.querySelector("#chat-close").addEventListener("click", () => setChatOpen(false));
+document.querySelectorAll("[data-chat-open]").forEach((trigger) => {
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    setChatOpen(true);
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !chatWidget.hidden && !document.querySelector("dialog[open]")) {
+    setChatOpen(false);
+  }
 });
 
 contactForm.addEventListener("submit", (event) => {
@@ -544,6 +1302,7 @@ contactForm.addEventListener("submit", (event) => {
 faqList.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || chatInput.disabled) return;
+  setChatOpen(true, { focus: false });
   chatInput.value = button.textContent.replace("↗", "").trim();
   chatForm.requestSubmit();
 });
@@ -807,3 +1566,603 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     if (document.visibilityState === "visible") check();
   });
 })();
+
+// ---- "Where are you?" nudge --------------------------------------------------
+// With the chat open and no reply for a while, the assistant knocks on the
+// screen, asks where you are, then dozes off. Any typing or click wakes it.
+// Sounds are synthesized with Web Audio (no audio files) and can be muted.
+const soundButton = document.querySelector("#chat-sound");
+const chatCard = document.querySelector("#chat-widget .chat-card");
+const nudge = { element: null, timers: [], stage: "" };
+const sound = { enabled: localStorage.getItem("chat-sound") !== "off", context: null, output: null };
+
+function renderSoundButton() {
+  soundButton.setAttribute("aria-pressed", String(sound.enabled));
+  soundButton.setAttribute(
+    "aria-label",
+    sound.enabled ? "Assistant sounds on (click to mute)" : "Assistant sounds off (click to unmute)",
+  );
+  soundButton.title = sound.enabled ? "Sounds on" : "Sounds off";
+}
+renderSoundButton();
+soundButton.addEventListener("click", () => {
+  sound.enabled = !sound.enabled;
+  localStorage.setItem("chat-sound", sound.enabled ? "on" : "off");
+  if (!sound.enabled) {
+    stopSounds();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+  renderSoundButton();
+});
+
+function audioOutput() {
+  if (!sound.enabled) return null;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!sound.context) sound.context = new AudioContextClass();
+  if (sound.context.state === "suspended") sound.context.resume().catch(() => {});
+  if (!sound.output) {
+    sound.output = sound.context.createGain();
+    sound.output.gain.value = 0.55;
+    sound.output.connect(sound.context.destination);
+  }
+  return sound.output;
+}
+
+function stopSounds() {
+  if (sound.output) {
+    const output = sound.output;
+    sound.output = null;
+    try {
+      output.gain.setTargetAtTime(0, sound.context.currentTime, 0.05);
+      setTimeout(() => output.disconnect(), 300);
+    } catch { output.disconnect(); }
+  }
+}
+
+function noiseBuffer(context, seconds) {
+  const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
+// One knuckle knock on wood: a short pitched thud plus a filtered click.
+function playKnock(delay) {
+  const output = audioOutput();
+  if (!output) return;
+  const context = sound.context;
+  const start = context.currentTime + delay;
+  const thud = context.createOscillator();
+  thud.type = "sine";
+  thud.frequency.setValueAtTime(190, start);
+  thud.frequency.exponentialRampToValueAtTime(65, start + 0.09);
+  const thudGain = context.createGain();
+  thudGain.gain.setValueAtTime(0.0001, start);
+  thudGain.gain.exponentialRampToValueAtTime(0.9, start + 0.004);
+  thudGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+  thud.connect(thudGain).connect(output);
+  thud.start(start);
+  thud.stop(start + 0.16);
+  const click = context.createBufferSource();
+  click.buffer = noiseBuffer(context, 0.04);
+  const band = context.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 1500;
+  band.Q.value = 1.2;
+  const clickGain = context.createGain();
+  clickGain.gain.setValueAtTime(0.35, start);
+  clickGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.04);
+  click.connect(band).connect(clickGain).connect(output);
+  click.start(start);
+}
+
+function playKnockKnock() {
+  [0, 0.2, 0.62, 0.82].forEach(playKnock);
+}
+
+// One snore: a low, raspy inhale that swells and fades, then a soft exhale.
+function playSnore(delay) {
+  const output = audioOutput();
+  if (!output) return;
+  const context = sound.context;
+  const start = context.currentTime + delay;
+  const rumble = context.createOscillator();
+  rumble.type = "sawtooth";
+  rumble.frequency.setValueAtTime(62, start);
+  rumble.frequency.linearRampToValueAtTime(88, start + 1.1);
+  const tremolo = context.createOscillator();
+  tremolo.frequency.value = 28;
+  const tremoloDepth = context.createGain();
+  tremoloDepth.gain.value = 0.05;
+  const low = context.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.value = 380;
+  const inhale = context.createGain();
+  inhale.gain.setValueAtTime(0.0001, start);
+  inhale.gain.linearRampToValueAtTime(0.16, start + 0.7);
+  inhale.gain.linearRampToValueAtTime(0.0001, start + 1.3);
+  tremolo.connect(tremoloDepth).connect(inhale.gain);
+  rumble.connect(low).connect(inhale).connect(output);
+  const breath = context.createBufferSource();
+  breath.buffer = noiseBuffer(context, 1.2);
+  const breathFilter = context.createBiquadFilter();
+  breathFilter.type = "lowpass";
+  breathFilter.frequency.value = 650;
+  const exhale = context.createGain();
+  exhale.gain.setValueAtTime(0.0001, start + 1.35);
+  exhale.gain.linearRampToValueAtTime(0.05, start + 1.7);
+  exhale.gain.linearRampToValueAtTime(0.0001, start + 2.4);
+  breath.connect(breathFilter).connect(exhale).connect(output);
+  rumble.start(start);
+  tremolo.start(start);
+  rumble.stop(start + 1.35);
+  tremolo.stop(start + 1.35);
+  breath.start(start + 1.3);
+}
+
+function sleepyFace() {
+  const agent = document.createElement("span");
+  agent.className = "nudge-agent";
+  agent.setAttribute("aria-hidden", "true");
+  const face = document.createElement("span");
+  face.className = "nudge-face";
+  face.textContent = "PC";
+  const eyes = document.createElement("span");
+  eyes.className = "nudge-eyes";
+  eyes.append(document.createElement("i"), document.createElement("i"));
+  const hand = document.createElement("span");
+  hand.className = "nudge-hand";
+  const ripple = document.createElement("span");
+  ripple.className = "nudge-ripple";
+  const zs = document.createElement("span");
+  zs.className = "nudge-z";
+  ["z", "Z", "z"].forEach((letter) => {
+    const z = document.createElement("b");
+    z.textContent = letter;
+    zs.append(z);
+  });
+  agent.append(face, eyes, hand, ripple, zs);
+  return agent;
+}
+
+function clearNudgeTimers() {
+  nudge.timers.forEach(clearTimeout);
+  nudge.timers = [];
+}
+
+function showNudge() {
+  if (nudge.element) return;
+  const element = document.createElement("div");
+  element.className = "chat-message agent-nudge is-knocking";
+  element.setAttribute("role", "status");
+  const text = document.createElement("p");
+  text.className = "nudge-text";
+  text.textContent = "Knock knock… are you still there? Where did you go? 👀";
+  element.append(sleepyFace(), text);
+  chatMessages.append(element);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  nudge.element = element;
+  nudge.stage = "knocking";
+
+  const knock = () => {
+    chatCard.classList.remove("is-knocked");
+    void chatCard.offsetWidth; // restart the CSS animation
+    chatCard.classList.add("is-knocked");
+    playKnockKnock();
+  };
+  knock();
+  nudge.timers.push(setTimeout(knock, 2600));
+  nudge.timers.push(setTimeout(() => {
+    if (!nudge.element) return;
+    nudge.stage = "snoozing";
+    element.classList.replace("is-knocking", "is-snoozing");
+    text.textContent = "No reply… so I'm taking a quick nap. Type anything to wake me up. 😴";
+    [0, 3.4, 6.8].forEach((delay) => playSnore(delay));
+    nudge.timers.push(setTimeout(() => [0, 3.4].forEach((delay) => playSnore(delay)), 16000));
+  }, 6500));
+}
+
+function wakeNudge() {
+  if (!nudge.element) return;
+  clearNudgeTimers();
+  stopSounds();
+  const element = nudge.element;
+  nudge.element = null;
+  nudge.stage = "";
+  element.classList.remove("is-knocking", "is-snoozing");
+  element.classList.add("is-awake");
+  element.querySelector(".nudge-text").textContent = "Oh, you're back! 🙂 What would you like to know?";
+  setTimeout(() => element.classList.add("is-leaving"), 2600);
+  setTimeout(() => element.remove(), 3200);
+}
+
+function noteChatActivity() {
+  chatState.lastInteraction = Date.now();
+  wakeNudge();
+}
+
+["input", "keydown", "pointerdown", "focusin"].forEach((type) => {
+  chatWidget.addEventListener(type, (event) => {
+    if (event.target.closest && event.target.closest("#chat-sound")) return;
+    noteChatActivity();
+  });
+});
+chatLauncher.addEventListener("click", noteChatActivity);
+
+setInterval(() => {
+  if (chatWidget.hidden || chatState.busy || chatInput.disabled || nudge.element) return;
+  if (document.visibilityState !== "visible") return;
+  if (Date.now() - chatState.lastInteraction >= chatState.nudgeAfterMs) showNudge();
+}, 5000);
+
+// ---- Session allowance used up: a tired agent hands over to a brother --------------
+// "Please start a new session, I'm too tired to work more in this one." One of ten
+// brother agents (picked at random) takes the new session.
+const BROTHER_AGENTS = ["Atlas", "Orion", "Nova", "Kai", "Leo", "Milo", "Rex", "Zane", "Finn", "Theo"];
+const SISTER_AGENTS = ["Aria", "Maya", "Zara", "Ivy", "Nora", "Luna", "Isla", "Tara", "Mira", "Elsa"];
+const sibling = () => (persona.value === "female" ? "sister" : "brother");
+let tiredCard = null;
+
+function sessionSpent() {
+  return chatState.limit > 0 && chatState.used >= chatState.limit;
+}
+
+function pickBrother() {
+  const names = persona.value === "female" ? SISTER_AGENTS : BROTHER_AGENTS;
+  const others = names.filter((name) => name !== chatState.agentName);
+  const values = new Uint32Array(1);
+  crypto.getRandomValues(values);
+  return others[values[0] % others.length];
+}
+
+function agentAvatar(className, label) {
+  const avatar = el("span", `tired-avatar ${className}`);
+  const eyes = el("span", "tired-eyes");
+  eyes.append(el("i"), el("i"));
+  avatar.append(el("span", "tired-monogram", label), eyes);
+  return avatar;
+}
+
+function showTiredCard() {
+  if (tiredCard || document.documentElement.classList.contains("assistant-asleep")) return;
+  wakeNudge();
+  const brother = pickBrother();
+  const card = el("div", "chat-message tired-card");
+  card.setAttribute("role", "status");
+  const stage = el("div", "tired-stage");
+  stage.setAttribute("aria-hidden", "true");
+  const me = agentAvatar("is-me", (chatState.agentName || "PC").slice(0, 2).toUpperCase());
+  me.append(el("span", "tired-sweat"));
+  const sibling = agentAvatar("is-brother", brother.slice(0, 2).toUpperCase());
+  sibling.append(el("span", "tired-tag", brother));
+  stage.append(me, el("span", "tired-baton"), sibling);
+  const title = el("p", "tired-title", "Phew… I'm all worn out 😮‍💨");
+  const text = el(
+    "p",
+    "tired-text",
+    `I've used all ${chatState.limit} calls for this session and I'm too tired to work more in it. ` +
+      `Please start a new session — my ${sibling()} ${brother} will take it from here!`,
+  );
+  const button = el("button", "tired-button", `Start a new session with ${brother}`);
+  button.type = "button";
+  card.append(stage, title, text, button);
+  chatMessages.append(card);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  tiredCard = card;
+  playSfx("yawn");
+  chatInput.disabled = true;
+  chatInput.placeholder = "Start a new session to keep asking";
+  updateInputMeter();
+
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    button.textContent = `Waking ${brother} up…`;
+    fetch("/api/session/end?reason=new", { method: "POST" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not start a new session.");
+        return response.json();
+      })
+      .then((status) => {
+        chatState.agentName = brother;
+        chatState.asked = false;
+        card.classList.add("is-handed-over");
+        updateCallUsage({ ...status, restarted: null });
+        document.querySelector("#chat-widget-title").textContent = `Resume assistant · ${brother}`;
+        chatInput.disabled = false;
+        chatInput.placeholder = "Ask about my experience or summarize our chat...";
+        tiredCard = null;
+        const hello = addMessage(
+          `Hi, I'm ${brother}, Priyojit's resume assistant too. ${status.restarted_message || "Fresh session, fresh context — ask away!"}`,
+          "assistant",
+        );
+        hello.classList.add("brother-hello");
+        playSfx("tada");
+        readAloud(hello, hello.querySelector(".message-content").textContent, "happy");
+        updateInputMeter();
+        chatInput.focus();
+        noteChatActivity();
+      })
+      .catch((error) => {
+        button.disabled = false;
+        button.textContent = `Start a new session with ${brother}`;
+        text.textContent = error.message;
+      });
+  });
+}
+
+// ---- Assistant persona: male or female look and voice (remembered) -----------------
+const personaButton = document.querySelector("#chat-persona");
+const persona = { value: localStorage.getItem("chat-persona") === "female" ? "female" : "male" };
+const FEMALE_VOICE = /female|woman|zira|heera|neerja|swara|kalpana|veena|samantha|victoria|karen|moira|tessa|fiona|susan|hazel|aria|jenny|sonia|libby|natasha|catherine|salli|joanna|kendra|kimberly|raveena|aditi|google uk english female/i;
+const MALE_VOICE = /\bmale\b|\bman\b|david|mark|ravi|prabhat|madhur|hemant|daniel|alex|fred|george|guy|ryan|thomas|rishi|james|brian|matthew|joey|justin|google uk english male/i;
+
+function personaVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices().filter((voice) => /^en/i.test(voice.lang));
+  if (!voices.length) return null;
+  const wanted = persona.value === "female" ? FEMALE_VOICE : MALE_VOICE;
+  const other = persona.value === "female" ? MALE_VOICE : FEMALE_VOICE;
+  const matches = voices.filter((voice) => wanted.test(voice.name) && !(persona.value === "female" && /\bmale\b/i.test(voice.name) && !/female/i.test(voice.name)));
+  const pool = matches.length ? matches : voices.filter((voice) => !other.test(voice.name));
+  // Prefer Indian English, then any English voice of that kind.
+  return pool.find((voice) => /en[-_]IN/i.test(voice.lang)) || pool[0] || null;
+}
+if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); // starts loading voices
+
+function renderPersona() {
+  const female = persona.value === "female";
+  document.documentElement.dataset.persona = persona.value;
+  personaButton.setAttribute("aria-pressed", String(female));
+  const label = female ? "Switch to the male assistant" : "Switch to the female assistant";
+  personaButton.setAttribute("aria-label", label);
+  personaButton.title = label;
+  // Every agent figure in the chat takes the new look, except the one walking away.
+  document.querySelectorAll(".cartoon-agent:not(.is-pinned)").forEach((figure) => {
+    figure.classList.toggle("is-female", female);
+  });
+}
+renderPersona();
+
+// Switching persona mid-chat: the current agent walks off and the other one walks in.
+function personaHandover(from) {
+  const name = pickBrother();
+  const card = el("div", "chat-message persona-swap");
+  card.setAttribute("role", "status");
+  const stage = el("div", "swap-stage");
+  stage.setAttribute("aria-hidden", "true");
+  const leaving = cartoonFigure("agent");
+  leaving.classList.add("is-pinned", "swap-leaving");
+  leaving.classList.toggle("is-female", from === "female");
+  const arriving = cartoonFigure("agent");
+  arriving.classList.add("swap-arriving");
+  const tag = el("span", "swap-tag", name);
+  stage.append(arriving, tag, leaving);
+  const note = el("p", "swap-text", `${chatState.agentName || "Your assistant"} is heading off — ${name} is taking over.`);
+  card.append(stage, note);
+  chatMessages.append(card);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  playSfx("walk");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.setTimeout(() => {
+    chatState.agentName = name;
+    document.querySelector("#chat-widget-title").textContent = `Resume assistant · ${name}`;
+    const hello = addMessage(
+      `Hi, I'm ${name}, Priyojit's resume assistant too. I'll take it from here — same session, same context. What would you like to know?`,
+      "assistant",
+    );
+    hello.classList.add("brother-hello");
+    playSfx("tada");
+    readAloud(hello, hello.querySelector(".message-content").textContent, "happy");
+  }, reduced ? 0 : 1900);
+}
+
+personaButton.addEventListener("click", () => {
+  const from = persona.value;
+  persona.value = from === "female" ? "male" : "female";
+  localStorage.setItem("chat-persona", persona.value);
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  renderPersona();
+  if (!chatWidget.hidden && !document.documentElement.classList.contains("assistant-asleep")) {
+    personaHandover(from);
+  } else {
+    playSfx("tada");
+  }
+});
+
+// ---- Agent harness: a traffic policeman starts the engine, then directs each answer --
+// Red: safety checks. Amber: engine running (searching, thinking). Green: go (answering).
+const harness = document.querySelector("#agent-harness");
+const harnessStatus = harness.querySelector(".harness-status");
+harness.querySelector(".harness-cop").append(cartoonFigure("cop"));
+let harnessStarted = false;
+let harnessTimer = 0;
+
+function setHarness(light, status) {
+  harness.dataset.light = light;
+  if (status) harnessStatus.textContent = status;
+}
+
+function startHarness() {
+  if (harnessStarted) return Promise.resolve();
+  harnessStarted = true;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    setHarness("ready", "Engine running · ready for your questions");
+    return Promise.resolve();
+  }
+  const wasDisabled = chatInput.disabled;
+  chatInput.disabled = true;
+  harness.classList.add("is-starting");
+  setHarness("red", "Stop! Running the safety checks…");
+  playSfx("whistle");
+  return wait(1000)
+    .then(() => {
+      setHarness("amber", "Starting the engine…");
+      playSfx("engine");
+      return wait(1300);
+    })
+    .then(() => {
+      setHarness("green", "All clear, go ahead!");
+      playSfx("whistle");
+      return wait(1100);
+    })
+    .then(() => {
+      harness.classList.remove("is-starting");
+      setHarness("ready", "Engine running · ready for your questions");
+      chatInput.disabled = wasDisabled || !chatOffline.hidden || sessionSpent();
+      updateInputMeter();
+      if (!chatInput.disabled) chatInput.focus();
+    });
+}
+
+// Per question: the policeman directs each stage of the answer.
+function harnessForStep(stage) {
+  clearTimeout(harnessTimer);
+  if (stage === "guardrails") setHarness("red", "Checking your question…");
+  else if (stage === "plan") setHarness("amber", "Splitting it into parts…");
+  else if (stage === "search" || stage === "evidence") setHarness("amber", "Searching the resume…");
+  else if (stage === "cache") setHarness("green", "Answered before: fast lane");
+  else if (stage === "draft" || stage === "verify") setHarness("green", "Go! Writing the answer…");
+  else setHarness("amber", "Thinking…");
+}
+
+function harnessDone(outcome) {
+  clearTimeout(harnessTimer);
+  if (outcome === "refused") {
+    setHarness("red", "Stopped: that request isn't allowed");
+    playSfx("whistle");
+  } else if (outcome === "error") {
+    setHarness("red", "Engine stalled, please try again");
+  } else {
+    setHarness("green", "Answer delivered");
+  }
+  harnessTimer = setTimeout(() => setHarness("ready", "Engine running · ready for your questions"), 2600);
+}
+
+// ---- Sound effects (Web Audio, no files) and reading answers aloud -----------------
+// Everything respects the sound toggle in the chat header; muting also stops speech.
+function tone(output, { freq, to, start = 0, length = 0.2, type = "sine", gain = 0.25, attack = 0.01 }) {
+  const context = sound.context;
+  const at = context.currentTime + start;
+  const oscillator = context.createOscillator();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(freq, at);
+  if (to) oscillator.frequency.exponentialRampToValueAtTime(to, at + length);
+  const level = context.createGain();
+  level.gain.setValueAtTime(0.0001, at);
+  level.gain.exponentialRampToValueAtTime(gain, at + attack);
+  level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  oscillator.connect(level).connect(output);
+  oscillator.start(at);
+  oscillator.stop(at + length + 0.05);
+}
+
+function hiss(output, { start = 0, length = 0.3, from = 800, to = 3000, gain = 0.15, q = 0.8 }) {
+  const context = sound.context;
+  const at = context.currentTime + start;
+  const source = context.createBufferSource();
+  source.buffer = noiseBuffer(context, length + 0.05);
+  const band = context.createBiquadFilter();
+  band.type = "bandpass";
+  band.Q.value = q;
+  band.frequency.setValueAtTime(from, at);
+  band.frequency.exponentialRampToValueAtTime(to, at + length);
+  const level = context.createGain();
+  level.gain.setValueAtTime(0.0001, at);
+  level.gain.exponentialRampToValueAtTime(gain, at + length * 0.3);
+  level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  source.connect(band).connect(level).connect(output);
+  source.start(at);
+}
+
+const SFX = {
+  send: (o) => { tone(o, { freq: 520, to: 880, length: 0.12, gain: 0.18 }); },
+  step: (o) => { tone(o, { freq: 1250, length: 0.06, type: "triangle", gain: 0.08 }); },
+  chin: (o) => { tone(o, { freq: 196, to: 220, length: 0.5, type: "triangle", gain: 0.12, attack: 0.08 }); },
+  book: (o) => { hiss(o, { length: 0.25, from: 1800, to: 5000, gain: 0.12 }); hiss(o, { start: 0.3, length: 0.2, from: 2200, to: 5200, gain: 0.08 }); },
+  walk: (o) => { [0, 0.32, 0.64, 0.96].forEach((start) => tone(o, { freq: 110, to: 60, start, length: 0.09, gain: 0.3 })); },
+  sherlock: (o) => { [0, 0.07, 0.14].forEach((start, i) => tone(o, { freq: 1800 + i * 420, start, length: 0.25, type: "triangle", gain: 0.07 })); },
+  idea: (o) => { tone(o, { freq: 1318, length: 0.5, gain: 0.16 }); tone(o, { freq: 1976, start: 0.06, length: 0.6, gain: 0.1 }); },
+  done: (o) => { tone(o, { freq: 784, length: 0.25, type: "triangle", gain: 0.12 }); tone(o, { freq: 1047, start: 0.12, length: 0.35, type: "triangle", gain: 0.12 }); },
+  gasp: (o) => { hiss(o, { length: 0.35, from: 600, to: 2400, gain: 0.18, q: 1.4 }); },
+  grumble: (o) => {
+    tone(o, { freq: 92, to: 70, length: 0.7, type: "sawtooth", gain: 0.12, attack: 0.05 });
+    tone(o, { freq: 98, to: 74, start: 0.05, length: 0.65, type: "square", gain: 0.05, attack: 0.05 });
+  },
+  sorry: (o) => { [392, 370, 349, 311].forEach((freq, i) => tone(o, { freq, start: i * 0.28, length: i === 3 ? 0.7 : 0.26, type: "triangle", gain: 0.12 })); },
+  notice: (o) => { tone(o, { freq: 660, length: 0.18, gain: 0.12 }); tone(o, { freq: 495, start: 0.18, length: 0.3, gain: 0.12 }); },
+  yawn: (o) => { tone(o, { freq: 340, to: 150, length: 1.2, type: "triangle", gain: 0.12, attack: 0.25 }); hiss(o, { length: 1.1, from: 900, to: 400, gain: 0.05 }); },
+  drag: (o) => { hiss(o, { length: 0.9, from: 300, to: 160, gain: 0.12, q: 0.6 }); },
+  lullaby: (o) => { [523, 440, 392, 440, 349].forEach((freq, i) => tone(o, { freq, start: i * 0.4, length: 0.45, gain: 0.08, attack: 0.05 })); },
+  whistle: (o) => {
+    // A short two-blast police whistle with a pea trill.
+    [0, 0.28].forEach((start) => {
+      const context = sound.context;
+      const at = context.currentTime + start;
+      const pipe = context.createOscillator();
+      pipe.type = "sine";
+      pipe.frequency.setValueAtTime(2900, at);
+      const trill = context.createOscillator();
+      trill.frequency.value = 38;
+      const depth = context.createGain();
+      depth.gain.value = 140;
+      trill.connect(depth).connect(pipe.frequency);
+      const level = context.createGain();
+      level.gain.setValueAtTime(0.0001, at);
+      level.gain.exponentialRampToValueAtTime(0.12, at + 0.02);
+      level.gain.setValueAtTime(0.12, at + 0.18);
+      level.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+      pipe.connect(level).connect(o);
+      pipe.start(at); trill.start(at);
+      pipe.stop(at + 0.26); trill.stop(at + 0.26);
+    });
+  },
+  engine: (o) => {
+    // Starter crank, then the engine catches and revs.
+    [0, 0.12, 0.24].forEach((start) => hiss(o, { start, length: 0.1, from: 300, to: 180, gain: 0.12, q: 0.7 }));
+    const context = sound.context;
+    const at = context.currentTime + 0.4;
+    const motor = context.createOscillator();
+    motor.type = "sawtooth";
+    motor.frequency.setValueAtTime(38, at);
+    motor.frequency.exponentialRampToValueAtTime(95, at + 0.45);
+    motor.frequency.exponentialRampToValueAtTime(55, at + 0.9);
+    const low = context.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 420;
+    const level = context.createGain();
+    level.gain.setValueAtTime(0.0001, at);
+    level.gain.exponentialRampToValueAtTime(0.22, at + 0.08);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + 0.95);
+    motor.connect(low).connect(level).connect(o);
+    motor.start(at);
+    motor.stop(at + 1);
+  },
+  tada: (o) => { [523, 659, 784, 1047].forEach((freq, i) => tone(o, { freq, start: i * 0.09, length: i === 3 ? 0.6 : 0.2, type: "triangle", gain: 0.12 })); },
+};
+
+function playSfx(name) {
+  const output = audioOutput();
+  if (!output || !SFX[name]) return;
+  try { SFX[name](output); } catch { /* sound is a nicety; never break the chat */ }
+}
+
+// With sound on, answers are read aloud and the assistant talks while reading.
+function readAloud(message, text, moodAfter) {
+  if (!sound.enabled || !("speechSynthesis" in window) || !text) return;
+  const button = message.querySelector(".speech-button");
+  if (!button) return;
+  setTimeout(() => {
+    if (!sound.enabled) return;
+    setMood(message, moodAfter === "happy" ? "talking" : moodAfter);
+    speak(text, button, () => setMood(message, moodAfter));
+  }, 700);
+}
+
+document.querySelectorAll("#chat-messages > .assistant-message").forEach((message) => {
+  if (message.classList.contains("has-figure")) return;
+  message.classList.add("has-figure");
+  message.prepend(cartoonFigure("agent"));
+  setMood(message, "happy");
+});

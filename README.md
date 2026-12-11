@@ -14,7 +14,7 @@ assistant questions that it answers with page-level citations.
 - **Suggested questions:** the frequently asked questions, including "Can you
   summarize Priyojit's resume?", have stored, cited answers built from the resume.
   These answers are served instantly, without the model, and don't count towards
-  the 5 questions per session. Three of them cover details Priyojit shared beyond
+  the session's questions. Three of them cover details Priyojit shared beyond
   the resume (1.5 years as a tech lead managing teams of 7+, agile and sprint
   planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI solution building,
   end-to-end pipelines and teams, integration layers such as MCP and A2A,
@@ -37,6 +37,59 @@ assistant questions that it answers with page-level citations.
   cookies (fresh chat session; the admin signs in again). Open tabs check
   `/api/health` every 5 minutes and reload, or show a Refresh notice if a chat
   or typing is in progress.
+- **Chat widget:** the assistant opens from a chat button at the bottom right
+  (full screen on phones). The header and the widget show "n/10 calls used this
+  session"; the widget also shows the site-wide count for the day, when it refills
+  (in IST and in the visitor's own time zone, read from the browser), that the
+  site runs on a freemium LLM, that every session starts with a new context, and
+  "AI can make mistakes, so do recheck the answers."
+- **Three OpenRouter keys:** every chat and embedding request goes to the key
+  with the most free requests left (`OPENROUTER_API_KEY_1..3`, 50 per key per UTC
+  day, 150 in all). Each request is counted, and the counts are reconciled with
+  OpenRouter's own figures, so the site-wide counter follows real usage.
+- **Living assistant:** after 2 minutes without a reply, the assistant knocks on
+  the screen ("where are you?") and then snoozes, with optional knock and snore
+  sounds (Web Audio, mutable). When a session's calls are used up, a tired agent
+  asks you to start a new session and hands over to one of ten brother agents.
+  When the day's calls run out, it announces "Work's over for the day!", pulls its
+  bed in and sleeps next to an alarm clock set to the refill time.
+- **Cartoon agent:** a small animated person sits beside every message. The
+  visitor asks; the assistant thinks (randomly: hand on chin, reading a book,
+  pacing, or as Sherlock Holmes), gets an idea, talks, and smiles at the end. It is
+  shocked, then angry, when a request is refused. Every step has its own transition
+  and sound effect.
+- **Sound and read-aloud:** one mute button controls all sounds. With sound on,
+  answers are read aloud. Markdown, links, citations and arrows are not spoken, and
+  acronyms from the resume are pronounced properly (AI → "ay eye", A2A → "ay to
+  ay", LLM → "el el em", RAG → "rag", M.Tech → "M Tech", and so on).
+- **Male or female assistant:** the ♂/♀ toggle changes the cartoon's look and the
+  reading voice (remembered in the browser). Switching mid-chat plays a hand-over:
+  the current agent walks off and a sister (or brother) agent walks in, introduces
+  herself by name and carries on in the same session.
+- **Agent harness:** when the chat opens, a traffic policeman starts the engine
+  (red, amber, green) before the input is enabled, then directs each answer: red
+  while the guardrails check, amber while searching and thinking, green while
+  answering.
+- **Identity and small talk:** "Who are you?" and similar get "I am Priyojit's
+  assistant…". Combined small talk ("hi, who are you and how are you?") gets one
+  combined reply, and a greeting in front of a real question is answered and the
+  question is passed on.
+- **Several questions in one message:** the message is split into separate
+  questions, each rewritten as a standalone question ("what projects use those
+  skills?" → "What projects use Priyojit's skills?"). A Sherlock-style "Deduction"
+  step lists them, one batched search covers all of them, and the answer takes them
+  in order.
+- **Refusals are free:** refused questions don't count towards the session's 10
+  questions.
+- **Sessions:** each session has a unique id. A session idle for 15 minutes (or a
+  chat WebSocket open with no message) is ended and its context dropped; the
+  chat says so. Agent runs carry a hashed session id, so LangSmith groups each
+  conversation into one thread (`LANGSMITH_*`, optional; tracing switches itself
+  off if LangSmith is unreachable).
+- **Input rules:** at least 3 characters (spaces don't count), real words (not
+  only numbers, symbols or links), at most 100 words; links are stripped and SQL
+  statements are refused. The input shows a live "0/3 characters" / "n/100
+  words" counter, and every answer's thought process starts with the input check.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
   full-text search fused with reciprocal rank fusion).
 - **Admin panel:** read contact messages, replace the resume PDF (re-indexed
@@ -200,13 +253,24 @@ that to 1,000.
 1. **Queue.** The question goes on a Kafka-style in-process log (`chat.requests`).
    It is keyed by session, so one visitor's questions stay in order, and is
    consumed by a fixed number of partitions. Visitors see their queue position.
-2. **Pre-guardrails.** Invisible characters are stripped. Emails, phone numbers and
-   credit-card numbers are redacted. Jailbreak and SQL-injection attempts are
-   blocked.
+2. **Pre-guardrails.** The question must have at least 3 characters (spaces don't
+   count), contain letters and stay within 100 words. Invisible and control
+   characters are stripped, links are removed (markdown and HTML links keep their
+   text), and emails, phone numbers and credit-card numbers are redacted.
+   Jailbreak attempts and SQL (`SELECT * FROM …`, `DROP TABLE …`, `' OR 1=1`) are
+   blocked; nothing is ever run. The thought process reports what was checked and
+   removed.
 3. **Personal topics.** Questions about salary, compensation or job switching get:
    "Priyojit is the right person to answer this, not me…", pointing to the contact
    form and LinkedIn. Notice period questions get a stored answer (60 days,
-   negotiable).
+   negotiable). Identity questions and small talk get fixed replies; a greeting in
+   front of a real question is answered and stripped off.
+   Refused questions are given back to the session allowance.
+
+   **Decomposition.** A message with several questions is split (at most 4) and
+   each part is rewritten as a standalone question. The agent gets them as context
+   and runs one batched search (`search_resume(query, queries=[…])`), embedding all
+   of them in one request and fusing the results.
 4. **Scope gate.** The question is embedded. If its best similarity to the resume is
    below `RESUME_RELEVANCE_THRESHOLD` (0.12), it is refused. Follow-ups are
    retried with the previous question as context.
@@ -227,15 +291,22 @@ app worker.
 
 | Limit | Default | What the visitor sees |
 | --- | --- | --- |
-| Questions per session | 5 (`SESSION_QUESTION_LIMIT`) | "Unfortunately the number of calls for this session has expired, you can try with a new session or call Priyojit and get more details" |
-| Site-wide model calls per day | 50 (`OPENROUTER_DAILY_MAX_CALLS`) | Remaining count and reset time in IST. When used up, the chatbot shuts down (a sleeping-agent animation) and asks visitors to contact Priyojit. |
+| Questions per session | up to 10, about 20 OpenRouter calls (`SESSION_QUESTION_LIMIT`, `OPENROUTER_REQUESTS_PER_QUESTION=2`), sized when the session starts: `min(10, requests left today / 2)`, at least 1 | "n/10 calls used this session" in the header and the chat. When used up, a tired agent asks you to start a new session and a brother agent takes over. |
+| Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Shown with the refill time (IST and the visitor's time). When used up: "Work's over for the day!" and the agent goes to bed until the refill. |
+| Idle session | 15 minutes (`SESSION_IDLE_TIMEOUT_SECONDS`) | The session ends and its context is dropped; the chat says a new session started |
+| No reply with the chat open | 2 minutes (`CHAT_NUDGE_SECONDS`) | The agent knocks ("where are you?"), then snoozes |
+| Question length | 3 characters to 100 words (`QUESTION_MIN_CHARACTERS`, `QUESTION_MAX_WORDS`, `QUESTION_MAX_CHARACTERS`) | Live counter under the input; Send stays disabled until the question is valid |
 | Contact messages per session | 3 | HTTP 429 |
 | Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |
 
-**The day is India Standard Time.** The site counter resets at 12:00 AM IST.
-OpenRouter's own free quota resets at 00:00 UTC (5:30 AM IST). If OpenRouter runs
-out first, the chatbot pauses until then and the UI shows that time. Cache hits,
-FAQ answers and refusals do not use the daily budget.
+**The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
+5:30 AM IST. Each key's real count is read from OpenRouter's `/api/v1/key` every
+2 minutes, so the counter is right after a restart too. A key that hits its daily
+429 is retired for the day and requests fail over to the other keys. Cache hits,
+FAQ answers and refusals use no requests.
+
+OpenRouter's free tier is meant as one allowance per person; spreading load over
+several accounts' keys may break its terms. Check before relying on it.
 
 ## Running on 512 MB (Render)
 
@@ -448,7 +519,8 @@ public URL. You can also redeploy by hand from **Actions → CD → Run workflow
 3. Render asks for the secret values marked `sync: false`. Copy them from your
    local `.env`:
    - `DATABASE_URL` (Neon)
-   - `OPENROUTER_LLM_API_KEY` and `OPENROUTER_EMBEDDING_API_KEY`
+   - `OPENROUTER_API_KEY_1`, `OPENROUTER_API_KEY_2`, `OPENROUTER_API_KEY_3` (key pool)
+   - Optional `LANGSMITH_API_KEY` (then set `LANGSMITH_TRACING=true`)
    - `AWS_ENDPOINT_URL_S3`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (Neon storage)
    - `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`
    - `PUBLIC_BASE_URL`: the service URL, e.g. `https://priyojit-chakraborty-ai-engineer.onrender.com`

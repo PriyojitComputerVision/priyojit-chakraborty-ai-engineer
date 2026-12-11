@@ -177,25 +177,6 @@ def replace_resume_chunks(
         return len(chunks)
 
 
-def reserve_daily_call(database_url: str, daily_limit: int) -> bool:
-    """Count one model-backed turn against today's budget (day = IST date)."""
-    from app.usage import ist_today
-
-    with psycopg.connect(database_url) as connection:
-        result = guarded_execute(connection, 
-            """
-            INSERT INTO daily_call_usage (usage_date, calls)
-            VALUES (%s, 1)
-            ON CONFLICT (usage_date) DO UPDATE
-            SET calls = daily_call_usage.calls + 1
-            WHERE daily_call_usage.calls < %s
-            RETURNING calls
-            """,
-            (ist_today(), daily_limit),
-        ).fetchone()
-        return result is not None
-
-
 def write_audit_event(
     database_url: str,
     actor: str,
