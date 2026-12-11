@@ -54,7 +54,6 @@ from app.certificates import (
 )
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
-from app.log_redaction import redact
 from app.settings import Settings
 from app.usage import IST
 
@@ -105,22 +104,43 @@ def resume_update_in_progress() -> bool:
     return UPDATE_STATE.in_progress
 
 
+# Fixed, user-facing upload errors. The page shows these strings, never the text
+# of an exception (which could expose internals).
+UPLOAD_ERRORS: dict[str, str] = {
+    "too_large": "The PDF is larger than the upload limit.",
+    "not_pdf": "The file is not a PDF.",
+    "encrypted": "Encrypted PDFs are not supported.",
+    "unreadable": "The PDF could not be read.",
+    "no_text": "The PDF has no extractable text; export it with selectable text.",
+    "busy": "A resume update is already running.",
+}
+UPDATE_FAILED_MESSAGE = "Re-indexing failed; see the server logs for details."
+
+
+class ResumeUploadError(ValueError):
+    """A rejected upload; ``code`` is a key of ``UPLOAD_ERRORS``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(UPLOAD_ERRORS[code])
+        self.code = code
+
+
 def validate_resume_pdf(data: bytes, max_bytes: int) -> int:
-    """Return the page count of a valid, text-bearing PDF or raise ValueError."""
+    """Return the page count of a valid, text-bearing PDF or raise ResumeUploadError."""
     if len(data) > max_bytes:
-        raise ValueError(f"The PDF is larger than {max_bytes // (1024 * 1024)} MB.")
+        raise ResumeUploadError("too_large")
     if not data.startswith(b"%PDF-"):
-        raise ValueError("The file is not a PDF.")
+        raise ResumeUploadError("not_pdf")
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
-            raise ValueError("Encrypted PDFs are not supported.")
+            raise ResumeUploadError("encrypted")
         pages = len(reader.pages)
         text = "".join((page.extract_text() or "") for page in reader.pages)
     except PdfReadError as error:
-        raise ValueError("The PDF could not be read.") from error
+        raise ResumeUploadError("unreadable") from error
     if pages == 0 or len(text.strip()) < 200:
-        raise ValueError("The PDF has no extractable text; export it with selectable text.")
+        raise ResumeUploadError("no_text")
     return pages
 
 
@@ -140,9 +160,10 @@ def _run_resume_update(settings: Settings, backup: Path | None) -> None:
             logger.exception("Certificate extraction failed after resume upload.")
         if backup is not None:
             backup.unlink(missing_ok=True)
-    except Exception as error:
+    except Exception:
+        # Details go to the (redacted) server log only; the dashboard shows a fixed text.
         logger.exception("Resume update failed; restoring the previous PDF.")
-        UPDATE_STATE.error = redact(f"{type(error).__name__}: {str(error)[:300]}")
+        UPDATE_STATE.error = UPDATE_FAILED_MESSAGE
         if backup is not None and backup.is_file():
             os.replace(backup, settings.resume_pdf_path)
     finally:
@@ -154,7 +175,7 @@ def start_resume_update(settings: Settings, data: bytes) -> None:
     """Swap the PDF in atomically and re-index it in a background thread."""
     with _update_lock:
         if UPDATE_STATE.in_progress:
-            raise RuntimeError("A resume update is already running.")
+            raise ResumeUploadError("busy")
         target = settings.resume_pdf_path
         temporary = target.with_suffix(".uploading.pdf")
         backup = target.with_suffix(".previous.pdf") if target.is_file() else None
@@ -476,10 +497,11 @@ async def admin_upload_resume(
     try:
         validate_resume_pdf(data, settings.admin_max_upload_bytes)
         start_resume_update(settings, data)
-    except (ValueError, RuntimeError) as error:
+    except ResumeUploadError as error:
+        message = UPLOAD_ERRORS.get(error.code, "The upload could not be processed.")
         return _page(
             "Upload failed",
-            f"<p class='error'>{escape(str(error))}</p><p><a href='/admin'>Back</a></p>",
+            f"<p class='error'>{escape(message)}</p><p><a href='/admin'>Back</a></p>",
         )
     logger.info("Resume upload accepted from the admin (%d bytes).", len(data))
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
