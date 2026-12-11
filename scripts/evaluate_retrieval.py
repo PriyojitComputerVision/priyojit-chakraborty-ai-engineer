@@ -15,6 +15,7 @@ from app.faq import FAQS
 from app.logging_config import configure_logging
 from app.retrieval import HybridRetriever
 from app.settings import Settings
+from app.usage import key_pool
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ def evaluate_faq_retrieval(k: int = 5) -> dict[str, dict[str, float] | int]:
         raise ValueError("K must be a positive integer.")
     settings = Settings()
     embeddings = OpenRouterEmbeddings(
-        api_key=settings.openrouter_embedding_api_key,
+        key_pool=key_pool(settings),
         model=settings.embedding_model,
         site_url=settings.public_base_url,
         site_name="Resume assistant evaluation",

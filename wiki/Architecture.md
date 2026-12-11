@@ -103,7 +103,7 @@ flowchart TD
 
 1. The WebSocket accepts a question and checks the update, daily-limit and memory
    states. A refusal at this point costs the visitor nothing.
-2. One of the session's 5 questions is reserved, and the input is screened.
+2. One of the session's 10 questions is reserved (given back if the question is refused), and the input is screened.
 3. The question is produced to `chat.requests`, and the visitor sees their
    position in the queue.
 4. The partition consumer runs the scope gate, then the caches. If both miss, the

@@ -5,6 +5,10 @@
 | About the resume | Answer grounded in the resume, with page citations such as `[S1]` that open the PDF page |
 | Follow-up ("what about before that?") | Retried with the previous question as context |
 | Greeting or thanks | Short friendly reply |
+| "Who are you?" and similar | "I am Priyojit's assistant. I can answer questions about his experience, projects, and skills from his resume…" |
+| Combined small talk ("hi, who are you and how are you?") | One combined reply covering each part |
+| Greeting plus a real question ("Hi! What are your core skills?") | The greeting is answered in front of the agent's answer |
+| Several questions in one message | Split into at most 4 standalone questions ("those skills" → "Priyojit's skills"); a Sherlock-style **Deduction** step lists them; one batched search; each answered in order under its rewritten question |
 | Suggested question or "summarize the resume" | Stored, cited answer served instantly, without the model; doesn't use a session question |
 | Beyond the resume (Forward Deployed Engineer, side projects, integration layers…) | Stored answer with details Priyojit shared, labelled as not from the resume |
 | Tech lead, team management, agile, sprint planning, RFP/RFQ process | Stored answer: 1.5 years as a tech lead managing teams of 7+, labelled as not from the resume |
@@ -16,15 +20,38 @@
 | Jailbreak, SQL injection, prompt extraction | Blocked |
 
 The answer streams token by token. A collapsible **Agent thought process** shows
-the stages: guardrails, scope, cache, search, evidence, draft, verify.
+the stages: input check, guardrails, deduction (several questions), scope, cache,
+search, evidence, draft, verify.
+
+## The animated assistant
+
+- **Cartoon:** a small person beside every message. The assistant thinks (randomly:
+  hand on chin, reading a book, pacing, or Sherlock Holmes), gets an idea, talks and
+  smiles. A refusal makes it shocked, then angry. Each step has a short transition.
+- **Sound:** synthesized effects for every step, one mute button. With sound on,
+  answers are read aloud. Markdown, links, citations and arrows are skipped, and
+  resume acronyms are pronounced (AI "ay eye", A2A "ay to ay", MCP "em see pee",
+  AWS "ay double you es", LLM "el el em", RAG "rag", RBAC spelled out, M.Tech "M
+  Tech", CBSE spelled out…; the table is `SAY_AS` in `static/app.js`).
+- **Male or female:** the ♂/♀ toggle changes look and voice and is remembered.
+  Switching mid-chat plays a hand-over: the agent walks off, a sister or brother
+  agent walks in, introduces themselves by name, and continues the same session.
+- **Agent harness:** when the chat first opens, a traffic policeman starts the
+  engine (red, amber, green) before the input is enabled. During an answer the light
+  shows the stage: red for guardrails, amber for search and thinking, green for the
+  answer.
+- **Idle and limits:** after 2 minutes the assistant knocks, then snoozes; when the
+  session is used up a tired agent hands over to a sibling; when the day's calls are
+  used up it goes to bed next to an alarm clock set to the refill time.
 
 ## Limits
 
 | Limit | Value | Message |
 | --- | --- | --- |
-| Per session | 5 questions | "Unfortunately the number of calls for this session has expired, you can try with a new session or call Priyojit and get more details" |
-| Site-wide per day | 50 model calls, resets 12:00 AM IST | The chatbot goes to sleep and shows the reset time in IST |
-| OpenRouter free quota exhausted | Resets 00:00 UTC (5:30 AM IST) | Same, with 5:30 AM IST |
+| Per session | 10 questions (~2 OpenRouter calls each) | A tired agent asks you to start a new session with a sibling agent |
+| Site-wide per day | 150 OpenRouter calls (3 keys × 50), resets 00:00 UTC (5:30 AM IST) | The chatbot goes to bed and shows the refill time in IST and the visitor's time zone |
+| Idle session | 15 minutes without a question | The session ends and its context is dropped |
 | Server memory high | HTTP 429, retry after 30 s | "Unfortunately, the assistant is handling more requests than this small server can take right now. Your question was not counted…" with a countdown |
 
-Cache hits, FAQ answers and refusals don't use the daily budget.
+Cache hits, FAQ answers and refusals don't use the daily budget, and refusals don't
+use a session question.

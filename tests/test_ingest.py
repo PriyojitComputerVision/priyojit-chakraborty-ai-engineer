@@ -64,9 +64,9 @@ def test_ingestion_uses_the_embedding_specific_api_key(
 
     result = ingest_module.ingest_resume(
         Settings(
-            openrouter_embedding_api_key="embedding-only-key",
+            openrouter_api_key_1="embedding-only-key", openrouter_key_usage_sync=False,
         )
     )
 
     assert result == 1
-    assert captured["api_key"] == "embedding-only-key"
+    assert captured["key_pool"].keys == ["embedding-only-key"]

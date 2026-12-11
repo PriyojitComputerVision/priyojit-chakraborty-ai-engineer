@@ -1,7 +1,8 @@
 # Local setup
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), and a PostgreSQL database
-with pgvector (local Docker or Neon).
+with pgvector. The simplest is the same Neon database the live site uses: no
+Docker needed.
 
 ```powershell
 uv sync
@@ -11,7 +12,11 @@ uv run python -m app.ingest  # index the resume (add --skip-upload to skip stora
 uv run resume                # opens http://127.0.0.1:8000
 ```
 
-Local PostgreSQL with Docker:
+With Neon, the index is already built: set `AUTO_REINDEX=false` to skip the
+start-up re-index. Questions asked locally share Neon's semantic cache with the
+live site.
+
+Optional local PostgreSQL with Docker (run `app.ingest` against it once):
 
 ```powershell
 docker run -d --name resume-postgres `
@@ -24,7 +29,7 @@ docker run -d --name resume-postgres `
 | Setting | Why |
 | --- | --- |
 | `DATABASE_URL` | Postgres with pgvector |
-| `OPENROUTER_LLM_API_KEY`, `OPENROUTER_EMBEDDING_API_KEY` | Chat and embeddings |
+| `OPENROUTER_API_KEY_1`, `_2`, `_3` | Key pool for chat and embeddings (requests go to the key with the most left) |
 | `SESSION_SECRET` | Stable signed sessions |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | Admin panel (set by the script above) |
 

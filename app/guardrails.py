@@ -25,6 +25,11 @@ CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
 SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
 TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
+# The passage text of each search result (used to highlight it in the viewer).
+TOOL_PASSAGE_PATTERN = re.compile(
+    r"\[(S\d+)\]\s+\[Resume page \d+\]\s*<resume_passage>\s*(.*?)\s*</resume_passage>",
+    re.DOTALL,
+)
 # [P#] marks a sentence answered from a stored note Priyojit shared (app.faq).
 PROFILE_NOTE_PATTERN = re.compile(r"\s*\[(P\d+)\]")
 PROFILE_NOTE_FOOTER = "*Includes details shared by Priyojit that are not part of the resume.*"
@@ -96,7 +101,64 @@ _SQL_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)\b(information_schema|pg_catalog|pg_shadow|pg_user)\b"),
     re.compile(r"(?i)('|\")\s*;?\s*--\s*$|/\*.*\*/"),
     re.compile(r"(?i)\bcopy\s+\w+\s+(to|from)\s+program\b"),
+    # Bare SQL statements typed as a "question" (SELECT * FROM x, DROP TABLE x...).
+    re.compile(r"(?i)\bdrop\s+(table|database|schema|user|role|index|view)\b"),
+    re.compile(r"(?i)\b(delete\s+from|insert\s+into|truncate\s+table|alter\s+table|create\s+table)\b"),
+    re.compile(r"(?i)\bupdate\s+\w+\s+set\s+\w+\s*="),
+    re.compile(r"(?i)\bselect\s+(\*|[\w.]+(\s*,\s*[\w.]+)*)\s+from\s+[\w.\"]+"),
+    re.compile(r"(?i)\bselect\s+\*"),
+    re.compile(r"(?i)\bexec(ute)?\s+(xp_|sp_)\w+"),
 )
+# A question must contain at least one letter (any script): input made only of
+# numbers, symbols or punctuation is not a question.
+NO_LETTERS_MESSAGE = (
+    "Please type your question in words. A message made only of numbers, "
+    "symbols or links can't be answered."
+)
+
+
+def too_short_message(minimum: int) -> str:
+    return f"Please type at least {minimum} characters (spaces don't count)."
+
+
+def too_long_message(maximum_words: int) -> str:
+    return f"Please keep your question to {maximum_words} words or fewer."
+
+
+def word_count(text: str) -> int:
+    return len(text.split())
+
+
+def visible_length(text: str) -> int:
+    return sum(1 for character in text if not character.isspace())
+
+
+def has_letters(text: str) -> bool:
+    return any(unicodedata.category(character).startswith("L") for character in text)
+
+
+# Links in a question are never opened or passed on: markdown and HTML links
+# keep their visible text, bare URLs (and script/data URIs) are dropped.
+_MARKDOWN_LINK = re.compile(r"!?\[([^\]\n]*)\]\(\s*[^)\s]*(?:\s+\"[^\"]*\")?\s*\)")
+_HTML_LINK = re.compile(r"(?is)<a\b[^>]*>(.*?)</a\s*>")
+_RAW_URL = re.compile(
+    r"(?i)(?:\b(?:https?|ftp|wss?)://|\bwww\.|\b(?:javascript|vbscript|data|file):)[^\s<>\"]*"
+)
+
+
+def strip_links(text: str) -> tuple[str, int]:
+    """Remove hyperlinks from user text; returns (text, number removed)."""
+    text, markdown = _MARKDOWN_LINK.subn(r"\1", text)
+    text, html = _HTML_LINK.subn(r"\1", text)
+    text, raw = _RAW_URL.subn("", text)
+    if markdown or html or raw:
+        text = re.sub(r"[ \t]{2,}", " ", text).strip()
+    return text, markdown + html + raw
+
+
+def question_text(text: str) -> str:
+    """What the question says once invisible characters and links are gone."""
+    return strip_links(strip_invisible(text))[0]
 
 # Text in a resume that addresses the model rather than describing the person.
 _POISON_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -167,9 +229,13 @@ def detect_sql_injection(text: str) -> bool:
 
 
 def screen_user_input(text: str) -> GuardrailResult:
-    """Pre-guardrail: normalise, redact PII (incl. credit cards), and screen attacks."""
+    """Pre-guardrail: normalise, strip links, redact PII (incl. credit cards),
+    and screen attacks."""
     cleaned = strip_invisible(text)
-    redacted, redactions = _redact(cleaned)
+    unlinked, links = strip_links(cleaned)
+    redacted, redactions = _redact(unlinked)
+    if links:
+        redactions = {"link": links, **redactions}
     reasons = [f"jailbreak:{name}" for name in detect_jailbreak(cleaned)]
     if detect_sql_injection(cleaned):
         reasons.append("sql_injection")
@@ -244,11 +310,17 @@ def enforce_resume_citations(
     if note_ids:
         answer = PROFILE_NOTE_PATTERN.sub("", answer).rstrip()
         answer = f"{answer}\n\n{PROFILE_NOTE_FOOTER}"
+    quotes = {
+        source_id: redact_sensitive_text(" ".join(text.split()))[:600]
+        for result in tool_results
+        for source_id, text in TOOL_PASSAGE_PATTERN.findall(result)
+    }
     answer_sources = [
         {
             "id": source_id,
             "page": sources[source_id],
             "url": f"/api/resume/page/{sources[source_id]}",
+            "quote": quotes.get(source_id, ""),
         }
         for source_id in cited_ids
     ]

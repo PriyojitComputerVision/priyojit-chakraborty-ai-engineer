@@ -134,6 +134,37 @@ RESUME_SUMMARY_FAQ = FAQItem(
     ),
 )
 
+RESUME_DOWNLOAD_PATH = "/api/resume/download"
+
+# "Can I get his resume?" -> the download link first, then the summary.
+RESUME_DOWNLOAD_FAQ = FAQItem(
+    question="Can I download Priyojit's resume?",
+    answer=(
+        f"Here's Priyojit's resume: [Download the resume (PDF)]({RESUME_DOWNLOAD_PATH})\n\n"
+        f"**Quick summary**\n\n{RESUME_SUMMARY_FAQ.answer}"
+    ),
+    source_pages=RESUME_SUMMARY_FAQ.source_pages,
+    aliases=(
+        "resume",
+        "cv",
+        "resume please",
+        "resume link",
+        "cv link",
+        "resume pdf",
+        "download resume",
+        "download cv",
+    ),
+    pattern=(
+        r"\b(?:(?:download|send|share|attach|forward|email|mail|get|give|need|want|"
+        r"have|see|view|access|open|grab|find)(?: me| us)?"
+        r"(?: a| the| his| your| priyojit s| priyojits)?"
+        r"(?: copy of(?: the| his| your| priyojit s)?)?"
+        r"(?: updated| latest| current| full| pdf)? (?:resume|cv)\b(?! summary)"
+        r"|(?:resume|cv) (?:link|pdf|file|download)"
+        r"|link (?:to|for) (?:the |his |your |priyojit s )?(?:resume|cv))"
+    ),
+)
+
 FAQS: tuple[FAQItem, ...] = (
     RESUME_SUMMARY_FAQ,
     FAQItem(
@@ -238,6 +269,7 @@ FAQS: tuple[FAQItem, ...] = (
     LEADERSHIP_FAQ,
     PROFILE_FAQ,
     NOTICE_PERIOD_FAQ,
+    RESUME_DOWNLOAD_FAQ,
 )
 
 

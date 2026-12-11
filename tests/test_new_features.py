@@ -338,3 +338,182 @@ def test_worker_thread_pool_is_capped() -> None:
             lambda: anyio.to_thread.current_default_thread_limiter().total_tokens
         )
     assert tokens == main_module.session_settings.worker_threads
+
+
+def test_static_assets_are_versioned_and_revalidated() -> None:
+    import re
+
+    client = TestClient(main_module.app)
+    home = client.get("/")
+    assert home.headers["cache-control"] == "no-cache"
+    script = re.search(r'src="(/static/app\.js\?v=[0-9a-f]{12})"', home.text)
+    style = re.search(r'href="(/static/styles\.css\?v=[0-9a-f]{12})"', home.text)
+    assert script and style
+    asset = client.get(script.group(1), headers={"sec-fetch-dest": "script"})
+    assert asset.status_code == 200
+    assert asset.headers["cache-control"] == "no-cache"
+    assert "admin-login-dialog" in asset.text
+
+
+def test_admin_pages_link_versioned_assets() -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        page = TestClient(main_module.app).get("/admin").text
+        assert "/static/admin.js?v=" in page and "/static/admin.css?v=" in page
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_login_popup_has_signed_in_state() -> None:
+    page = TestClient(main_module.app).get("/").text
+    assert 'id="admin-login-signed-in" hidden' in page
+    assert "Open admin panel" in page
+
+
+def test_popup_login_survives_session_cookie_being_overwritten() -> None:
+    """A slower request can rewrite the session cookie after /admin/session;
+    the popup's token lives in its own cookie, so sign-in must still work."""
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        client = TestClient(main_module.app)
+        token = client.get("/admin/session", headers={"sec-fetch-site": "same-origin"}).json()["csrf"]
+        client.cookies.delete("resume_session")  # simulate the overwrite race
+        response = client.post(
+            "/admin/login",
+            data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": token},
+            headers={"accept": "application/json"},
+        )
+        assert response.json() == {"ok": True, "redirect": "/admin"}
+        # Single use: the popup token cookie is cleared after a successful sign-in.
+        assert admin_module.LOGIN_CSRF_COOKIE not in client.cookies
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_popup_token_cookie_is_strict_and_http_only() -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        response = TestClient(main_module.app).get(
+            "/admin/session", headers={"sec-fetch-site": "same-origin"}
+        )
+        cookie = response.headers["set-cookie"].lower()
+        assert "admin_login_csrf=" in cookie
+        assert "httponly" in cookie and "samesite=strict" in cookie and "path=/admin" in cookie
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_popup_token_cookie_never_echoes_browser_input() -> None:
+    """A forged or junk cookie value is replaced by a server-generated token;
+    a genuine token (another tab) is reused without rewriting the cookie."""
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    same_origin = {"sec-fetch-site": "same-origin"}
+    try:
+        client = TestClient(main_module.app)
+        forged = 'evil"; Path=/; Domain=example.com'
+        client.cookies.set(admin_module.LOGIN_CSRF_COOKIE, forged, path="/admin")
+        response = client.get("/admin/session", headers=same_origin)
+        token = response.json()["csrf"]
+        assert token != forged and admin_module.LOGIN_CSRF_TOKEN.fullmatch(token)
+        assert "evil" not in response.headers.get("set-cookie", "")
+
+        client = TestClient(main_module.app)
+        first = client.get("/admin/session", headers=same_origin).json()["csrf"]
+        again = client.get("/admin/session", headers=same_origin)
+        assert again.json()["csrf"] == first
+        assert "admin_login_csrf=" not in again.headers.get("set-cookie", "")
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_returning_visitor_after_deploy_gets_cache_and_cookies_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "oldcommit000")
+    client.cookies.set("resume_session", "stale-session")
+
+    response = client.get("/")
+
+    assert response.headers["clear-site-data"] == '"cache"'
+    cookies = " ".join(response.headers.get_list("set-cookie"))
+    assert "site_version=newcommit000" in cookies
+    assert 'resume_session=""' in cookies and "max-age=0" in cookies.lower()
+
+
+def test_up_to_date_and_first_time_visitors_are_not_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    first = TestClient(main_module.app).get("/")
+    assert "clear-site-data" not in first.headers
+    assert "site_version=newcommit000" in first.headers["set-cookie"]
+
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "newcommit000")
+    client.cookies.set("resume_session", "current")
+    current = client.get("/")
+    assert "clear-site-data" not in current.headers
+    assert "resume_session" not in " ".join(current.headers.get_list("set-cookie"))
+
+
+def test_api_calls_never_reset_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "oldcommit000")
+    response = client.get("/api/health")
+    assert "clear-site-data" not in response.headers
+    assert response.json()["commit"] == "newcommit000"
+
+
+def test_no_reset_when_running_locally(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    client = TestClient(main_module.app)
+    client.cookies.set("resume_session", "local")
+    response = client.get("/")
+    assert "clear-site-data" not in response.headers
+    assert "site_version" not in response.headers.get("set-cookie", "")
+
+
+def test_page_script_checks_for_new_deploys() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'fetch("/api/health", { cache: "no-store" })' in script
+    assert "window.location.reload()" in script
+    assert ".user-message" in script  # never reloads mid-conversation
+
+
+def test_resume_viewer_page_and_pdfjs_assets(monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    client = TestClient(main_module.app)
+    page = client.get("/resume/viewer?page=2&q=M.Tech")
+    assert page.status_code == 200
+    assert page.headers["cache-control"] == "no-cache"
+    assert 'name="robots" content="noindex, nofollow"' in page.text
+    script = re.search(r'src="(/static/viewer\.js\?v=[0-9a-f]{12})"', page.text)
+    assert script and 'type="module"' in page.text
+    assert "M.Tech" not in page.text  # the text to highlight never goes into the HTML
+    assert client.get("/resume/viewer?page=99").status_code == 404
+    assert client.get("/resume/viewer?page=0").status_code == 422
+    for name in ("pdf.min.mjs", "pdf.worker.min.mjs"):
+        asset = client.get(f"/static/pdfjs/{name}", headers={"sec-fetch-dest": "script"})
+        assert asset.status_code == 200
+        assert "javascript" in asset.headers["content-type"]
+
+
+def test_chat_citations_open_the_viewer_with_text_to_highlight() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "return `/resume/viewer?${params}`;" in script
+    assert 'params.set("q"' in script

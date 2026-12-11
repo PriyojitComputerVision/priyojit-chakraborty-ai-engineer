@@ -47,6 +47,7 @@ from app.logging_config import configure_logging
 from app.main import OUT_OF_SCOPE_ANSWER, _agent_answer, assess_relevance
 from app.retrieval import HybridRetriever
 from app.settings import PROJECT_ROOT, Settings
+from app.usage import chat_model_routing, key_pool
 
 logger = logging.getLogger(__name__)
 
@@ -242,7 +243,7 @@ class GoldenRunner:
         self.budget = CallBudget(arguments.max_calls)
         self.embeddings = DiskCachedEmbeddings(
             OpenRouterEmbeddings(
-                api_key=settings.openrouter_embedding_api_key,
+                key_pool=key_pool(settings),
                 model=settings.embedding_model,
                 site_url=settings.public_base_url,
                 site_name="Resume assistant evaluation",
@@ -261,7 +262,7 @@ class GoldenRunner:
         self.judge = (
             ChatOpenAI(
                 model=settings.judge_model or settings.openrouter_model,
-                api_key=settings.openrouter_llm_api_key,
+                **chat_model_routing(settings),
                 base_url="https://openrouter.ai/api/v1",
                 temperature=0,
                 max_tokens=600,

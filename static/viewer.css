@@ -1,0 +1,38 @@
+:root { color-scheme: dark; --bg: #111a19; --bar: #172321; --ink: #f3f0e8; --muted: #b6c0b9; --line: rgba(215, 227, 216, 0.16); --accent: #c4d28d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.viewer-bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: rgba(23, 35, 33, 0.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.viewer-nav { display: flex; gap: 8px; }
+.viewer-link { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.viewer-link:hover, .viewer-link:focus-visible { border-color: var(--accent); color: var(--accent); }
+.viewer-download { margin-left: auto; }
+.viewer-search { display: flex; align-items: center; gap: 6px; flex: 1 1 280px; max-width: 520px; }
+.viewer-search input { flex: 1; min-width: 0; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #0d1413; color: var(--ink); font: inherit; font-size: 16px; }
+.viewer-search button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.viewer-search button:disabled { opacity: 0.4; cursor: default; }
+.viewer-count { min-width: 64px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.viewer-status { margin: 12px auto 0; max-width: 900px; padding: 0 16px; color: var(--muted); }
+.viewer-status:empty { display: none; }
+.viewer-pages { display: grid; justify-items: center; gap: 18px; padding: 16px 12px 48px; }
+.viewer-page { position: relative; width: min(900px, 100%); background: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); scroll-margin-top: 80px; }
+.viewer-page canvas { display: block; width: 100%; height: auto; }
+.viewer-page-label { position: absolute; top: -1px; right: -1px; padding: 2px 8px; background: rgba(17, 26, 25, 0.8); color: var(--muted); font-size: 11px; border-bottom-left-radius: 6px; }
+
+/* Highlights: yellow for the cited passage and search matches; the current
+   search match is a stronger yellow with an outline. */
+.viewer-mark { position: absolute; background: rgba(255, 230, 0, 0.42); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
+.viewer-mark.is-current { background: rgba(255, 200, 0, 0.6); outline: 2px solid rgba(214, 160, 0, 0.9); }
+.viewer-mark.is-cited { background: rgba(255, 235, 0, 0.5); }
+@media (prefers-reduced-motion: no-preference) { .viewer-mark.is-cited { animation: viewer-pulse 1.4s ease-out 2; } }
+@keyframes viewer-pulse { 50% { background: rgba(255, 215, 0, 0.75); } }
+
+@media (max-width: 640px) {
+  .viewer-bar { padding: 8px 10px; gap: 8px; }
+  .viewer-search { order: 3; flex-basis: 100%; max-width: none; }
+  .viewer-link { min-height: 36px; padding: 0 12px; }
+  .viewer-pages { padding: 10px 6px 40px; gap: 10px; }
+}

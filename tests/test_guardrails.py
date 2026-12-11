@@ -25,7 +25,7 @@ def test_citations_must_map_to_retrieved_source_ids() -> None:
     )
 
     assert answer.endswith("[S1].")
-    assert sources == [{"id": "S1", "page": 1, "url": "/api/resume/page/1"}]
+    assert sources == [{"id": "S1", "page": 1, "url": "/api/resume/page/1", "quote": ""}]
 
 
 def test_missing_or_fabricated_citations_trigger_safe_fallback() -> None:
@@ -58,7 +58,7 @@ def test_mixed_resume_and_profile_citations() -> None:
     )
 
     assert "[S1]" in answer and "[P1]" not in answer
-    assert sources == [{"id": "S1", "page": 1, "url": "/api/resume/page/1"}]
+    assert sources == [{"id": "S1", "page": 1, "url": "/api/resume/page/1", "quote": ""}]
 
 
 def test_unknown_profile_note_marker_is_rejected() -> None:
@@ -66,3 +66,15 @@ def test_unknown_profile_note_marker_is_rejected() -> None:
 
     assert enforce_resume_citations("Made up [P9].", [], {"P1"}) == (UNSUPPORTED_ANSWER, [])
     assert enforce_resume_citations("Made up [P1].", []) == (UNSUPPORTED_ANSWER, [])
+
+
+def test_citations_carry_the_passage_text_for_the_viewer() -> None:
+    from app.guardrails import enforce_resume_citations
+
+    tool_result = (
+        "[S1] [Resume page 2]\n<resume_passage>\nM.Tech  Embedded Systems\n"
+        "Vellore Institute of Technology\n</resume_passage>"
+    )
+    _answer, sources = enforce_resume_citations("He studied at VIT [S1].", [tool_result])
+
+    assert sources[0]["quote"] == "M.Tech Embedded Systems Vellore Institute of Technology"

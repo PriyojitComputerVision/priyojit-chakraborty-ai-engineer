@@ -17,6 +17,7 @@ import hmac
 import io
 import logging
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -44,6 +45,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.access_control import Principal, Resource, is_authorized
+from app.assets import asset_url
 from app.certificates import (
     CertificateIn,
     add_certificate,
@@ -260,8 +262,8 @@ def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='noindex'>"
         f"<title>{escape(title)}</title>"
-        "<link rel='stylesheet' href='/static/admin.css'>"
-        "<script src='/static/admin.js' defer></script>"
+        f"<link rel='stylesheet' href='{asset_url('admin.css')}'>"
+        f"<script src='{asset_url('admin.js')}' defer></script>"
         "</head>"
         f"<body><main class='admin'>{ADMIN_NAV}{body}</main></body></html>"
     )
@@ -460,7 +462,11 @@ def admin_home(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _dashboard(request, settings, principal)
 
 
-TOO_MANY_FAILURES_MESSAGE = "Too many failed attempts. Start a new browser session."
+LOGIN_CSRF_COOKIE = "admin_login_csrf"
+LOGIN_CSRF_BYTES = 24
+# secrets.token_urlsafe(24): 32 URL-safe base64 characters, no padding.
+LOGIN_CSRF_TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
+TOO_MANY_FAILURES_MESSAGE ="Too many failed attempts. Start a new browser session."
 INCORRECT_LOGIN_MESSAGE = "Incorrect username or password."
 
 
@@ -478,10 +484,39 @@ def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
     if request.headers.get("sec-fetch-site") != "same-origin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     principal = admin_principal(request)
-    return JSONResponse(
-        {"csrf": _csrf_token(request), "signed_in": principal is not None},
+    # Double-submit token in its own cookie. The session cookie can't hold it:
+    # Starlette rewrites the whole session cookie on every response, so a slower
+    # request started before this one (e.g. /api/session on page load) would
+    # overwrite it and the popup's sign-in would fail with 403.
+    # A token already issued (another tab) is reused so tabs don't invalidate each
+    # other, but only if it has the exact shape we issue. The cookie is only ever
+    # written with a server-generated value, never with what the browser sent.
+    existing = request.cookies.get(LOGIN_CSRF_COOKIE, "")
+    reuse = LOGIN_CSRF_TOKEN.fullmatch(existing) is not None
+    fresh = secrets.token_urlsafe(LOGIN_CSRF_BYTES)
+    response = JSONResponse(
+        {"csrf": existing if reuse else fresh, "signed_in": principal is not None},
         headers={"Cache-Control": "no-store"},
     )
+    if not reuse:
+        response.set_cookie(
+            LOGIN_CSRF_COOKIE,
+            fresh,
+            max_age=3600,
+            path="/admin",
+            httponly=True,
+            samesite="strict",
+            secure=settings.session_cookie_secure,
+        )
+    return response
+
+
+def _check_login_csrf(request: Request, token: str) -> None:
+    """Accept the popup's cookie token or the /admin form's session token."""
+    cookie_token = request.cookies.get(LOGIN_CSRF_COOKIE, "")
+    if cookie_token and hmac.compare_digest(cookie_token, token):
+        return
+    _check_csrf(request, token)
 
 
 @router.post("/admin/login", include_in_schema=False)
@@ -495,7 +530,7 @@ def admin_login(
     """Sign in. The homepage popup asks for JSON; the no-JS form gets HTML."""
     if not _admin_enabled(settings):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    _check_csrf(request, csrf)
+    _check_login_csrf(request, csrf)
     as_json = _wants_json(request)
 
     def failure(message: str, code: int) -> Any:
@@ -517,9 +552,13 @@ def admin_login(
     request.session["admin_subject"] = settings.admin_username
     request.session["admin_login_at"] = time.time()
     request.session["admin_csrf"] = secrets.token_urlsafe(24)  # rotate on login
-    if as_json:
-        return JSONResponse({"ok": True, "redirect": "/admin"})
-    return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
+    response: Any = (
+        JSONResponse({"ok": True, "redirect": "/admin"})
+        if as_json
+        else RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
+    )
+    response.delete_cookie(LOGIN_CSRF_COOKIE, path="/admin")  # single use
+    return response
 
 
 @router.post("/admin/logout", include_in_schema=False)

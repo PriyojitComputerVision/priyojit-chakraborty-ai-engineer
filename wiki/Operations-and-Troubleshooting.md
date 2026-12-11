@@ -2,8 +2,11 @@
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
+| Every answer is "I can't verify that from Priyojit's resume" | The search tool's input schema rejects the injected runtime (`extra="forbid"`), so every search fails | Keep `ResumeSearchInput` at `extra="ignore"`; `tests/test_agent.py` covers it |
+| "Resume chat is temporarily unavailable" locally | `DATABASE_URL` empty or the database is unreachable | Point `DATABASE_URL` at Neon (see [Local setup](Local-Setup)); set `AUTO_REINDEX=false` to skip the start-up re-index |
+| Read-aloud mispronounces a term | Term missing from `SAY_AS` | Add it to `SAY_AS` in `static/app.js` |
 | Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
-| Chatbot asleep: "Today's LLM limit…" | 50 site calls used, or OpenRouter's free quota exhausted | Wait for the reset time shown in IST, or add OpenRouter credits (1,000/day) |
+| Chatbot asleep: "Work's over for the day!" | 150 site calls used (3 keys × 50), or OpenRouter's free quota exhausted | Wait for the refill time shown (00:00 UTC, 5:30 AM IST), or add OpenRouter credits |
 | HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |
 | Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) |
 | PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |
