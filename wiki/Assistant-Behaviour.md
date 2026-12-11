@@ -12,7 +12,7 @@
 | Suggested question or "summarize the resume" | Stored, cited answer served instantly, without the model; doesn't use a session question |
 | Beyond the resume (Forward Deployed Engineer, side projects, integration layers…) | Stored answer with details Priyojit shared, labelled as not from the resume |
 | Tech lead, team management, agile, sprint planning, RFP/RFQ process | Stored answer: 1.5 years as a tech lead managing teams of 7+, labelled as not from the resume |
-| Domains, industries, finance, red teaming, cyber security, pen testing | Stored answer listing the nine domains shown on the home page; finance and the security domains are labelled as not from the resume |
+| Domains, industries, finance, red teaming, cyber security, pen testing, also misspelled ("finansial", "constrution") or asked as an industry ("oil and gas", "procurement") | Stored answer listing the nine domains shown on the home page; finance and the security domains are labelled as not from the resume. A question about one project ("the SDLC accelerator") still goes to the agent for a cited answer |
 | Microsoft Foundry / Azure AI Foundry | Stored answer: working knowledge of Microsoft Foundry, labelled as not from the resume |
 | Notice period or joining date | "60 days, negotiable", plus a pointer to the contact form and LinkedIn |
 | Misspelled question | Corrected against the FAQ vocabulary first; the model also answers what the visitor clearly meant |

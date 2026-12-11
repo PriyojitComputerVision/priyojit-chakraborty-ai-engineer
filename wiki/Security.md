@@ -109,6 +109,9 @@ logs.
 - `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
   `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
   closes anything else; a socket opened with no message is closed as a zombie.
+- The provider and models behind the assistant are not published: there is no
+  `/api/models` endpoint, and neither the page nor `app.js` names them (a test
+  checks both). They live only in the environment settings.
 - Input rules: at least 3 characters, real words, at most 100 words / 500
   characters; links are stripped and SQL statements refused before the agent runs.
 - OpenRouter keys are pooled (`OPENROUTER_API_KEY_1..3`) and never logged; each
