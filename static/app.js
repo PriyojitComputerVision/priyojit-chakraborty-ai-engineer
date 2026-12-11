@@ -973,6 +973,67 @@ function normalizeCitations(text) {
 // What each answer said (Markdown + sources), for the chat PDF export.
 const transcriptData = new WeakMap();
 
+// The answer as the chat shows it: HTML (headings, lists, bold, links; citations
+// become "p. N" links to the resume viewer) and plain text with line breaks,
+// "•" bullets and links written out.
+function clipboardFormats(content) {
+  const escapeHtml = (value) => value.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const inline = (node) => {
+    let html = "";
+    let plain = "";
+    node.childNodes.forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        html += escapeHtml(child.textContent);
+        plain += child.textContent;
+        return;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = child.tagName.toLowerCase();
+      if (tag === "a") {
+        const page = child.classList.contains("citation-link") ? (child.title.match(/page (\d+)/) || [])[1] : null;
+        const label = page ? `p. ${page}` : child.textContent;
+        html += `${page ? " " : ""}<a href="${escapeHtml(child.href)}">${escapeHtml(page ? `[${label}]` : label)}</a>`;
+        plain += page ? ` [${label}]` : `${label} (${child.href})`;
+        return;
+      }
+      const inner = inline(child);
+      const wrap = { strong: "strong", b: "strong", em: "em", i: "em", code: "code" }[tag];
+      html += wrap ? `<${wrap}>${inner.html}</${wrap}>` : inner.html;
+      plain += inner.plain;
+    });
+    return { html, plain };
+  };
+  const htmlParts = [];
+  const plainParts = [];
+  content.childNodes.forEach((block) => {
+    if (block.nodeType === Node.TEXT_NODE) {
+      if (block.textContent.trim()) {
+        htmlParts.push(`<p>${escapeHtml(block.textContent.trim())}</p>`);
+        plainParts.push(block.textContent.trim());
+      }
+      return;
+    }
+    if (block.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = block.tagName.toLowerCase();
+    if (tag === "ul" || tag === "ol") {
+      const items = [...block.children].map((li, index) => ({ ...inline(li), index }));
+      htmlParts.push(`<${tag}>${items.map((item) => `<li>${item.html.trim()}</li>`).join("")}</${tag}>`);
+      plainParts.push(items.map((item) => `${tag === "ol" ? `${item.index + 1}.` : "•"} ${item.plain.trim()}`).join("\n"));
+    } else if (/^h[1-6]$/.test(tag)) {
+      const heading = inline(block);
+      htmlParts.push(`<h3>${heading.html.trim()}</h3>`);
+      plainParts.push(heading.plain.trim());
+    } else {
+      const paragraph = inline(block);
+      htmlParts.push(`<p>${paragraph.html.trim()}</p>`);
+      plainParts.push(paragraph.plain.trim());
+    }
+  });
+  const plain = plainParts.filter(Boolean).join("\n\n").replace(/ {2,}/g, " ").replace(/[ \t]+\n/g, "\n").trim();
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:11pt;line-height:1.5">${htmlParts.join("").replace(/ {2,}/g, " ")}</div>`;
+  return { html, plain: plain || (content.textContent || "").trim() };
+}
+
 function copyButton(content) {
   const button = document.createElement("button");
   button.className = "copy-button";
@@ -980,12 +1041,23 @@ function copyButton(content) {
   button.textContent = "⧉ Copy";
   button.setAttribute("aria-label", "Copy this answer");
   button.addEventListener("click", () => {
-    const text = (content.innerText || content.textContent || "").replace(/\s*↗/g, "").trim();
+    const { html, plain } = clipboardFormats(content);
+    const text = plain;
     const done = (label) => {
       button.textContent = label;
       window.setTimeout(() => { button.textContent = "⧉ Copy"; }, 1600);
     };
-    if (navigator.clipboard && window.isSecureContext) {
+    if (navigator.clipboard && window.isSecureContext && window.ClipboardItem) {
+      // Formatted for Word, Docs, Gmail, Notion; structured text for plain editors.
+      const item = new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      });
+      navigator.clipboard.write([item]).then(
+        () => done("✓ Copied"),
+        () => navigator.clipboard.writeText(plain).then(() => done("✓ Copied"), () => done("Copy failed")),
+      );
+    } else if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(() => done("✓ Copied"), () => done("Copy failed"));
     } else {
       const area = document.createElement("textarea");
