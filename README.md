@@ -14,14 +14,21 @@ assistant questions that it answers with page-level citations.
 - **Suggested questions:** the frequently asked questions, including "Can you
   summarize Priyojit's resume?", have stored, cited answers built from the resume.
   These answers are served instantly, without the model, and don't count towards
-  the session's questions. Three of them cover details Priyojit shared beyond
-  the resume (1.5 years as a tech lead managing teams of 7+, agile and sprint
-  planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI solution building,
-  end-to-end pipelines and teams, integration layers such as MCP and A2A,
-  self-driven projects with CI/CD and cyber security, a 60-day negotiable
-  notice period, the nine domains on the home page including financial services,
-  AI red teaming, cyber security and web penetration testing, and Microsoft
-  Foundry). A test keeps the stored domains answer in step with the domain cards. These are labelled as not from the resume and carry no citations.
+  the session's questions. Five of them cover details Priyojit shared beyond
+  the resume: 1.5 years as a tech lead managing teams of 7+, agile and sprint
+  planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI
+  solution building, end-to-end pipelines and teams, integration layers such as
+  MCP and A2A, self-driven projects with CI/CD and cyber security, a 60-day
+  negotiable notice period, the nine domains on the home page, and Microsoft
+  Foundry. These are labelled as not from the resume and carry no citations.
+- **Skills and domains:** "Models & platforms" includes Microsoft Foundry. "Domains
+  worked on" shows nine cards, each with a line symbol: construction, software
+  delivery, procurement, oil and gas, enterprise knowledge (all from the resume
+  projects), plus financial services, AI red teaming, cyber security and web
+  penetration testing. Domain questions get a stored answer even when misspelled
+  ("finansial", "constrution", "penetraton testing") or asked as an industry ("oil
+  and gas", "procurement"); questions about a specific project still go to the
+  agent for a cited answer. A test keeps the stored answer in step with the cards.
 - **Spelling mistakes:** questions like "whats his notise period" or "sumarize the
   resume" are corrected against the FAQ vocabulary before matching. The stored
   answers are also appended to the agent system prompt (generated from
@@ -447,6 +454,9 @@ defaults above. Lower `MEMORY_SOFT_LIMIT_MB` if you still see restarts.
   180 days.
 - **Web security:** CSP, COOP/COEP/CORP and CSRF tokens on admin forms. CORS is
   same-origin by default. `/docs` and the OpenAPI schema are disabled.
+- **Model details are not published:** there is no `/api/models` endpoint and the
+  page doesn't name the provider or models behind the assistant (a test checks
+  the page and `app.js`). They are set only through environment variables.
 - **No HTML injection, no console output:** the frontend sets text only with
   `textContent` (no `innerHTML`, `eval`, `document.write`), server HTML is
   escaped, and the CSP forbids inline scripts. There are no `console.*` calls;
