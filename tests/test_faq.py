@@ -1,4 +1,13 @@
-from app.faq import FAQS, find_faq, normalize_question
+import pytest
+
+from app.faq import (
+    FAQS,
+    LEADERSHIP_FAQ,
+    NOTICE_PERIOD_FAQ,
+    PROFILE_FAQ,
+    find_faq,
+    normalize_question,
+)
 
 
 def test_question_normalization_ignores_case_and_punctuation() -> None:
@@ -48,3 +57,147 @@ def test_every_suggested_question_has_a_prebuilt_answer() -> None:
 def test_previous_work_history_and_education_questions_still_match() -> None:
     assert find_faq("Where has Priyojit worked?") is not None
     assert find_faq("What is Priyojit's education?") is not None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What is his notice period?",
+        "What is Priyojit's notice period?",
+        "When can he join?",
+        "How soon can Priyojit start?",
+    ],
+)
+def test_notice_period_is_60_days_and_negotiable(question: str) -> None:
+    answer = find_faq(question)
+
+    assert answer is NOTICE_PERIOD_FAQ
+    assert "60 days" in answer.answer
+    assert "negotiable" in answer.answer
+    assert not answer.from_resume
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What does Priyojit bring beyond the resume?",
+        "Is he a good fit for a Forward Deployed Engineer role?",
+        "Does he work on side projects?",
+        "Does he manage end-to-end pipelines?",
+        "Does he understand integration layers?",
+    ],
+)
+def test_profile_details_beyond_the_resume(question: str) -> None:
+    answer = find_faq(question)
+
+    assert answer is PROFILE_FAQ
+    for detail in ("Forward Deployed Engineer", "MCP", "A2A", "CI/CD", "cyber security"):
+        assert detail in answer.answer
+    assert "[S" not in answer.answer
+    assert not answer.from_resume
+
+
+@pytest.mark.parametrize(
+    "question", ["How does he use CI/CD?", "What cyber security controls does he use?"]
+)
+def test_resume_backed_topics_are_not_hijacked_by_profile_notes(question: str) -> None:
+    assert find_faq(question) is not PROFILE_FAQ
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What tech lead and team management experience does Priyojit have?",
+        "Has he managed teams?",
+        "Has he led a team before?",
+        "Does he have leadership experience?",
+        "What is his team size?",
+        "Does he know agile and sprint planning?",
+        "Does he understand the RFP and RFQ process?",
+    ],
+)
+def test_tech_lead_and_management_experience(question: str) -> None:
+    answer = find_faq(question)
+
+    assert answer is LEADERSHIP_FAQ
+    for detail in ("1.5 years", "7 or more", "agile", "sprint planning", "RFP and RFQ"):
+        assert detail in answer.answer
+    assert not answer.from_resume
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Tell me about his Agentic RFP/RFQ intelligence system", "What AI initiatives does he lead?"],
+)
+def test_resume_project_questions_still_reach_the_resume(question: str) -> None:
+    assert find_faq(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Is he an FDE?",
+        "Has he worked as an F.D.E.?",
+        "Is he a forward-deployed engineer?",
+        "Would he fit a Forward Deployed Engineer role?",
+        "fde experience",
+    ],
+)
+def test_fde_and_forward_deployed_engineer_are_the_same(question: str) -> None:
+    assert find_faq(question) is PROFILE_FAQ
+
+
+def test_system_prompt_treats_fde_and_forward_deployed_engineer_as_one_role() -> None:
+    from pathlib import Path
+
+    prompt = Path("prompts/resume_assistant.md").read_text(encoding="utf-8")
+
+    assert '"FDE"' in prompt
+    assert "Forward Deployed Engineer" in prompt
+    assert "mean the same role" in prompt
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("whats his notise period", "NOTICE"),
+        ("is he a foward deployed engneer", "PROFILE"),
+        ("does he know agle and sprnt planing", "LEADERSHIP"),
+        ("Wat are his skils?", "SKILLS"),
+    ],
+)
+def test_misspelled_questions_still_match_stored_answers(question: str, expected: str) -> None:
+    targets = {
+        "NOTICE": NOTICE_PERIOD_FAQ,
+        "PROFILE": PROFILE_FAQ,
+        "LEADERSHIP": LEADERSHIP_FAQ,
+        "SKILLS": FAQS[2],
+    }
+    assert find_faq(question) is targets[expected]
+
+
+def test_spelling_correction_keeps_unknown_words() -> None:
+    from app.faq import correct_spelling
+
+    assert correct_spelling("sumarize the resume") == "summarize the resume"
+    assert correct_spelling("What is the weather today?") == "what is the weather today"
+
+
+def test_misspelled_salary_question_is_deferred() -> None:
+    from app.conversation import PERSONAL_TOPIC_ANSWER, personal_topic_response
+
+    assert personal_topic_response("what is his salery?") == PERSONAL_TOPIC_ANSWER
+
+
+def test_faq_prompt_section_lists_every_stored_answer() -> None:
+    from app.agent import load_resume_system_prompt
+    from app.faq import PROFILE_NOTE_IDS, faq_prompt_section
+
+    section = faq_prompt_section()
+    for item in FAQS:
+        assert item.question in section
+    for note_id in PROFILE_NOTE_IDS:
+        assert f"[{note_id}]" in section
+    assert "60 days" in section
+    assert "[S1]" not in section  # resume answers must still be cited from search
+    assert load_resume_system_prompt().endswith(section)

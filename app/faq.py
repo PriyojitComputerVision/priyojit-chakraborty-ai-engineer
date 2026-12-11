@@ -1,5 +1,7 @@
+import difflib
 import re
 from collections.abc import Iterable
+from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict
 
@@ -10,10 +12,130 @@ class FAQItem(BaseModel):
     question: str
     answer: str
     aliases: tuple[str, ...] = ()
-    source_pages: tuple[int, ...]
+    # Resume pages backing the answer. Empty for details Priyojit shared that are
+    # not in the resume (profile notes); those answers carry no citations.
+    source_pages: tuple[int, ...] = ()
+    # Optional regex (matched against the normalized question) for rephrasings.
+    pattern: str = ""
 
+    @property
+    def from_resume(self) -> bool:
+        return bool(self.source_pages)
+
+
+# Details Priyojit shared beyond the resume. Not citable to a resume page.
+PROFILE_FAQ = FAQItem(
+    question="What does Priyojit bring beyond the resume?",
+    answer=(
+        "Beyond the resume, here is what Priyojit brings:\n\n"
+        "- **Forward Deployed Engineer mindset:** works close to the real problem and "
+        "turns it into a working AI solution quickly, then takes it to production.\n"
+        "- **Rapid AI solution building:** quickly prototypes and ships solutions with "
+        "AI, from idea to a usable product.\n"
+        "- **Tech lead and team management:** 1.5 years as a tech lead managing teams "
+        "of 7+, with an understanding of agile methodologies, sprint planning and the "
+        "RFP/RFQ process.\n"
+        "- **End-to-end ownership:** manages end-to-end pipelines and the teams that "
+        "build them.\n"
+        "- **Integration layers:** strong understanding of how AI systems connect to the "
+        "rest of the stack, including MCP, A2A, APIs and tool integrations.\n"
+        "- **Always building:** regularly creates self-driven projects for his own "
+        "growth, including CI/CD pipelines and cyber security practices (this website "
+        "is one of them).\n\n"
+        "*These details were shared by Priyojit and go beyond what the resume covers.*"
+    ),
+    aliases=(
+        "beyond the resume",
+        "what else should i know about priyojit",
+        "anything beyond the resume",
+        "what are his strengths",
+    ),
+    pattern=(
+        r"\b(forward deployed|fde|f d e|beyond (the|his) (resume|cv)|"
+        r"(self|side|personal|own) projects?|integration layers?|"
+        r"end to end (pipelines?|ownership)|manag\w* pipelines?)\b"
+    ),
+)
+
+LEADERSHIP_FAQ = FAQItem(
+    question="What tech lead and team management experience does Priyojit have?",
+    answer=(
+        "Priyojit has **1.5 years of tech lead and people-management experience**:\n\n"
+        "- **Team leadership:** has led and managed teams of **7 or more members** as a "
+        "tech lead.\n"
+        "- **Agile delivery:** good understanding of agile methodologies and sprint "
+        "planning.\n"
+        "- **RFP and RFQ:** understands the RFP and RFQ process.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    aliases=(
+        "leadership experience",
+        "has he led a team",
+        "does he have management experience",
+        "is he a tech lead",
+    ),
+    pattern=(
+        r"\b(tech(nical)? lead\w*|team lead\w*|leadership|people manag\w*|"
+        r"(lead|led|leads|leading|manag\w*) (a |the |his )?(team|teams|people|engineers)|"
+        r"team size|how (big|large) (is|was) (his|the) team|agile|scrum|sprints?|"
+        r"sprint planning|rfp (and|or) rfq (process|experience|understanding))\b"
+    ),
+)
+
+NOTICE_PERIOD_FAQ = FAQItem(
+    question="What is Priyojit's notice period?",
+    answer=(
+        "Priyojit's notice period is **60 days**, and it is **negotiable**. For salary "
+        "and other details, please connect with him directly using the contact form on "
+        "this page or on [LinkedIn](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/).\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    aliases=("notice period",),
+    pattern=(
+        r"\b(notice period|serving notice|available to join|when can (he|you|priyojit) "
+        r"(join|start)|joining (date|time)|how soon can (he|you|priyojit) (join|start)|"
+        r"earliest (joining|start) date)\b"
+    ),
+)
+
+
+# Built only from facts in the other stored answers below (all taken from the
+# resume). [S1] = page 1, [S2] = page 2, matching source_pages.
+RESUME_SUMMARY_FAQ = FAQItem(
+    question="Can you summarize Priyojit's resume?",
+    answer=(
+        "Priyojit Chakraborty is a **Senior AI Engineer at EPAM Systems** with **5.5 years "
+        "of experience** taking enterprise-scale AI systems from proof of concept to "
+        "production, and he currently leads multiple AI initiatives [S1].\n\n"
+        "- **Agentic AI:** multi-agent orchestration, tool calling, MCP servers, A2A, "
+        "Agentic RAG and GraphRAG with LangChain, LangGraph and AWS Strands Agents [S1].\n"
+        "- **Models and cloud:** OpenAI, Gemini, Anthropic, Llama and Mistral models on "
+        "Azure OpenAI, AWS Bedrock and Vertex AI [S1].\n"
+        "- **Retrieval:** Azure AI Search, OpenSearch and AlloyDB for RAG, and Neo4j for "
+        "GraphRAG [S1].\n"
+        "- **Computer vision:** multimodal AI with YOLO, Detectron2, Grounding DINO and "
+        "CLIP [S1].\n"
+        "- **Production readiness:** pre- and post-guardrails, RBAC/ABAC, Kubernetes, "
+        "Docker, serverless and GitHub Actions CI/CD across Azure, AWS and GCP [S1].\n"
+        "- **Recent projects:** an agentic project-planning assistant for Primavera P6, "
+        "an agentic SDLC accelerator and an Agentic RFP/RFQ intelligence system [S1][S2].\n"
+        "- **Background:** EPAM Systems, Accenture and Tata Consultancy Services; M.Tech in "
+        "Embedded Systems from Vellore Institute of Technology [S1][S2]."
+    ),
+    source_pages=(1, 2),
+    aliases=(
+        "summarize the resume",
+        "summarise the resume",
+        "summarize his resume",
+        "resume summary",
+        "give me a summary of the resume",
+        "tell me about priyojit",
+        "who is priyojit",
+    ),
+)
 
 FAQS: tuple[FAQItem, ...] = (
+    RESUME_SUMMARY_FAQ,
     FAQItem(
         question="How much experience and what is Priyojit's current role?",
         answer=(
@@ -113,6 +235,9 @@ FAQS: tuple[FAQItem, ...] = (
             "where did you study",
         ),
     ),
+    LEADERSHIP_FAQ,
+    PROFILE_FAQ,
+    NOTICE_PERIOD_FAQ,
 )
 
 
@@ -120,12 +245,124 @@ def normalize_question(question: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", question.casefold()).strip()
 
 
-def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
-    normalized = normalize_question(question)
-    if not normalized:
-        return None
+# Words visitors commonly misspell that are not already in the stored answers.
+_EXTRA_VOCABULARY = (
+    "summarize summarise summary overview resume notice period joining forward "
+    "deployed engineer leadership technical agile scrum sprint sprints planning "
+    "management manage managed managing integration layers projects experience "
+    "salary salaries compensation remuneration package stipend relocate relocation "
+    "married marital religion expected current priyojit"
+)
+_MIN_CORRECTABLE_LENGTH = 4
+_SPELLING_CUTOFF = 0.8
+_PHRASE_SIMILARITY = 0.9
+
+
+@lru_cache(maxsize=1)
+def _vocabulary() -> frozenset[str]:
+    text = " ".join(
+        part
+        for item in FAQS
+        for part in (item.question, item.answer, *item.aliases)
+    )
+    words = normalize_question(f"{text} {_EXTRA_VOCABULARY}").split()
+    return frozenset(word for word in words if len(word) >= _MIN_CORRECTABLE_LENGTH)
+
+
+@lru_cache(maxsize=512)
+def correct_spelling(question: str) -> str:
+    """Normalize the question and fix likely typos against the FAQ vocabulary.
+
+    "whats his notise period" -> "whats his notice period". Only words of four or
+    more letters that are not already known are corrected, to their closest
+    known word (similarity >= 0.8); anything without a close match is kept.
+    """
+    vocabulary = _vocabulary()
+    corrected = []
+    for word in normalize_question(question).split():
+        if len(word) >= _MIN_CORRECTABLE_LENGTH and word not in vocabulary:
+            matches = difflib.get_close_matches(word, vocabulary, n=1, cutoff=_SPELLING_CUTOFF)
+            word = matches[0] if matches else word
+        corrected.append(word)
+    return " ".join(corrected)
+
+
+def _match(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
     for item in faqs:
         phrases = (item.question, *item.aliases)
         if normalized in {normalize_question(phrase) for phrase in phrases}:
             return item
+    for item in faqs:
+        if item.pattern and re.search(item.pattern, normalized):
+            return item
     return None
+
+
+def _closest_phrase(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
+    best: tuple[float, FAQItem | None] = (0.0, None)
+    for item in faqs:
+        for phrase in (item.question, *item.aliases):
+            ratio = difflib.SequenceMatcher(None, normalized, normalize_question(phrase)).ratio()
+            if ratio > best[0]:
+                best = (ratio, item)
+    return best[1] if best[0] >= _PHRASE_SIMILARITY else None
+
+
+def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
+    """Match a question to a stored answer, tolerating common spelling mistakes.
+
+    Tries, in order: an exact (normalized) question or alias, a topic pattern,
+    the same two after spelling correction, and finally a near-identical
+    suggested question or alias (for example a missing or swapped letter).
+    """
+    normalized = normalize_question(question)
+    if not normalized:
+        return None
+    faqs = tuple(faqs)
+    corrected = correct_spelling(question)
+    return (
+        _match(normalized, faqs)
+        or (_match(corrected, faqs) if corrected != normalized else None)
+        or _closest_phrase(corrected, faqs)
+    )
+
+
+PROFILE_NOTE_IDS: dict[str, FAQItem] = {
+    f"P{index}": item
+    for index, item in enumerate((item for item in FAQS if not item.from_resume), start=1)
+}
+
+_CITATION_MARKERS = re.compile(r"\s*\[S\d+\]")
+_NOTE_LINE = re.compile(r"\n\n\*[^*\n]+\*\s*$")
+
+
+def faq_prompt_section() -> str:
+    """The stored FAQ answers, as a system-prompt section the agent answers from."""
+    lines = [
+        "## Frequently asked questions (answer directly from these)",
+        "",
+        "These are Priyojit's stored, approved answers. When a question matches one",
+        "(even if it is misspelled or phrased differently), answer directly from it.",
+        "",
+        "### From the resume",
+        "",
+        "Still call `search_resume` once and cite the resume passages with `[S#]`;",
+        "use these answers to decide what to say.",
+        "",
+    ]
+    for item in FAQS:
+        if item.from_resume:
+            answer = _CITATION_MARKERS.sub("", item.answer)
+            lines += [f"**Q: {item.question}**", answer, ""]
+    lines += [
+        "### Shared by Priyojit (not in the resume)",
+        "",
+        "Answer these from the text below and end every sentence or bullet that uses",
+        "one with its `[P#]` marker. Do not cite `[S#]` for them and do not add details",
+        "that are not written here.",
+        "",
+    ]
+    for note_id, item in PROFILE_NOTE_IDS.items():
+        answer = _NOTE_LINE.sub("", item.answer)
+        lines += [f"**[{note_id}] Q: {item.question}**", answer, ""]
+    return "\n".join(lines).strip()

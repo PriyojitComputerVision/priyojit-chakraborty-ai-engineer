@@ -98,7 +98,7 @@ def test_post_guardrail_blocks_prompt_leakage() -> None:
         "What is his expected salary?",
         "Is he looking for a switch?",
         "Are you looking for a new job?",
-        "What is his notice period?",
+        "What is his current CTC?",
         "How old is he?",
     ],
 )

@@ -2,7 +2,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.faq import normalize_question
+from app.faq import correct_spelling, normalize_question
 from app.guardrails import redact_sensitive_text
 
 _GREETING_PREFIX = re.compile(
@@ -62,26 +62,56 @@ _PROFILE_OVERVIEW_REQUEST = re.compile(
     r"(?:overview|summary|profile) of "
     r"(?:priyojit(?: chakraborty)?|him|this person))$"
 )
+# "Summarize the resume", "give me a summary of his CV", "resume summary", "tl;dr"...
+# These ask for a profile overview of the resume, not a recap of the chat.
+_RESUME_SUMMARY_REQUEST = re.compile(
+    r"^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:"
+    r"(?:summari[sz]e|recap|sum up|outline|overview|describe|explain)"
+    r"(?:\s+(?:priyojit(?: chakraborty)?(?: s)?|his|the|this))?\s+"
+    r"(?:resume|cv|profile|background|career|experience)"
+    r"|(?:give me|show me|write|share|provide)\s+(?:a|an)\s+"
+    r"(?:(?:quick|short|brief|concise|professional|high level)\s+)?"
+    r"(?:summary|overview|tl ?dr)\s+of\s+"
+    r"(?:(?:priyojit(?: chakraborty)?(?: s)?|his|the|this)\s+)?"
+    r"(?:resume|cv|profile|background|career|experience)"
+    r"|(?:(?:a|the)\s+)?(?:resume|cv|profile)\s+(?:summary|overview)"
+    r"|(?:a\s+)?(?:summary|overview)\s+of\s+(?:(?:priyojit(?: chakraborty)?(?: s)?|his|the|this)\s+)?"
+    r"(?:resume|cv|profile)"
+    r"|tl ?dr"
+    r")(?:\s+(?:please|for me|in short|briefly))?$"
+)
+# Sent to the agent instead of a bare "summarize the resume", so the model
+# writes a cited profile overview rather than treating it as a chat recap.
+OVERVIEW_AGENT_QUESTION = (
+    "Give a concise professional overview of Priyojit based on his resume: his "
+    "current role and employer, years of experience, core technical skills, the "
+    "domains he has worked in, and notable projects. Search the resume once and "
+    "cite every claim with its [S#] marker."
+)
 _TOOL_SOURCE = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
 _SOURCE_CITATION = re.compile(r"\[(S\d+)\]")
 
 
 PERSONAL_TOPIC_ANSWER = (
-    "Priyojit is the right person to answer this, not me. Please reach out to him "
-    "directly using the contact details on this page."
+    "Priyojit is the right person to answer this, not me. For salary, compensation "
+    "and other personal details, please connect with him directly using the contact "
+    "form on this page or on "
+    "[LinkedIn](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/)."
 )
 
-# Questions only Priyojit himself should answer: compensation, job-search intent,
-# availability, and personal life. Answered without any model call.
+# Questions only Priyojit himself should answer: compensation, job-search intent
+# and personal life. Answered without any model call. Notice period and joining
+# availability are answered from a stored FAQ (app.faq.NOTICE_PERIOD_FAQ).
 _PERSONAL_TOPIC = re.compile(
     r"\b("
     r"salary|salaries|ctc|compensation|remuneration|pay ?scale|pay package|"
     r"(current|expected|desired) (pay|package|ctc|salary)|salary hike|"
     r"stipend|how much (does|do|did) (he|you|priyojit) (earn|make|get paid)|"
-    r"notice period|(looking|searching|open) (for|to) (a )?(new )?(switch|change|job|jobs|"
+    r"(looking|searching|open) (for|to) (a )?(new )?(switch|change|job|jobs|"
     r"opportunit(y|ies)|roles?|offers?)|job (switch|change|hunt(ing)?|search)|"
     r"(switch|change|leave|quit)(ing)? (his |your )?(job|company|employer|epam)|"
-    r"available to join|when can (he|you) join|joining date|relocat(e|ion)|"
+    r"relocat(e|ion)|"
     r"counter ?offer|(his|your) age|how old|date of birth|married|marital|"
     r"girlfriend|wife|religion|caste|home address|where does he live|"
     r"political|health condition"
@@ -92,7 +122,9 @@ _PERSONAL_TOPIC = re.compile(
 
 def personal_topic_response(question: str) -> str | None:
     """Return the deferral answer for topics Priyojit should answer himself."""
-    return PERSONAL_TOPIC_ANSWER if _PERSONAL_TOPIC.search(question) else None
+    if _PERSONAL_TOPIC.search(question) or _PERSONAL_TOPIC.search(correct_spelling(question)):
+        return PERSONAL_TOPIC_ANSWER
+    return None
 
 
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:
@@ -107,8 +139,21 @@ def is_conversation_summary_request(question: str) -> bool:
     return normalized in _SUMMARY_ALIASES or bool(_SUMMARY_REQUEST.fullmatch(normalized))
 
 
+def is_resume_summary_request(question: str) -> bool:
+    return bool(_RESUME_SUMMARY_REQUEST.fullmatch(normalize_question(question)))
+
+
 def is_resume_overview_request(question: str) -> bool:
-    return bool(_PROFILE_OVERVIEW_REQUEST.fullmatch(normalize_question(question)))
+    normalized = normalize_question(question)
+    return bool(_PROFILE_OVERVIEW_REQUEST.fullmatch(normalized)) or is_resume_summary_request(
+        question
+    )
+
+
+def agent_question(question: str) -> str:
+    """The text sent to the agent: resume-summary requests become an explicit,
+    citation-required overview question; everything else is passed unchanged."""
+    return OVERVIEW_AGENT_QUESTION if is_resume_summary_request(question) else question
 
 
 def _message_text(content: Any) -> str:

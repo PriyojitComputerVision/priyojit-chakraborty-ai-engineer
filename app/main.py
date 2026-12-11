@@ -68,8 +68,10 @@ from app.contact import (
     store_contact_message,
 )
 from app.conversation import (
+    agent_question,
     is_conversation_summary_request,
     is_resume_overview_request,
+    is_resume_summary_request,
     personal_topic_response,
     prepare_conversational_message,
     summarize_conversation,
@@ -84,9 +86,24 @@ from app.embeddings import (
     EmbeddingResponseError,
     OpenRouterEmbeddings,
 )
-from app.faq import FAQS, FAQItem, normalize_question
+from app.faq import (
+    FAQS,
+    PROFILE_NOTE_IDS,
+    RESUME_SUMMARY_FAQ,
+    FAQItem,
+    correct_spelling,
+    find_faq,
+    normalize_question,
+)
+
+FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
+PROFILE_FAQ_STEP = (
+    "This is one of the frequently asked questions, answered with details Priyojit "
+    "shared himself."
+)
 from app.guardrails import (
     BLOCKED_INPUT_ANSWER,
+    PROFILE_NOTE_FOOTER,
     TOOL_SOURCE_PATTERN,
     UNSUPPORTED_ANSWER,
     enforce_resume_citations,
@@ -463,6 +480,36 @@ def _release_session_call(session: dict[str, Any], session_id: str) -> None:
         session["chat_calls_used"] = used
 
 
+def _faq_answer(
+    question: str,
+) -> tuple[str, list[dict[str, int | str]], str] | None:
+    """A stored answer for a suggested question (no model call).
+
+    Matches the suggested questions, their listed rephrasings and patterns, and
+    any "summarize the resume" style request. Resume answers cite their stored
+    pages; profile notes Priyojit shared (not in the resume) carry no citations.
+    Returns (answer, sources, thought-process step text).
+    """
+    item = find_faq(question)
+    if item is None and (
+        is_resume_summary_request(question)
+        or is_resume_summary_request(correct_spelling(question))
+    ):
+        item = RESUME_SUMMARY_FAQ
+    if item is None:
+        return None
+    if not item.from_resume:
+        return item.answer, [], PROFILE_FAQ_STEP
+    sources: list[dict[str, int | str]] = [
+        {"id": f"S{index}", "page": page, "url": f"/api/resume/page/{page}"}
+        for index, page in enumerate(item.source_pages, start=1)
+    ]
+    answer = item.answer
+    if "[S" not in answer:  # answers without inline markers cite all their pages
+        answer = f"{answer} " + "".join(f"[{source['id']}]" for source in sources)
+    return answer, sources, FAQ_STEP
+
+
 def _agent_answer(
     agent: Any,
     question: str,
@@ -580,14 +627,14 @@ def _extract_agent_answer(
         content = getattr(message, "content", None)
         if getattr(message, "type", None) == "ai" and content:
             if isinstance(content, str):
-                return enforce_resume_citations(content, tool_results)
+                return enforce_resume_citations(content, tool_results, PROFILE_NOTE_IDS)
             if isinstance(content, list):
                 answer = "".join(
                     block.get("text", "")
                     for block in content
                     if isinstance(block, dict) and block.get("type") == "text"
                 )
-                return enforce_resume_citations(answer, tool_results)
+                return enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)
     return UNSUPPORTED_ANSWER, []
 
 
@@ -989,6 +1036,20 @@ def _answer_chat(
             calls_remaining=calls_remaining,
         )
 
+    faq = _faq_answer(safe_question)
+    if faq is not None:
+        # Stored answer: no model call, so the visitor keeps this question.
+        _release_session_call(http_request.session, session_id)
+        _audit_request(http_request, settings, principal, "resume_chat", "faq_answered")
+        return ChatResponse(
+            answer=faq[0],
+            sources=faq[1],
+            cached=True,
+            cache_type="faq",
+            calls_remaining=calls_remaining + 1,
+            steps=[AgentStep(stage="cache", detail=faq[2])],
+        )
+
     if is_conversation_summary_request(safe_question):
         answer, sources = _conversation_summary(session_id)
         _audit_request(
@@ -1105,7 +1166,7 @@ def _answer_chat(
             )
 
         agent = _get_resume_agent(settings, embeddings)
-        answer, sources = _agent_answer(agent, safe_question, session_id, principal)
+        answer, sources = _agent_answer(agent, agent_question(safe_question), session_id, principal)
         if sources and not decision.contextual:
             cache.store(safe_question, answer, query_vector, sources)
         _audit_request(
@@ -1284,6 +1345,21 @@ async def chat_stream(websocket: WebSocket) -> None:
         await send_complete(deferral, cached=True, cache_type="deferral")
         return
 
+    faq = _faq_answer(safe_question)
+    if faq is not None:
+        # Stored answer: no model call, so the visitor keeps this question.
+        _release_session_call(websocket.session, session_id)
+        calls_remaining += 1
+        _audit_request(websocket, settings, VISITOR, "resume_chat", "faq_answered")
+        await send_complete(
+            faq[0],
+            sources=faq[1],
+            cached=True,
+            cache_type="faq",
+            steps=[AgentStep(stage="cache", detail=faq[2])],
+        )
+        return
+
     if is_conversation_summary_request(safe_question):
         answer, sources = await _async_conversation_summary(session_id)
         _audit_request(
@@ -1403,7 +1479,11 @@ def _blocked_detail(reasons: Sequence[str]) -> str:
         "jailbreak": "prompt-injection / jailbreak pattern",
     }
     found = sorted({labels.get(reason.split(":")[0], reason) for reason in reasons})
-    return "Input guardrail blocked the request: " + ", ".join(found) + "."
+    return (
+        "This message looks like an attempt to change how the assistant works ("
+        + ", ".join(found)
+        + "), so it was set aside."
+    )
 
 
 async def _handle_chat_record(record: Record) -> None:
@@ -1464,7 +1544,9 @@ async def _run_chat_job(job: ChatJob) -> None:
     redacted = ", ".join(f"{count} {kind.replace('_', ' ')}" for kind, count in job.redactions.items())
     await step(
         "guardrails",
-        f"Input screened; redacted {redacted}." if redacted else "Input screened: no PII or injection found.",
+        f"Checked your message and removed {redacted} to keep it private."
+        if redacted
+        else "Checked your message: all clear.",
     )
     try:
         embeddings = OpenRouterEmbeddings(
@@ -1490,8 +1572,7 @@ async def _run_chat_job(job: ChatJob) -> None:
         if not decision.related:
             await step(
                 "scope",
-                f"Relevance {decision.max_similarity:.2f} is below "
-                f"{settings.resume_relevance_threshold:.2f}: not a resume question.",
+                "This doesn't look like a question about Priyojit's resume.",
             )
             _audit_request(
                 connection,
@@ -1508,9 +1589,9 @@ async def _run_chat_job(job: ChatJob) -> None:
             return
         await step(
             "scope",
-            "Follow-up resolved with the previous question; in scope."
+            "Read this as a follow-up to your previous question."
             if decision.contextual
-            else f"Resume question (relevance {decision.max_similarity:.2f}).",
+            else "This is a question about Priyojit's resume.",
         )
 
         cache_key = normalize_question(safe_question)
@@ -1518,7 +1599,7 @@ async def _run_chat_job(job: ChatJob) -> None:
             ANSWER_CACHE.ttl_seconds = settings.answer_cache_ttl_seconds
             exact_hit = ANSWER_CACHE.get(cache_key)
             if exact_hit is not None:
-                await step("cache", "Answered from the TTL answer cache (same question).")
+                await step("cache", "This was asked recently, so here's the answer straight away.")
                 _audit_request(
                     connection, settings, VISITOR, "resume_chat", "answer_cache_hit",
                     {"calls_remaining": calls_remaining},
@@ -1534,7 +1615,7 @@ async def _run_chat_job(job: ChatJob) -> None:
         )
         if cache_hit is not None:
             cached_answer, cached_sources = cache_hit
-            await step("cache", "Answered from the semantic cache (similar question).")
+            await step("cache", "A similar question was answered earlier, so here's that answer straight away.")
             ANSWER_CACHE.set(cache_key, (cached_answer, cached_sources))
             _audit_request(
                 connection,
@@ -1546,7 +1627,6 @@ async def _run_chat_job(job: ChatJob) -> None:
             )
             await complete(cached_answer, cached_sources, cached=True, cache_type="semantic")
             return
-        await step("cache", "No cached answer; asking the agent.")
 
         if not await run_in_threadpool(
             reserve_daily_call,
@@ -1565,7 +1645,7 @@ async def _run_chat_job(job: ChatJob) -> None:
         config = {"configurable": {"thread_id": job.session_id}}
         drafting_announced = False
         async for mode, payload in agent.astream(
-            {"messages": [{"role": "user", "content": safe_question}]},
+            {"messages": [{"role": "user", "content": agent_question(safe_question)}]},
             config=config,
             context=ResumeAgentContext(principal=VISITOR),
             stream_mode=["messages", "updates"],
@@ -1581,20 +1661,24 @@ async def _run_chat_job(job: ChatJob) -> None:
             if text:
                 if not drafting_announced:
                     drafting_announced = True
-                    await step("draft", "Writing the answer from the retrieved evidence.")
+                    await step("draft", "Writing the answer from what the resume says.")
                 await job.reply.put(ChatStreamToken(text=text).model_dump())
 
         state = await agent.aget_state(config)
         answer, sources = _extract_agent_answer(state.values.get("messages", []))
         if sources:
+            pages = sorted({int(source["page"]) for source in sources})
             await step(
                 "verify",
-                "Citations verified against the search results: "
-                + ", ".join(f"[{source['id']}] p.{source['page']}" for source in sources)
-                + ".",
+                f"Double-checked every point against the resume ({_page_phrase(pages)}).",
             )
+        elif answer.endswith(PROFILE_NOTE_FOOTER):
+            await step("verify", PROFILE_FAQ_STEP)
         else:
-            await step("verify", "Citations could not be verified; the draft was withheld.")
+            await step(
+                "verify",
+                "Couldn't back this up with the resume, so I won't guess.",
+            )
         if sources and not decision.contextual:
             ANSWER_CACHE.set(cache_key, (answer, sources))
             await run_in_threadpool(
@@ -1662,6 +1746,14 @@ def _chunk_text(content: Any) -> str:
     return ""
 
 
+def _page_phrase(pages: Sequence[int]) -> str:
+    """'page 2', 'pages 1 and 2', 'pages 1, 2 and 3'."""
+    labels = [str(page) for page in pages]
+    if len(labels) == 1:
+        return f"page {labels[0]}"
+    return f"pages {', '.join(labels[:-1])} and {labels[-1]}"
+
+
 def _agent_update_steps(payload: Any) -> list[tuple[str, str]]:
     """Turn LangGraph node updates into user-facing thought-process steps."""
     steps: list[tuple[str, str]] = []
@@ -1674,25 +1766,27 @@ def _agent_update_steps(payload: Any) -> list[tuple[str, str]]:
             for call in getattr(message, "tool_calls", None) or []:
                 query = str((call.get("args") or {}).get("query", "")).strip()
                 steps.append(
-                    ("search", f'Searching the resume for "{query[:120]}".' if query else "Searching the resume.")
+                    (
+                        "search",
+                        f"Looking through Priyojit's resume for “{query[:120]}”."
+                        if query
+                        else "Looking through Priyojit's resume.",
+                    )
                 )
             if getattr(message, "type", None) == "tool":
                 content = _chunk_text(getattr(message, "content", None))
                 found = TOOL_SOURCE_PATTERN.findall(content)
                 if found:
                     pages = sorted({int(page) for _, page in found})
+                    count = len(found)
+                    noun = "section" if count == 1 else "sections"
                     steps.append(
-                        (
-                            "evidence",
-                            f"Found {len(found)} passage(s) on page(s) "
-                            + ", ".join(map(str, pages))
-                            + ".",
-                        )
+                        ("evidence", f"Found {count} relevant {noun} on {_page_phrase(pages)}.")
                     )
                 elif "limit" in content.casefold():
-                    steps.append(("search", "Extra search blocked; answering from the first search."))
+                    steps.append(("search", "Already have what I need from the resume."))
                 else:
-                    steps.append(("evidence", "No relevant resume passages were found."))
+                    steps.append(("evidence", "The resume doesn't seem to cover this."))
     return steps
 
 

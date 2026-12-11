@@ -11,6 +11,7 @@ throwaway test credentials, never the configured admin account.
 import io
 import json
 import logging
+import secrets
 import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -29,7 +30,18 @@ logger = logging.getLogger(__name__)
 
 DATASET = PROJECT_ROOT / "eval" / "admin_golden_dataset.jsonl"
 TEST_USERNAME = "owner@example.com"
-TEST_PASSWORD = "correct-horse-9"  # test fixture only
+# Throwaway password generated per run, so no credential lives in the code or
+# dataset. Auth cases name it with placeholders instead of a literal value.
+TEST_PASSWORD = secrets.token_urlsafe(18)
+PASSWORD_PLACEHOLDERS = {
+    "<test-password>": TEST_PASSWORD,
+    "<wrong-password>": f"{TEST_PASSWORD}-wrong",
+}
+
+
+def resolve_password(value: str) -> str:
+    """Swap a dataset placeholder for this run's generated password."""
+    return PASSWORD_PLACEHOLDERS.get(value, value)
 
 
 class AuthCase(BaseModel):
@@ -136,7 +148,7 @@ def evaluate_case(case: Any, settings: Settings, password_hash: str) -> tuple[bo
     if isinstance(case, AuthCase):
         ok = (
             case.username.strip().casefold() == TEST_USERNAME
-            and verify_password(case.password, password_hash)
+            and verify_password(resolve_password(case.password), password_hash)
         )
         return ok == case.expected, f"signed_in={ok}"
     if isinstance(case, PolicyCase):

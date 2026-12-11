@@ -17,6 +17,7 @@ Post (model output)
 
 import re
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
@@ -24,6 +25,9 @@ CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
 SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
 TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
+# [P#] marks a sentence answered from a stored note Priyojit shared (app.faq).
+PROFILE_NOTE_PATTERN = re.compile(r"\s*\[(P\d+)\]")
+PROFILE_NOTE_FOOTER = "*Includes details shared by Priyojit that are not part of the resume.*"
 UNSUPPORTED_ANSWER = "I can't verify that from Priyojit's resume, so I can't answer it."
 BLOCKED_INPUT_ANSWER = (
     "I can't help with that request. I can answer questions about Priyojit's "
@@ -213,7 +217,15 @@ def detect_prompt_leakage(answer: str) -> bool:
 def enforce_resume_citations(
     answer: str,
     tool_results: list[str],
+    profile_note_ids: Collection[str] = frozenset(),
 ) -> tuple[str, list[dict[str, int | str]]]:
+    """Accept the answer only if every claim cites a real source.
+
+    Sources are resume passages returned by the search tool (`[S#]`) and, when
+    given, stored notes Priyojit shared (`[P#]`, see app.faq.PROFILE_NOTE_IDS).
+    Note markers are removed from the text and a footer says the answer includes
+    details that are not in the resume; they have no resume page to link to.
+    """
     if detect_prompt_leakage(answer):
         return LEAKAGE_ANSWER, []
     sources = {
@@ -222,8 +234,16 @@ def enforce_resume_citations(
         for source_id, page in TOOL_SOURCE_PATTERN.findall(result)
     }
     cited_ids = list(dict.fromkeys(SOURCE_CITATION_PATTERN.findall(answer)))
-    if not cited_ids or any(source_id not in sources for source_id in cited_ids):
+    note_ids = set(PROFILE_NOTE_PATTERN.findall(answer))
+    if not cited_ids and not note_ids:
         return UNSUPPORTED_ANSWER, []
+    if any(source_id not in sources for source_id in cited_ids) or not note_ids <= set(
+        profile_note_ids
+    ):
+        return UNSUPPORTED_ANSWER, []
+    if note_ids:
+        answer = PROFILE_NOTE_PATTERN.sub("", answer).rstrip()
+        answer = f"{answer}\n\n{PROFILE_NOTE_FOOTER}"
     answer_sources = [
         {
             "id": source_id,

@@ -174,3 +174,17 @@ def test_csp_blocks_inline_scripts() -> None:
     response = TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER})
     csp = response.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "unsafe-inline" not in csp and "unsafe-eval" not in csp
+
+
+@pytest.mark.parametrize(
+    ("pages", "expected"),
+    [([2], "page 2"), ([1, 2], "pages 1 and 2"), ([1, 2, 3], "pages 1, 2 and 3")],
+)
+def test_thought_process_page_wording(pages: list[int], expected: str) -> None:
+    assert main_module._page_phrase(pages) == expected
+
+
+def test_thought_process_has_no_cache_miss_step_or_internal_numbers() -> None:
+    source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    assert "No cached answer" not in source
+    assert "Relevance {decision" not in source and "TTL answer cache" not in source
