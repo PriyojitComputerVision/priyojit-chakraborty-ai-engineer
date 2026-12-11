@@ -339,30 +339,18 @@ def test_chat_rejects_client_supplied_session_or_resume_ids(
     assert response.status_code == 422
 
 
-def test_model_info_displays_selected_openrouter_free_models(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    settings = Settings(
-        openrouter_model="provider/chat:free",
-        embedding_model="provider/embed:free",
-        embedding_dimension=2048,
-    )
-    monkeypatch.setitem(
-        app.dependency_overrides, main_module.get_settings, lambda: settings
-    )
+def test_model_details_are_not_exposed(client: TestClient) -> None:
+    # Which models and provider power the assistant is not published: no
+    # endpoint, nothing in the page.
+    settings = main_module.get_settings()
 
-    response = client.get("/api/models")
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "provider": "OpenRouter",
-        "llm_model": "provider/chat:free",
-        "llm_free": True,
-        "embedding_model": "provider/embed:free",
-        "embedding_free": True,
-        "embedding_dimensions": 2048,
-    }
+    assert client.get("/api/models").status_code == 404
+    homepage = client.get("/").text
+    script = client.get("/static/app.js").text
+    for detail in (settings.openrouter_model, settings.embedding_model, "/api/models"):
+        assert detail not in homepage
+        assert detail not in script
+    assert "chat-models" not in homepage
 
 
 def test_citation_source_validation_rejects_non_local_resume_urls() -> None:

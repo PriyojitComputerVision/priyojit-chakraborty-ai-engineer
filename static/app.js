@@ -944,24 +944,6 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") checkIdleSession();
 });
 
-fetch("/api/models")
-  .then((response) => {
-    if (!response.ok) throw new Error("Unable to load model information.");
-    return response.json();
-  })
-  .then((models) => {
-    const modelInfo = document.querySelector("#chat-models");
-    modelInfo.replaceChildren();
-    const provider = document.createElement("span");
-    provider.textContent = `${models.provider} · ${models.llm_free && models.embedding_free ? "free models" : "configured models"}`;
-    const llm = document.createElement("span");
-    llm.textContent = `LLM: ${models.llm_model}`;
-    const embedding = document.createElement("span");
-    embedding.textContent = `Embeddings: ${models.embedding_model} · ${models.embedding_dimensions.toLocaleString()} dimensions`;
-    modelInfo.append(provider, llm, embedding);
-  })
-  .catch(() => {});
-
 // Links inside answers come from the model, so they are only rendered as links
 // when they point somewhere trusted: Priyojit's profiles or an approved
 // certificate site. Anything else is shown as plain text.
