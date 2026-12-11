@@ -212,21 +212,32 @@ function safeExternalUrl(raw) {
 
 // Citation links always point at this site's own page route, rebuilt from the
 // page number instead of trusting a URL from the response.
-function citationPath(source) {
+// Citations open the built-in PDF viewer at the cited page; `q` is the text to
+// find and highlight there: the retrieved passage when the server sent one,
+// otherwise the sentence the citation is attached to (matched fuzzily).
+function citationPath(source, claim = "") {
   const page = Number(source.page);
-  return Number.isInteger(page) && page >= 1 && page <= 999 ? `/api/resume/page/${page}` : null;
+  if (!(Number.isInteger(page) && page >= 1 && page <= 999)) return null;
+  const params = new URLSearchParams({ page: String(page) });
+  const quote = typeof source.quote === "string" && source.quote.trim() ? source.quote : claim;
+  const text = quote.replace(/[*`_#>]/g, " ").replace(/\[S\d+\]/g, " ").replace(/\s+/g, " ").trim();
+  if (text) params.set("q", text.slice(0, 400));
+  return `/resume/viewer?${params}`;
 }
 
 function appendInlineMarkdown(container, text, sourceMap) {
   const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
+  let claimStart = 0; // the claim a citation backs: text since the previous citation
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
     container.append(document.createTextNode(text.slice(cursor, index)));
     if (match[4]) {
       const sourceId = match[4].slice(1, -1);
       const source = sourceMap.get(sourceId);
-      const path = source ? citationPath(source) : null;
+      const claim = text.slice(claimStart, index);
+      claimStart = index + match[0].length;
+      const path = source ? citationPath(source, claim) : null;
       if (path) {
         const link = document.createElement("a");
         link.className = "citation-link";
@@ -234,7 +245,7 @@ function appendInlineMarkdown(container, text, sourceMap) {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.title = `${sourceId} · Resume page ${source.page}`;
-        link.setAttribute("aria-label", `Open citation ${sourceId}, resume page ${source.page}, in a new tab`);
+        link.setAttribute("aria-label", `Open citation ${sourceId} on resume page ${source.page} in the resume viewer (new tab)`);
         link.textContent = "↗";
         container.append(link);
       } else {

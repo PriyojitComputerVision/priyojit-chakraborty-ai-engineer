@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Resume · Priyojit Chakraborty</title>
+    <link rel="stylesheet" href="/static/viewer.css">
+    <script type="module" src="/static/viewer.js"></script>
+  </head>
+  <body>
+    <header class="viewer-bar">
+      <nav class="viewer-nav" aria-label="Viewer navigation">
+        <a href="/" class="viewer-link" data-back>← Back</a>
+        <a href="/" class="viewer-link">Home</a>
+      </nav>
+      <form class="viewer-search" id="viewer-search" role="search">
+        <label class="sr-only" for="viewer-query">Search the resume</label>
+        <input id="viewer-query" type="search" placeholder="Search the resume" maxlength="200" autocomplete="off" spellcheck="false">
+        <button type="button" id="viewer-prev" aria-label="Previous match" disabled>↑</button>
+        <button type="button" id="viewer-next" aria-label="Next match" disabled>↓</button>
+        <span class="viewer-count" id="viewer-count" aria-live="polite"></span>
+      </form>
+      <a href="/api/resume/download" class="viewer-link viewer-download">Download PDF</a>
+    </header>
+    <p class="viewer-status" id="viewer-status" role="status">Loading the resume…</p>
+    <main class="viewer-pages" id="viewer-pages" aria-label="Resume pages"></main>
+  </body>
+</html>

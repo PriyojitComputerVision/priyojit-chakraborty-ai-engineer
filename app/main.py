@@ -24,6 +24,7 @@ from fastapi import (
     Depends,
     FastAPI,
     HTTPException,
+    Query,
     Request,
     WebSocket,
     WebSocketDisconnect,
@@ -174,6 +175,8 @@ class CitationSource(BaseModel):
     id: str = Field(pattern=r"^S[1-5]$")
     page: int = Field(ge=1)
     url: str = Field(pattern=r"^/api/resume/page/[1-9]\d*$")
+    # The cited resume passage, so the viewer can find and highlight it.
+    quote: str = Field(default="", max_length=600)
 
 
 class AgentStep(BaseModel):
@@ -449,7 +452,11 @@ async def apply_security_headers(request: Request, call_next):
     )
     if request.url.path.startswith(("/api/", "/admin")):
         response.headers["Cache-Control"] = "no-store"
-    elif request.url.path.startswith("/static/") or request.url.path in {"/", "/privacy"}:
+    elif request.url.path.startswith("/static/") or request.url.path in {
+        "/",
+        "/privacy",
+        "/resume/viewer",
+    }:
         # Pages and their scripts/styles: always revalidate (cheap 304s via ETag),
         # so a deploy never leaves a browser on an old app.js. Asset links also
         # carry a content-hash ?v= (app.assets), which changes on every edit.
@@ -461,7 +468,7 @@ async def apply_security_headers(request: Request, call_next):
 SITE_VERSION_COOKIE = "site_version"
 # Cookies this site sets; reset when a visitor returns after a new deploy.
 SITE_COOKIES = ("resume_session", "admin_login_csrf")
-_PAGE_PATHS = {"/", "/privacy", "/admin"}
+_PAGE_PATHS = {"/", "/privacy", "/admin", "/resume/viewer"}
 
 
 def site_version() -> str:
@@ -973,6 +980,35 @@ def resume_page(
         {"page": page_number},
     )
     return RedirectResponse(f"{url}#page={page_number:d}", status_code=307)
+
+
+@functools.lru_cache(maxsize=4)
+def _render_viewer(modified_ns: int) -> str:
+    del modified_ns  # cache key only
+    html = (TEMPLATES_DIR / "viewer.html").read_text(encoding="utf-8")
+    return version_asset_links(html)
+
+
+@app.get("/resume/viewer", include_in_schema=False)
+def resume_viewer(
+    request: Request,
+    settings: SettingsDependency,
+    page: Annotated[int, Query(ge=1, le=999)] = 1,
+) -> HTMLResponse:
+    """In-site PDF viewer (PDF.js): opens the cited page and highlights the
+    cited text (?q=), found with fuzzy matching in the browser. The text to
+    highlight is read only by the page's script, never put into the HTML."""
+    try:
+        validate_resume_page(settings, page)
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Resume page not found."
+        ) from error
+    _audit_request(
+        request, settings, VISITOR, "resume_citation", "viewer_opened", {"page": int(page)}
+    )
+    template = TEMPLATES_DIR / "viewer.html"
+    return HTMLResponse(_render_viewer(template.stat().st_mtime_ns))
 
 
 def _chat_outcome(answer: str, cache_type: str | None) -> str:

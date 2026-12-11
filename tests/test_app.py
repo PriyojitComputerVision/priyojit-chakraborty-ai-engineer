@@ -224,7 +224,7 @@ def test_chat_summarizes_prior_conversation_without_vector_search(
     assert response.json()["cache_type"] == "summary"
     assert "project planning assistant [S1]" in response.json()["answer"]
     assert response.json()["sources"] == [
-        {"id": "S1", "page": 2, "url": "/api/resume/page/2"}
+        {"id": "S1", "page": 2, "url": "/api/resume/page/2", "quote": ""}
     ]
 
 
@@ -526,7 +526,7 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
     assert complete["type"] == "complete"
     assert complete["answer"] == "## Skills\n- Python development [S1]."
     assert complete["sources"] == [
-        {"id": "S1", "page": 1, "url": "/api/resume/page/1"}
+        {"id": "S1", "page": 1, "url": "/api/resume/page/1", "quote": ""}
     ]
     assert searched_questions == [question]
 

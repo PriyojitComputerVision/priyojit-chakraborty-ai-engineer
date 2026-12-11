@@ -465,3 +465,29 @@ def test_page_script_checks_for_new_deploys() -> None:
     assert 'fetch("/api/health", { cache: "no-store" })' in script
     assert "window.location.reload()" in script
     assert ".user-message" in script  # never reloads mid-conversation
+
+
+def test_resume_viewer_page_and_pdfjs_assets(monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    client = TestClient(main_module.app)
+    page = client.get("/resume/viewer?page=2&q=M.Tech")
+    assert page.status_code == 200
+    assert page.headers["cache-control"] == "no-cache"
+    assert 'name="robots" content="noindex, nofollow"' in page.text
+    script = re.search(r'src="(/static/viewer\.js\?v=[0-9a-f]{12})"', page.text)
+    assert script and 'type="module"' in page.text
+    assert "M.Tech" not in page.text  # the text to highlight never goes into the HTML
+    assert client.get("/resume/viewer?page=99").status_code == 404
+    assert client.get("/resume/viewer?page=0").status_code == 422
+    for name in ("pdf.min.mjs", "pdf.worker.min.mjs"):
+        asset = client.get(f"/static/pdfjs/{name}", headers={"sec-fetch-dest": "script"})
+        assert asset.status_code == 200
+        assert "javascript" in asset.headers["content-type"]
+
+
+def test_chat_citations_open_the_viewer_with_text_to_highlight() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "return `/resume/viewer?${params}`;" in script
+    assert 'params.set("q"' in script

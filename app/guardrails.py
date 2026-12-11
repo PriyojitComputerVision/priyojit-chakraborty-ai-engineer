@@ -25,6 +25,11 @@ CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
 SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
 TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
+# The passage text of each search result (used to highlight it in the viewer).
+TOOL_PASSAGE_PATTERN = re.compile(
+    r"\[(S\d+)\]\s+\[Resume page \d+\]\s*<resume_passage>\s*(.*?)\s*</resume_passage>",
+    re.DOTALL,
+)
 # [P#] marks a sentence answered from a stored note Priyojit shared (app.faq).
 PROFILE_NOTE_PATTERN = re.compile(r"\s*\[(P\d+)\]")
 PROFILE_NOTE_FOOTER = "*Includes details shared by Priyojit that are not part of the resume.*"
@@ -244,11 +249,17 @@ def enforce_resume_citations(
     if note_ids:
         answer = PROFILE_NOTE_PATTERN.sub("", answer).rstrip()
         answer = f"{answer}\n\n{PROFILE_NOTE_FOOTER}"
+    quotes = {
+        source_id: redact_sensitive_text(" ".join(text.split()))[:600]
+        for result in tool_results
+        for source_id, text in TOOL_PASSAGE_PATTERN.findall(result)
+    }
     answer_sources = [
         {
             "id": source_id,
             "page": sources[source_id],
             "url": f"/api/resume/page/{sources[source_id]}",
+            "quote": quotes.get(source_id, ""),
         }
         for source_id in cited_ids
     ]
