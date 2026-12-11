@@ -1,6 +1,6 @@
 # Architecture
 
-Static image: [architecture.svg](https://raw.githubusercontent.com/PriyojitComputerVision/ResumeCall/main/docs/images/architecture.svg)
+Static image: [architecture.svg](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/architecture.svg)
 
 ```mermaid
 flowchart TD

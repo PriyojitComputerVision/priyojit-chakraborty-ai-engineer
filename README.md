@@ -469,5 +469,5 @@ make no API calls.
 - SEO: the home page has a descriptive title and meta description, a canonical
   URL, Open Graph tags, and `ProfilePage`/`Person` JSON-LD with LinkedIn and
   GitHub links, so search engines can show a rich result for the name.
-- [Wiki](https://github.com/PriyojitComputerVision/ResumeCall/wiki): the source
+- [Wiki](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/wiki): the source
   pages are in [`wiki/`](./wiki).

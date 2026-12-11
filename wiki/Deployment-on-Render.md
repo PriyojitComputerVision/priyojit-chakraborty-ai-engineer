@@ -6,7 +6,7 @@ git push origin main ──> GitHub Actions CI ──(green)──> Render build
                           admin eval · docker smoke
 ```
 
-The repo contains a Render **Blueprint** ([`render.yaml`](https://github.com/PriyojitComputerVision/ResumeCall/blob/main/render.yaml)),
+The repo contains a Render **Blueprint** ([`render.yaml`](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/render.yaml)),
 which validates against Render's official schema. Render reads it and creates the
 service with the right Docker build, region, plan, health check and settings. You
 only enter the secrets.
@@ -21,8 +21,8 @@ only enter the secrets.
 ## 2. Create the service from the Blueprint
 
 1. Open
-   **<https://render.com/deploy?repo=https://github.com/PriyojitComputerVision/ResumeCall>**
-   (or Dashboard → **New** → **Blueprint** → connect GitHub → pick `ResumeCall`).
+   **<https://render.com/deploy?repo=https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer>**
+   (or Dashboard → **New** → **Blueprint** → connect GitHub → pick `priyojit-chakraborty-ai-engineer`).
 2. Render shows the plan: one **web service** `priyojit-chakraborty-ai-engineer`, Docker, **Free**,
    **Ohio**, branch `main`.
 3. Render asks for every variable marked `sync: false`. Copy each value from

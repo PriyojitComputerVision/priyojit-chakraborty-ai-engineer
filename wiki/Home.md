@@ -5,7 +5,7 @@ assistant. Visitors read the resume, download the PDF, browse certificates, send
 a message, and ask questions that are answered only from the resume, with page
 citations.
 
-![Home page](https://raw.githubusercontent.com/PriyojitComputerVision/ResumeCall/main/docs/images/ui-home.png)
+![Home page](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/ui-home.png)
 
 | Page | What it covers |
 | --- | --- |
@@ -28,5 +28,5 @@ citations.
 - **Limits:** 5 questions per visitor session, 50 model calls per day site-wide
   (resets at 12:00 AM IST).
 
-The [README](https://github.com/PriyojitComputerVision/ResumeCall#readme) is the
+The [README](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer#readme) is the
 full reference. This wiki explains how the parts fit together.
