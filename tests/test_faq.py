@@ -285,6 +285,10 @@ def test_every_domain_card_has_a_symbol_and_is_in_the_stored_answer() -> None:
         "Has he done web penetration testing?",
         "is he into pen testing",
         "wat domians has he workd in",
+        "finansial",
+        "has he worked in finance",
+        "does he know finanace",
+        "Any financial background?",
     ],
 )
 def test_domain_questions_get_the_stored_domains_answer(question: str) -> None:
@@ -303,6 +307,7 @@ def test_domain_questions_get_the_stored_domains_answer(question: str) -> None:
         "How does he secure and deploy AI agents?",
         "Which industry certifications does he have?",
         "What are his financial expectations?",
+        "what is his finansial package",
     ],
 )
 def test_domain_answer_does_not_take_over_other_questions(question: str) -> None:
@@ -350,3 +355,70 @@ def test_foundry_is_shown_with_the_other_platforms() -> None:
     )
     assert "<span>Microsoft Foundry</span>" in html
     assert '"Microsoft Foundry"' in html  # structured data knowsAbout
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Resume domains, asked as industries, with and without typos.
+        "has he worked in construction",
+        "constrution",
+        "infrastucture projects",
+        "built enviroment",
+        "oil and gas",
+        "oil & gas industry",
+        "petrolium industry",
+        "procurment",
+        "has he worked on tenders",
+        "software delivery domain",
+        "healthcare industry",
+        # Security domains.
+        "red-teaming",
+        "red temaing experience",
+        "adversarial testing",
+        "jailbreak testing",
+        "cyber secuirty",
+        "cybr security",
+        "penetraton testing",
+        "web penetration tesing",
+        "web pentest",
+        "ethical hacking",
+        "vulnerability assesment",
+        "web app security",
+        "owasp",
+    ],
+)
+def test_every_domain_is_found_even_when_misspelled(question: str) -> None:
+    from app.faq import DOMAINS_FAQ
+
+    assert find_faq(question) is DOMAINS_FAQ
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["microsft foundry", "azur ai foundry", "foundary", "ai foundy", "azure foundry"],
+)
+def test_misspelled_foundry_questions_get_the_foundry_note(question: str) -> None:
+    from app.faq import FOUNDRY_FAQ
+
+    assert find_faq(question) is FOUNDRY_FAQ
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Project questions keep their cited resume answers from the agent.
+        "Tell me about the SDLC accelerator",
+        "What computer vision experience does he have?",
+        "document intelligence",
+        "enterprise knowledge chatbot",
+        # Other stored answers keep matching.
+        "what is his notice period",
+        "Does he know agile and sprint planning?",
+        "what are his skills",
+    ],
+)
+def test_project_and_other_questions_are_not_taken_by_domains(question: str) -> None:
+    from app.faq import DOMAINS_FAQ
+
+    assert find_faq(question) is not DOMAINS_FAQ

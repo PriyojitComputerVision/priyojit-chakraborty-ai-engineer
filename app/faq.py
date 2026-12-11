@@ -132,14 +132,34 @@ DOMAINS_FAQ = FAQItem(
         "what industries has he worked in",
         "domains worked on",
         "domain experience",
+        "has he worked in construction",
+        "built environment",
+        "oil and gas",
+        "petroleum industry",
+        "procurement",
+        "tenders and bids",
+        "vulnerability assessment",
+        "application security",
+        "adversarial testing",
     ),
     pattern=(
         r"\b(domains?|(which|what) (industr(y|ies)|sectors?) (has|have|did|does|do)\b|"
         r"(in|across) (which|what) (industr(y|ies)|sectors?)|"
         r"industr(y|ies) (experience|exposure|background)|verticals?|"
-        r"financ(e|ial) (domain|sector|services|industry|experience)|fintech|banking|"
+        # "finance" on its own, but not money talk about Priyojit himself.
+        r"financ(e|es|ial|ially)\b(?! (expectations?|package|details|situation|status|"
+        r"goals?|planning|needs|requirements?|condition))|fintech|banking|"
         r"red ?team\w*|cyber ?security|cybersec|infosec|penetration test\w*|"
-        r"pen ?test\w*|ethical hack\w*|vulnerability (assessment|testing))\b"
+        r"pen ?test\w*|ethical hack\w*|vulnerabilit(y|ies) (assessments?|testing|scanning)|"
+        r"vapt|owasp|appsec|(web|application|app|web app) security|"
+        r"adversarial (testing|attacks?)|jailbreak\w* testing|prompt injection testing|"
+        # The resume domains, asked as industries; project questions ("the SDLC
+        # accelerator", "computer vision") still go to the cited resume answers.
+        r"construction|built environment|infrastructure (domain|sector|industry|projects?)|"
+        r"oil (and |& )?(gas|gaz)|petroleum|energy (sector|industry)|"
+        r"procurement|tenders?|bids?|bidding|"
+        r"(software delivery|knowledge management|product intelligence) (domain|sector)|"
+        r"\w+ (sector|industry)$)\b"
     ),
 )
 
@@ -350,7 +370,11 @@ _EXTRA_VOCABULARY = (
     "deployed engineer leadership technical agile scrum sprint sprints planning "
     "management manage managed managing integration layers projects experience "
     "salary salaries compensation remuneration package stipend relocate relocation "
-    "married marital religion expected current priyojit"
+    "married marital religion expected current priyojit "
+    "domain domains industry industries finance financial banking fintech "
+    "construction infrastructure built environment petroleum procurement tenders "
+    "bidding cybersecurity security penetration vulnerability assessment ethical "
+    "hacking adversarial teaming foundry microsoft azure"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8
