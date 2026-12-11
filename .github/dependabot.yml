@@ -1,0 +1,60 @@
+# Dependabot: weekly dependency updates, delivered as pull requests.
+# main accepts pull requests only, so every update runs the full CI first and,
+# once merged, the CD workflow deploys it. Security updates are not limited by
+# the schedule: they open as soon as an advisory is published (enable
+# "Dependabot security updates" under Settings -> Code security).
+version: 2
+
+updates:
+  # Python dependencies (pyproject.toml + uv.lock)
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    labels: [dependencies, python]
+    commit-message:
+      prefix: "deps"
+      include: scope
+    groups:
+      # One PR for all minor/patch bumps; major versions get their own PR.
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions used in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    labels: [dependencies, github-actions]
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Docker base image (python:3.12-slim in the Dockerfile)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 2
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "docker"
+    ignore:
+      # Stay on Python 3.12 until the project moves deliberately (CI also
+      # tests 3.13). The floating 3.12-slim tag already gets patch releases
+      # on every build; this entry exists so a move is a conscious choice.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
