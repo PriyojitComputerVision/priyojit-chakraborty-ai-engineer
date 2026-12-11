@@ -183,7 +183,7 @@ wait for the checks to pass again.
 ## Updating an existing service (key pool, LangSmith, 10-question sessions)
 
 A Blueprint **sync** applies the non-secret values in `render.yaml`
-(`OPENROUTER_DAILY_MAX_CALLS=150`, `SESSION_QUESTION_LIMIT=10`,
+(`OPENROUTER_DAILY_MAX_CALLS=150`, `SESSION_QUESTION_LIMIT=10`, `AGENT_MAX_ITERATIONS=2`,
 `OPENROUTER_REQUESTS_PER_QUESTION=2`, the idle, nudge, input and WebSocket
 settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
 **Environment** page:
@@ -201,11 +201,38 @@ settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
 
 | Constraint | Handling |
 | --- | --- |
-| 512 MB RAM | HTTP 429 + `Retry-After` above 420 MB; 2 concurrent chats; 200 conversations kept in memory; bounded caches |
+| 512 MB RAM | HTTP 429 + `Retry-After` above 420 MB; 2 concurrent chats; 200 conversations kept in memory; bounded caches; worker threads capped at 12 (`WORKER_THREADS`); glibc `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=131072` in the Dockerfile (see [Memory](#memory)) |
 | Ephemeral disk | An admin-uploaded PDF is kept in Neon storage and restored on start |
 | TLS proxy | `proxy_headers` with `FORWARDED_ALLOW_IPS=*`, so the app sees https/wss |
 | `$PORT` | The app binds to it |
 | Sleeps after 15 min idle | `keep-awake.yml` pings `/api/health` every 5 min (repo variable `RENDER_URL`); ~744 of 750 free hours a month |
+
+## Memory
+
+The app uses about 145–170 MB in a local Docker run (idle and after a burst of
+page, API and stored-answer chat requests); most of it is LangChain and
+LangGraph, which every chat needs. Three settings limit how it grows over a long
+uptime with real chats:
+
+| Setting | Where | Why |
+| --- | --- | --- |
+| `WORKER_THREADS=12` | `app/settings.py` (env var) | Thread pool for blocking work (DB, agent runs, PDF parsing). The default is 40, but only 2 chats run at once |
+| `MALLOC_ARENA_MAX=2` | `Dockerfile` | glibc gives each thread its own memory arena (up to 8 per CPU), which fragments badly in threaded Python servers |
+| `MALLOC_TRIM_THRESHOLD_=131072` | `Dockerfile` | Returns freed memory to the OS sooner after a burst (re-index, agent runs) |
+
+Measured locally (without the database or the model): the thread cap cut the
+server's threads from 43 to 17. A short burst showed no difference in memory
+between the two images (both 160–170 MB); the allocator settings matter over
+hours of real chats, which a short local test doesn't reproduce. To check on
+Render, watch **Metrics → Memory** over a few days.
+
+## Restarts in the Render dashboard
+
+| What you see | Cause | Action |
+| --- | --- | --- |
+| "Deploy started" / "Deploy live" after a merge | Each deploy replaces the instance | Expected |
+| Server starts again with no deploy before it | Free tier slept after 15 min idle and a visit woke it | Keep-awake pings every 5 min; check **Actions → Keep Render awake** for skipped runs |
+| "Instance failed: Out of memory" | Over 512 MB | See [Memory](#memory); lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) |
 
 ## Troubleshooting the first deploy
 

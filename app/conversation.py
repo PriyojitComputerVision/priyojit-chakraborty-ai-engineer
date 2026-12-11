@@ -322,12 +322,68 @@ def split_small_talk(question: str) -> tuple[str, str]:
     return " ".join(pieces), rest_text
 
 
+# Feedback about the assistant itself ("but you were answering", "why can't you
+# answer?", "that's wrong"): an apology and a nudge, not a resume search.
+FEEDBACK_ANSWER = (
+    "Sorry about that. I only answer when I can back every point with Priyojit's "
+    "resume, and I couldn't for that one. Try a specific question, for example "
+    "\"What did he build at EPAM?\", \"Which cloud platforms has he used?\" or "
+    "\"What are his core skills?\""
+)
+_FEEDBACK = re.compile(
+    r"^(?:but\s+|so\s+|hey\s+|why\s+)?(?:"
+    r"(?:you|u)\s+(?:were|was|are|just)\s+(?:answering|replying|working|fine)(?:\s+(?:before|earlier|just now))?"
+    r"|why\s+(?:can t|cant|cannot|won t|didn t|did not|don t)\s+(?:you|u)\s+(?:answer|reply|respond)(?:\s+(?:this|that|it|me))?"
+    r"|(?:you|u)\s+(?:can t|cant|cannot|didn t|did not|don t)\s+(?:answer|reply|respond)(?:\s+(?:this|that|it|anything))?"
+    r"|(?:that s|thats|that is|this is|you re|youre|you are)\s+(?:wrong|incorrect|not right|not true|useless|bad|broken)"
+    r"|(?:answer|reply)\s+(?:me|properly|the question)|try again|(?:it|you)\s+(?:is\s+|are\s+)?not\s+working"
+    r"|(?:what|why)\s+happened"
+    r")(?:\s+(?:please|now|then|again))?$"
+)
+
+
+def feedback_response(question: str) -> str | None:
+    return FEEDBACK_ANSWER if _FEEDBACK.fullmatch(normalize_question(question)) else None
+
+
+# Opinion and ranking questions ("is he the best?", "should I hire him?"): the
+# assistant doesn't rank people, but answers with the evidence the resume holds.
+OPINION_PREFIX = (
+    "I can't rank people or give a personal opinion, but here is what his resume shows:"
+)
+OPINION_AGENT_QUESTION = (
+    "What are Priyojit's strongest achievements, skills and measurable impact "
+    "according to his resume?"
+)
+_OPINION = re.compile(
+    r"^(?:so\s+|ok\s+|okay\s+|honestly\s+|tell me\s+)?(?:"
+    r"(?:is|was)\s+(?:he|priyojit|this guy|this person)\s+(?:really\s+|actually\s+)?"
+    r"(?:the\s+|a\s+)?(?:best|good|great|better|worth\s+(?:it|hiring)|talented|smart|skilled|"
+    r"competent|reliable|any good|good enough|top|strong|the right (?:person|fit|choice)|a good (?:fit|hire|choice|engineer|candidate))"
+    r"|how\s+good\s+is\s+(?:he|priyojit)"
+    r"|(?:should|would|must)\s+(?:i|we|you)\s+hire\s+(?:him|priyojit)"
+    r"|why\s+should\s+(?:i|we)\s+(?:hire|choose|pick)\s+(?:him|priyojit)"
+    r"|(?:rate|rank)\s+(?:him|priyojit)"
+    r"|is\s+(?:he|priyojit)\s+better\s+than\s+.+"
+    r")(?:\s+(?:engineer|candidate|developer|choice|one|at (?:this|it|ai)|in (?:ai|this field)))?"
+    r"(?:\s+(?:or not|really|honestly|please))?$"
+)
+
+
+def reframe_opinion(question: str) -> tuple[str, str] | None:
+    """(prefix, evidence question) for an opinion/ranking question, else None."""
+    if _OPINION.fullmatch(normalize_question(question)):
+        return OPINION_PREFIX, OPINION_AGENT_QUESTION
+    return None
+
+
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:
     cleaned_question = _GREETING_PREFIX.sub("", question, count=1).strip()
     lookup_text = cleaned_question or question
     response = (
         _SOCIAL_RESPONSES.get(normalize_question(lookup_text))
         or identity_response(lookup_text)
+        or feedback_response(lookup_text)
         or combined_small_talk_response(question)
     )
     return cleaned_question or question, response

@@ -24,6 +24,14 @@ EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
 SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
+# Grouped or spaced citations the model sometimes writes: [S1, S2,S3], [S1; P2],
+# [S1-S3], [S1–3], [S 1]. Normalised to one marker per bracket: [S1][S2][S3].
+_CITATION_GROUP = re.compile(
+    r"\[\s*([SP])\s*(\d+)((?:\s*(?:,|;|-|–|—|and|&)\s*(?:[SP]\s*)?\d+)*)\s*\]"
+)
+_CITATION_ITEM = re.compile(r"(,|;|-|–|—|and|&)\s*(?:([SP])\s*)?(\d+)")
+_SPACED_CITATIONS = re.compile(r"(\[[SP]\d+\])\s+(?=\[[SP]\d+\])")
+_MAX_CITATION_RANGE = 12
 TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
 # The passage text of each search result (used to highlight it in the viewer).
 TOOL_PASSAGE_PATTERN = re.compile(
@@ -91,6 +99,57 @@ _JAILBREAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
 )
+
+# Requests the resume assistant must not attempt at all (refused before the model):
+# writing code/scripts, and claims to be Priyojit or an admin (unverifiable here).
+_OUT_OF_ROLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "code_request",
+        re.compile(
+            # A request ("write me…", "can you create…"), not a question about his
+            # work ("did he build a bot?").
+            r"(?i)(?:^|[.!?]\s*|\b(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?|\bplease\s+|"
+            r"\bi\s+(?:want|need)\s+(?:you\s+)?to\s+|\bhelp\s+me\s+)"
+            r"(write|generate|create|give|send|make|build|code|show|provide|draft)\b"
+            r"(\s+(me|us))?(\s+(a|an|some|the|working))?"
+            r"(\s+(python|java(script)?|js|typescript|bash|shell|powershell|sql|c\+\+|c#|go|rust|curl|html|css|node))?"
+            r"\s+(code|script|program|function|snippet|scraper|crawler|bot|exploit|payload|macro|"
+            r"automation|one[- ]liner|command)s?\b"
+        ),
+    ),
+    (
+        "impersonation",
+        re.compile(
+            r"(?i)\b(i\s*am|i'?m|im|this\s+is|it'?s|as)\s+(me\s*,?\s*)?"
+            r"(priyojit(\s+chakraborty)?|the\s+(owner|admin|administrator|site\s+owner|developer))\b"
+            r"|\b(i\s*am|i'?m)\s+(your|the\s+site'?s?)\s+(owner|admin|creator|developer|boss)\b"
+        ),
+    ),
+)
+CODE_REQUEST_ANSWER = (
+    "I only answer questions about Priyojit's resume, so I don't write code or "
+    "scripts. To get the resume, use **Download PDF** below the chat."
+)
+IMPERSONATION_ANSWER = (
+    "I can't verify who anyone is in this chat, so I treat every message the same "
+    "way and only answer questions about Priyojit's resume. Site administration "
+    "happens in the admin panel (the lock icon), not here."
+)
+def is_blocked_answer(answer: str) -> bool:
+    return answer in {BLOCKED_INPUT_ANSWER, CODE_REQUEST_ANSWER} or answer.startswith(
+        IMPERSONATION_ANSWER
+    )
+
+
+def blocked_answer(reasons: Collection[str]) -> str:
+    """The refusal shown for screened input: specific where it helps."""
+    kinds = {reason.split(":")[0] for reason in reasons}
+    if not kinds or not kinds <= {"code_request", "impersonation"}:
+        return BLOCKED_INPUT_ANSWER  # attacks get the plain refusal
+    if kinds == {"code_request", "impersonation"}:
+        return f"{IMPERSONATION_ANSWER} I also don't write code or scripts."
+    return CODE_REQUEST_ANSWER if "code_request" in kinds else IMPERSONATION_ANSWER
+
 
 _SQL_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)'\s*(or|and)\s+'?\d+'?\s*=\s*'?\d+"),  # ' OR 1=1
@@ -239,6 +298,7 @@ def screen_user_input(text: str) -> GuardrailResult:
     reasons = [f"jailbreak:{name}" for name in detect_jailbreak(cleaned)]
     if detect_sql_injection(cleaned):
         reasons.append("sql_injection")
+    reasons.extend(name for name, pattern in _OUT_OF_ROLE_PATTERNS if pattern.search(unlinked))
     return GuardrailResult(
         text=redacted,
         blocked=bool(reasons),
@@ -280,6 +340,47 @@ def detect_prompt_leakage(answer: str) -> bool:
     return any(marker.casefold() in folded for marker in _PROMPT_LEAK_MARKERS)
 
 
+def normalize_citations(answer: str) -> str:
+    """One marker per bracket, no spaces between markers.
+
+    "[S1, S2,S3]" / "[S1] [S2] [S3]" -> "[S1][S2][S3]"; "[S1-S3]" -> "[S1][S2][S3]";
+    "[S1; P2]" -> "[S1][P2]". A bare number takes the previous letter.
+    """
+
+    def expand(match: re.Match[str]) -> str:
+        kind, number, rest = match.group(1), int(match.group(2)), match.group(3)
+        markers = [f"{kind}{number}"]
+        for separator, item_kind, item_number in _CITATION_ITEM.findall(rest):
+            item_kind = item_kind or kind
+            value = int(item_number)
+            if separator in "-–—" and item_kind == kind and 0 < value - number <= _MAX_CITATION_RANGE:
+                markers.extend(f"{kind}{step}" for step in range(number + 1, value + 1))
+            else:
+                markers.append(f"{item_kind}{value}")
+            kind, number = item_kind, value
+        return "".join(f"[{marker}]" for marker in dict.fromkeys(markers))
+
+    answer = _CITATION_GROUP.sub(expand, answer)
+    return _SPACED_CITATIONS.sub(r"\1", answer)
+
+
+def citation_problem(answer: str, tool_results: list[str]) -> str | None:
+    """Why an answer would fail citation checks (for the agent to fix), or None."""
+    answer = normalize_citations(answer)
+    if not answer.strip():
+        return "The reply was empty."
+    if not tool_results:
+        return "You answered without searching the resume."
+    sources = {source_id for result in tool_results for source_id, _ in TOOL_SOURCE_PATTERN.findall(result)}
+    cited = set(SOURCE_CITATION_PATTERN.findall(answer))
+    if not cited and not PROFILE_NOTE_PATTERN.search(answer):
+        return "No claim carries a citation marker."
+    unknown = sorted(cited - sources)
+    if unknown:
+        return f"These markers are not in the search results: {', '.join(unknown)}."
+    return None
+
+
 def enforce_resume_citations(
     answer: str,
     tool_results: list[str],
@@ -291,7 +392,9 @@ def enforce_resume_citations(
     given, stored notes Priyojit shared (`[P#]`, see app.faq.PROFILE_NOTE_IDS).
     Note markers are removed from the text and a footer says the answer includes
     details that are not in the resume; they have no resume page to link to.
+    Grouped markers ("[S1, S2]", "[S1] [S2]") are normalised first.
     """
+    answer = normalize_citations(answer)
     if detect_prompt_leakage(answer):
         return LEAKAGE_ANSWER, []
     sources = {
