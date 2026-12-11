@@ -1,0 +1,41 @@
+# Admin panel
+
+URL: `/admin`. Sign in with `ADMIN_USERNAME` and the password whose hash is in
+`ADMIN_PASSWORD_HASH`. Change the password with:
+
+```powershell
+uv run python -m scripts.set_admin_password --username you@example.com
+```
+
+Access requires the admin role and a login younger than 8 hours (ABAC). Login
+locks after 5 failures. Every form carries a CSRF token.
+
+## Messages
+
+Every contact-form submission is stored in Postgres and listed here. The form
+has a honeypot field and a limit of 3 messages per session. Set the `SMTP_*`
+settings and `CONTACT_NOTIFY_TO` to also receive messages by email. You can also
+list them from a terminal:
+
+```powershell
+uv run python -m scripts.list_contacts
+```
+
+## Replace the resume
+
+Upload a PDF (max 10 MB, text-based, not encrypted). The app:
+
+1. validates it, swaps it in atomically, and keeps the old one as a backup;
+2. shows visitors a "new resume coming soon within 10 minutes" page with contact
+   details;
+3. re-indexes in the background and uploads the PDF to storage with its SHA-256;
+4. sends any new certificates in the PDF to the review queue;
+5. restores the backup if indexing fails.
+
+## Certificates
+
+Certificates are extracted from the resume's CERTIFICATIONS section as validated
+Pydantic v2 models and stored as **pending**. They appear on the site only after
+you approve them. You can also add a certificate by URL, which publishes it
+straight away. Icons come from the certificate site's favicon through an
+SSRF-safe proxy, with a letter badge as the fallback.

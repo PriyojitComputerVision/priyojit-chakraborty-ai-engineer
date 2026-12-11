@@ -14,22 +14,97 @@ assistant questions that it answers with page-level citations.
 - **Built for a 512 MB host** (Render free tier): memory-aware HTTP 429 load
   shedding, bounded queues and caches.
 
+![Home page of the resume site](docs/images/ui-home.png)
+
 ## Contents
 
-1. [Requirements](#requirements)
-2. [Run locally](#run-locally)
-3. [How a question is answered](#how-a-question-is-answered)
-4. [Limits and the daily budget](#limits-and-the-daily-budget)
-5. [Running on 512 MB (Render)](#running-on-512-mb-render)
-6. [Guardrails and access control](#guardrails-and-access-control)
-7. [Admin panel](#admin-panel)
-8. [Resume PDF delivery (S3 or local)](#resume-pdf-delivery-s3-or-local)
-9. [Crawlers, robots.txt and CORS](#crawlers-robotstxt-and-cors)
-10. [Evaluation and drift](#evaluation-and-drift)
-11. [Deploy to Render (from GitHub)](#deploy-to-render-from-github)
-12. [CI](#ci)
-13. [Docker](#docker)
-14. [Checks](#checks)
+1. [Architecture](#architecture)
+2. [Requirements](#requirements)
+3. [Run locally](#run-locally)
+4. [How a question is answered](#how-a-question-is-answered)
+5. [Limits and the daily budget](#limits-and-the-daily-budget)
+6. [Running on 512 MB (Render)](#running-on-512-mb-render)
+7. [Guardrails and access control](#guardrails-and-access-control)
+8. [Admin panel](#admin-panel)
+9. [Resume PDF delivery (S3 or local)](#resume-pdf-delivery-s3-or-local)
+10. [Crawlers, robots.txt and CORS](#crawlers-robotstxt-and-cors)
+11. [Evaluation and drift](#evaluation-and-drift)
+12. [Deploy to Render (from GitHub)](#deploy-to-render-from-github)
+13. [CI](#ci)
+14. [Docker](#docker)
+15. [Checks](#checks)
+
+## Architecture
+
+End-to-end flow, from a git push to an answer streamed back to the visitor (GitHub renders this diagram; a static copy is in
+[`docs/images/architecture.svg`](docs/images/architecture.svg)):
+
+```mermaid
+flowchart TD
+    %% ---------- Delivery ----------
+    subgraph DEV["Build and deploy"]
+        direction LR
+        GIT["git push main"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
+        CI -- "green" --> RENDER_BUILD["Render builds Dockerfile"]
+    end
+
+    %% ---------- Edge ----------
+    V(["Visitor browser"]) -- "HTTPS / WSS" --> EDGE
+    A(["Admin browser"]) -- "HTTPS" --> EDGE
+    RENDER_BUILD -.-> EDGE
+
+    subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
+        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
+        EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
+        EDGE --> PDF["/api/resume/*<br/>presigned URL or local PDF"]
+        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF"]
+        EDGE --> WS["/api/chat/stream"]
+
+        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session 5/5?"}
+        GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
+        GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
+        PRE --> Q[["Kafka-style queue chat.requests<br/>partition = session · offsets · backpressure"]]
+        Q --> SOCIAL{"Greeting or<br/>personal topic?"}
+        SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
+        SOCIAL -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
+        SCOPE -- "no" --> REFUSE["Out-of-scope refusal"]
+        SCOPE -- "yes" --> CACHE{"TTL cache /<br/>semantic cache hit?"}
+        CACHE -- "hit" --> STREAM
+        CACHE -- "miss" --> AGENT["LangChain agent<br/>summarization · PII · call limits"]
+        AGENT -- "tool: search_resume<br/>(RBAC/ABAC)" --> HYBRID["Hybrid retrieval<br/>pgvector cosine + full text → RRF<br/>poisoning sanitizer"]
+        HYBRID --> AGENT
+        AGENT --> POST["Post-guardrails<br/>prompt-leak block · citation check"]
+        POST --> STREAM["Stream tokens + thought steps<br/>to the browser"]
+        STREAM --> V
+
+        ADMIN --> UPLOAD["Upload PDF → atomic swap<br/>→ background re-index → rollback on failure"]
+        ADMIN --> REVIEW["Messages · certificate approval"]
+    end
+
+    %% ---------- External services ----------
+    subgraph EXT["Managed services"]
+        OR["OpenRouter<br/>Nemotron LLM + embeddings"]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>daily counter (IST) · contacts<br/>certificates · audit")]
+        S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
+    end
+
+    SCOPE -. "embed question" .-> OR
+    AGENT -. "chat completion" .-> OR
+    HYBRID -.-> PG
+    CACHE -.-> PG
+    REVIEW -.-> PG
+    UPLOAD -.-> S3
+    UPLOAD -.-> PG
+    PDF -.-> S3
+
+    %% ---------- Offline quality loop ----------
+    subgraph EVAL["Evaluation and drift (offline)"]
+        GOLD["Golden datasets<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
+        DRIFT --> VERDICT["NO DRIFT / EMBEDDING / DATA / MODEL drift<br/>exit code 0 / 4 / 8 / 16"]
+    end
+    PG -.-> DRIFT
+    OR -.-> GOLD
+```
 
 ## Requirements
 
@@ -373,3 +448,18 @@ uv run bandit -r app
 
 Tests stub the model, database, S3 and memory probes. They need no credentials and
 make no API calls.
+
+## License, notice and privacy
+
+- [`LICENSE`](./LICENSE): the **code** is MIT. The resume and other personal
+  content are **all rights reserved** and may not be reused or used for AI
+  training.
+- [`NOTICE`](./NOTICE): third-party software and services used.
+- [`PRIVACY.md`](./PRIVACY.md): what the site collects and for how long. Visitors
+  see the same notice at `/privacy`. The footer links to it, and short notices sit
+  under the chat box and the contact form.
+- SEO: the home page has a descriptive title and meta description, a canonical
+  URL, Open Graph tags, and `ProfilePage`/`Person` JSON-LD with LinkedIn and
+  GitHub links, so search engines can show a rich result for the name.
+- [Wiki](https://github.com/PriyojitComputerVision/ResumeCall/wiki): the source
+  pages are in [`wiki/`](./wiki).

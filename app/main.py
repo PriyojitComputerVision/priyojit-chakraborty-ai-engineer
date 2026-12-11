@@ -1,4 +1,5 @@
 import asyncio
+import functools
 import hashlib
 import logging
 import secrets
@@ -8,6 +9,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from html import escape
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
@@ -27,6 +29,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     FileResponse,
+    HTMLResponse,
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
@@ -631,15 +634,30 @@ def _audit_request(
         ) from error
 
 
+@functools.lru_cache(maxsize=4)
+def _render_home(public_base_url: str, modified_ns: int) -> str:
+    """index.html with the canonical/Open Graph/JSON-LD base URL filled in."""
+    html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
+    return html.replace("__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/")))
+
+
 @app.get("/", include_in_schema=False)
-def home() -> FileResponse:
+def home() -> Response:
     if resume_update_in_progress():
         return FileResponse(
             TEMPLATES_DIR / "updating.html",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             headers={"Retry-After": "600"},
         )
-    return FileResponse(TEMPLATES_DIR / "index.html")
+    page = TEMPLATES_DIR / "index.html"
+    return HTMLResponse(
+        _render_home(session_settings.public_base_url, page.stat().st_mtime_ns)
+    )
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page() -> FileResponse:
+    return FileResponse(TEMPLATES_DIR / "privacy.html")
 
 
 @app.get("/api/health")

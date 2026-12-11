@@ -1,0 +1,30 @@
+# Privacy notice
+
+The live site serves this notice at `/privacy` (source:
+[`templates/privacy.html`](./templates/privacy.html)). The table below summarises
+what the code collects, so the two can be kept in step.
+
+| Data | Purpose | Where | Retention | Setting |
+| --- | --- | --- | --- | --- |
+| Signed session cookie (random ID, question count) | 5-question limit, conversation continuity | Browser | 30 days | — |
+| Conversation | Follow-up questions | Server memory only | Until restart; max 200 sessions (LRU) | `MAX_CONVERSATION_SESSIONS` |
+| Redacted question + answer | Semantic cache | Neon Postgres | 72 h | `SEMANTIC_CACHE_TTL_HOURS` |
+| Exact-repeat answers, query embeddings | In-process caches | Server memory | 1 h / 24 h | `ANSWER_CACHE_TTL_SECONDS`, `EMBEDDING_CACHE_TTL_SECONDS` |
+| Contact form (name, email, message) | Reply to the visitor | Neon Postgres (+ optional SMTP email) | 365 days | `CONTACT_RETENTION_DAYS` |
+| Audit events (action, outcome, hashed session ID; never question or answer text) | Security, abuse prevention, drift metrics | Neon Postgres | 180 days | `AUDIT_RETENTION_DAYS` |
+
+**Processors:** OpenRouter and its model provider receive the redacted question;
+free endpoints may log prompts. Neon (US) stores data. Render (US) hosts the
+site. An email provider is used only if SMTP is configured.
+
+**Redaction:** emails, phone numbers and card numbers are removed before a
+question is embedded, sent to the model, or cached.
+
+**Not used:** analytics, advertising, tracking pixels, third-party cookies.
+
+**Requests:** to get a copy of, or delete, contact messages, use the email
+address in the site's contact section. Requests are handled
+within 30 days, in line with India's DPDP Act 2023 and the GDPR where it applies.
+
+If you change what is collected or how long it is kept, update both this file and
+`templates/privacy.html`.

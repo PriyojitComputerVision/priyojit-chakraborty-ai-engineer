@@ -121,3 +121,27 @@ def test_cors_origins_are_normalised() -> None:
         cors_allowed_origins=["https://Example.com/", "http://localhost:3000"]
     )
     assert settings.cors_allowed_origins == ["https://example.com", "http://localhost:3000"]
+
+
+def test_home_page_has_seo_metadata(client: TestClient) -> None:
+    import json
+    import re
+
+    html = client.get("/", headers={"User-Agent": BROWSER}).text
+    base = main_module.session_settings.public_base_url.rstrip("/")
+    assert "__PUBLIC_BASE_URL__" not in html
+    assert f'<link rel="canonical" href="{base}/">' in html
+    assert 'property="og:title"' in html and 'name="description"' in html
+    assert "<title>Priyojit Chakraborty — Senior AI Engineer" in html
+    data = json.loads(re.search(r'application/ld\+json">(.*?)</script>', html, re.DOTALL).group(1))
+    assert data["mainEntity"]["@type"] == "Person"
+    assert data["mainEntity"]["jobTitle"] == "Senior AI Engineer"
+
+
+def test_privacy_page_and_notices(client: TestClient) -> None:
+    page = client.get("/privacy", headers={"User-Agent": BROWSER})
+    assert page.status_code == 200
+    for phrase in ("Privacy notice", "OpenRouter", "12 months", "72 hours", "180 days"):
+        assert phrase in page.text
+    home = client.get("/", headers={"User-Agent": BROWSER}).text
+    assert 'class="chat-notice"' in home and 'href="/privacy"' in home

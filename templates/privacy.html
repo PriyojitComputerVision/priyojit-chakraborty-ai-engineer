@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Privacy | Priyojit Chakraborty</title>
+    <link rel="stylesheet" href="/static/admin.css">
+  </head>
+  <body>
+    <main class="admin privacy">
+      <p><a href="/">← Back to the site</a></p>
+      <h1>Privacy notice</h1>
+      <p class="lead">Last updated: 11 December 2026. This site is Priyojit Chakraborty's
+        personal resume. It collects as little as it can, sells nothing, shows no ads and
+        uses no analytics or tracking.</p>
+
+      <section class="card">
+        <h2>What is collected, and why</h2>
+        <table>
+          <thead><tr><th>Data</th><th>Why</th><th>Kept for</th></tr></thead>
+          <tbody>
+            <tr><td>A signed session cookie (random ID, question count)</td>
+              <td>Enforce 5 questions per session; keep the conversation going</td>
+              <td>Up to 30 days in your browser</td></tr>
+            <tr><td>Your chat questions</td>
+              <td>Answer them. Emails, phone and card numbers are removed first.</td>
+              <td>The conversation stays in server memory only and is lost on restart.
+                A redacted copy of the question and its answer may be cached for up
+                to 72 hours, so repeat questions are answered without the AI model.</td></tr>
+            <tr><td>Contact form: name, email, message</td>
+              <td>So Priyojit can read and reply</td>
+              <td>Up to 12 months, then deleted</td></tr>
+            <tr><td>Audit events: time, action, outcome, hashed session ID</td>
+              <td>Security and abuse prevention. They never contain your questions or
+                answers.</td>
+              <td>180 days</td></tr>
+          </tbody>
+        </table>
+        <p>The text-to-speech feature runs entirely in your browser.</p>
+      </section>
+
+      <section class="card">
+        <h2>Who processes it</h2>
+        <ul>
+          <li><strong>OpenRouter</strong> and the model provider it routes to, which
+            currently uses free NVIDIA models. They receive the redacted question to
+            generate an answer and embeddings, and free model endpoints may log
+            prompts. <strong>Please don't share personal or confidential information
+            in the chat.</strong></li>
+          <li><strong>Neon</strong> (database and file storage, United States) stores
+            the cache, contact messages and audit events.</li>
+          <li><strong>Render</strong> (United States) hosts the site and keeps standard
+            request logs.</li>
+          <li>Optionally, an <strong>email provider</strong> forwards contact messages
+            to Priyojit.</li>
+        </ul>
+        <p>Data is processed in the United States. Nothing is sold or shared for
+          advertising.</p>
+      </section>
+
+      <section class="card">
+        <h2>Cookies</h2>
+        <p>One strictly necessary session cookie. No advertising, analytics or
+          third-party cookies.</p>
+      </section>
+
+      <section class="card">
+        <h2>Your choices and rights</h2>
+        <p>You can clear your cookies at any time to start a new session. To ask for a
+          copy of the messages you sent, or to have them deleted, email
+          <a href="mailto:chakrabortypriyojit@gmail.com">chakrabortypriyojit@gmail.com</a>.
+          Requests are handled within 30 days, in line with India's Digital Personal
+          Data Protection Act, 2023, and the GDPR where it applies.</p>
+      </section>
+
+      <section class="card">
+        <h2>AI-generated answers</h2>
+        <p>The assistant answers only from the resume and cites its sources, but it can
+          make mistakes. Please confirm anything important with Priyojit directly.</p>
+      </section>
+    </main>
+  </body>
+</html>

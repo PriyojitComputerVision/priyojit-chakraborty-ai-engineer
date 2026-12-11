@@ -1,0 +1,36 @@
+ResumeCall
+Copyright (c) 2026 Priyojit Chakraborty
+
+The source code is licensed under the MIT License (see LICENSE). The resume and
+other personal content are not covered by that license and are all rights
+reserved (see LICENSE).
+
+This product uses the following third-party software. Each is the property of
+its respective owners and is used under its own license:
+
+  FastAPI ................. MIT          https://github.com/fastapi/fastapi
+  Starlette ............... BSD-3-Clause https://github.com/encode/starlette
+  Uvicorn ................. BSD-3-Clause https://github.com/encode/uvicorn
+  Pydantic, pydantic-settings MIT        https://github.com/pydantic/pydantic
+  LangChain, langchain-openai,
+  langchain-text-splitters  MIT          https://github.com/langchain-ai/langchain
+  LangGraph ............... MIT          https://github.com/langchain-ai/langgraph
+  psycopg ................. LGPL-3.0     https://github.com/psycopg/psycopg
+  pgvector-python ......... MIT          https://github.com/pgvector/pgvector-python
+  sqlglot ................. MIT          https://github.com/tobymao/sqlglot
+  pypdf ................... BSD-3-Clause https://github.com/py-pdf/pypdf
+  boto3 / botocore ........ Apache-2.0   https://github.com/boto/boto3
+  httpx ................... BSD-3-Clause https://github.com/encode/httpx
+  requests ................ Apache-2.0   https://github.com/psf/requests
+  itsdangerous ............ BSD-3-Clause https://github.com/pallets/itsdangerous
+  python-dotenv ........... BSD-3-Clause https://github.com/theskumar/python-dotenv
+  python-multipart ........ Apache-2.0   https://github.com/Kludex/python-multipart
+
+psycopg is used unmodified as a dynamically imported library, as the LGPL-3.0
+permits. Its source is available at the address above.
+
+Services (not distributed with this software, used under their own terms):
+OpenRouter and the NVIDIA Nemotron models it serves, Neon (Postgres and
+storage), and Render (hosting).
+
+"Apache-2.0" components: see http://www.apache.org/licenses/LICENSE-2.0.

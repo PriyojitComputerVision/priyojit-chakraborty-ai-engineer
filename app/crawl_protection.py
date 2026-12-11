@@ -90,7 +90,7 @@ PRIVATE_PREFIXES = ("/api/", "/admin", "/.well-known/")
 ALWAYS_ALLOWED = frozenset(
     {"/robots.txt", "/.well-known/security.txt", "/security.txt", "/api/health"}
 )
-PUBLIC_PAGES = frozenset({"/", "/sitemap.xml"})
+PUBLIC_PAGES = frozenset({"/", "/sitemap.xml", "/privacy"})
 
 NO_INDEX = "noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai"
 HOME_PAGE_TAG = "noarchive, noai, noimageai"

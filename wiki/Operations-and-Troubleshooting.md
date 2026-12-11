@@ -1,0 +1,27 @@
+# Operations and troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
+| Chatbot asleep: "Today's LLM limit…" | 50 site calls used, or OpenRouter's free quota exhausted | Wait for the reset time shown in IST, or add OpenRouter credits (1,000/day) |
+| HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |
+| Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) |
+| PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |
+| `InvalidAccessKeyId` from storage | Neon keys sent to AWS | Set `AWS_ENDPOINT_URL_S3` to the Neon storage endpoint |
+| WebSocket fails on Render | App doesn't see https | `FORWARDED_ALLOW_IPS=*` and `PUBLIC_BASE_URL` set to the https URL |
+| Admin upload lost after redeploy | Old build without storage restore | Deploy the current `main`; uploads are restored from storage on start |
+| Visitors see "new resume coming soon" for a long time | Re-index failed or is slow | `/admin/status`; the backup PDF is restored on failure |
+| No contact emails | SMTP not configured | Set `SMTP_*` and `CONTACT_NOTIFY_TO`; messages are always in `/admin` |
+| CI red on warnings | A dependency deprecated something | pytest treats warnings as errors; fix the call site |
+
+## Useful commands
+
+```powershell
+uv run python -m scripts.list_contacts
+uv run python -m scripts.check_drift --json
+uv run python -m scripts.evaluate_golden --smoke
+curl https://<your-app>.onrender.com/api/health
+```
+
+Logs: Render dashboard → service → Logs. Scripts log through Python `logging`;
+set `LOG_LEVEL=DEBUG` for more detail.
