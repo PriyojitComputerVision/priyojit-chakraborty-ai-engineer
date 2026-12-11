@@ -2,6 +2,7 @@ import asyncio
 import functools
 import hashlib
 import logging
+import os
 import secrets
 import threading
 from collections import OrderedDict
@@ -662,7 +663,10 @@ def privacy_page() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    # Render sets RENDER_GIT_COMMIT on every deploy; the CD workflow polls this
+    # to confirm the new commit is the one serving traffic.
+    commit = os.environ.get("RENDER_GIT_COMMIT", "")[:12]
+    return {"status": "ok", "commit": commit} if commit else {"status": "ok"}
 
 
 @app.get("/api/models")

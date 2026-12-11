@@ -1,8 +1,8 @@
 name: CI
 
 # Runs on every push and pull request. Each job is its own GitHub check, so a
-# red X says exactly what failed. Render deploys main only after all checks pass
-# (render.yaml: autoDeployTrigger: checksPass).
+# red X says exactly what failed. When CI passes on main, the CD workflow
+# (cd.yml) deploys that commit to Render.
 on:
   push:
     branches: [main]

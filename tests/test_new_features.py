@@ -253,3 +253,11 @@ def test_chatbot_shuts_down_when_daily_llm_limit_is_hit() -> None:
         assert "5:30 AM IST" in detail  # OpenRouter quota refills at 00:00 UTC
     finally:
         reset_provider_exhausted()
+
+
+def test_health_reports_render_commit_for_cd(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(main_module.app)
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    assert client.get("/api/health").json() == {"status": "ok"}
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "b7386c4f0e1d2c3b4a5968778695a4b3c2d1e0f9")
+    assert client.get("/api/health").json() == {"status": "ok", "commit": "b7386c4f0e1d"}

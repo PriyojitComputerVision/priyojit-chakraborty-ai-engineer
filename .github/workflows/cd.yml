@@ -1,0 +1,81 @@
+name: CD
+
+# Deploys main to Render after the CI workflow passes, then waits until the new
+# commit is the one serving traffic. A failed CI run never deploys.
+#
+# One-time setup:
+#   Render -> service -> Settings -> Deploy Hook -> copy the URL, then
+#   GitHub -> Settings -> Secrets and variables -> Actions:
+#     secret   RENDER_DEPLOY_HOOK = the deploy hook URL (it is a credential)
+#     variable RENDER_URL         = https://<service>.onrender.com (optional;
+#              without it the job triggers the deploy but cannot verify it)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # redeploy the latest main by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-render
+  cancel-in-progress: false # never interrupt a deploy that is under way
+
+jobs:
+  deploy:
+    name: deploy to Render
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production # listed under the repo's Deployments
+    env:
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      RENDER_URL: ${{ vars.RENDER_URL }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Trigger Render deploy
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::error::Secret RENDER_DEPLOY_HOOK is not set (Render -> Settings -> Deploy Hook)."
+            exit 1
+          fi
+          echo "Deploying ${SHA:0:7} to Render"
+          # ref=<sha> pins the deploy to the commit CI just tested.
+          code=$(curl -sS -o response.json -w "%{http_code}" --max-time 60 \
+            -X POST "${DEPLOY_HOOK}&ref=${SHA}")
+          echo "Render answered HTTP $code"
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::Deploy hook call failed (HTTP $code)."
+            exit 1
+          fi
+          deploy_id=$(grep -o '"id": *"[^"]*"' response.json | head -1 | cut -d'"' -f4 || true)
+          echo "Render deploy id: ${deploy_id:-unknown}"
+
+      - name: Wait for the new commit to go live
+        if: env.RENDER_URL != ''
+        run: |
+          url="${RENDER_URL%/}/api/health"
+          want="${SHA:0:12}"
+          # Free instances build the Docker image and boot in a few minutes.
+          for attempt in $(seq 1 60); do
+            body=$(curl -sS --max-time 30 "$url" || true)
+            live=$(printf '%s' "$body" | grep -o '"commit": *"[^"]*"' | cut -d'"' -f4 || true)
+            if [ "$live" = "$want" ]; then
+              echo "Live and healthy on ${want}: $body"
+              echo "Deployed \`${want}\` to ${RENDER_URL}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "[$attempt/60] serving '${live:-?}', waiting for ${want}..."
+            sleep 15
+          done
+          echo "::error::${want} was not live after 15 minutes. Check the Render dashboard (Events / Logs)."
+          exit 1
+
+      - name: Note when verification is skipped
+        if: env.RENDER_URL == ''
+        run: echo "::warning::Set the RENDER_URL repository variable so CD can confirm the deploy went live."

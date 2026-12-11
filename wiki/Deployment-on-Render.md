@@ -83,9 +83,22 @@ Then make the app and the uptime monitor use it:
 
 ## 5. Later deploys
 
-Push to `main`. CI runs first, and Render deploys only if CI is green
-(`autoDeployTrigger: checksPass`). To change a setting, edit it under **Service →
-Environment** and save; Render redeploys.
+Push to `main`. CI runs first; if it is green, the **CD** workflow calls the
+Render deploy hook for that commit and waits until `/api/health` reports the new
+commit. Both runs show in the GitHub **Actions** tab, and each deploy is listed
+under the repository's **Deployments** (environment `production`). Render's own
+auto-deploy is off, so nothing deploys twice.
+
+One-time setup:
+
+1. Render → your service → **Settings → Deploy Hook** → copy the URL.
+2. GitHub → **Settings → Secrets and variables → Actions**:
+   - **Secrets** tab: `RENDER_DEPLOY_HOOK` = that URL (treat it like a password).
+   - **Variables** tab: `RENDER_URL` = your public URL (also used by keep-awake).
+3. Render → **Settings → Auto-Deploy** → **Off**.
+
+To redeploy without a push: **Actions → CD → Run workflow**. To change a
+setting, edit it under **Service → Environment** and save; Render redeploys.
 
 ## How the app fits Render's free plan
 

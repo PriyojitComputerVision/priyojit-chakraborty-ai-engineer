@@ -1,5 +1,6 @@
-# Render Blueprint: deploys this repo from GitHub. Every push to main redeploys
-# once the GitHub Actions CI checks (.github/workflows/ci.yml) have passed.
+# Render Blueprint for this repo. Deploys are driven by GitHub Actions: the CD
+# workflow (.github/workflows/cd.yml) calls this service's deploy hook after CI
+# passes on main, so Render's own auto-deploy is off (no double deploys).
 # Render dashboard -> New -> Blueprint -> pick this repository.
 # Variables marked `sync: false` are secrets: Render asks for them on first
 # setup and they never live in git.
@@ -10,7 +11,7 @@ services:
     plan: free # 512 MB RAM: the app sheds load with HTTP 429 before that
     region: ohio # same AWS region as the Neon database/storage (us-east-2)
     branch: main
-    autoDeployTrigger: checksPass # wait for CI; a red build never ships
+    autoDeployTrigger: "off" # GitHub Actions CD deploys via the deploy hook after CI passes
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:

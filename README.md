@@ -383,8 +383,15 @@ Scripts log through Python `logging`. Set the level with `LOG_LEVEL` (default
 > and first-deploy troubleshooting: [`wiki/Deployment-on-Render.md`](wiki/Deployment-on-Render.md).
 
 The repository holds a Render Blueprint, [`render.yaml`](./render.yaml). Render
-builds the [`Dockerfile`](./Dockerfile) straight from GitHub and redeploys on
-every push to `main`, but only after CI passes (`autoDeployTrigger: checksPass`).
+builds the [`Dockerfile`](./Dockerfile) straight from GitHub. Deploys are run by
+GitHub Actions: when CI passes on `main`, the **CD** workflow
+([`.github/workflows/cd.yml`](.github/workflows/cd.yml)) calls the service's
+deploy hook for that exact commit, then polls `/api/health` until the new commit
+is live. Render's own auto-deploy is off (`autoDeployTrigger: "off"`).
+
+CD setup (once): copy **Render → Settings → Deploy Hook** into the GitHub secret
+`RENDER_DEPLOY_HOOK`, and set the repository variable `RENDER_URL` to the
+public URL. You can also redeploy by hand from **Actions → CD → Run workflow**.
 
 1. Push to GitHub (already done for this repo).
 2. In Render, choose **New → Blueprint**, connect GitHub, and pick this repository.
