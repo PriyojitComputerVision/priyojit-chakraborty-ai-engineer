@@ -425,17 +425,26 @@ How it fits the platform:
 ## CI
 
 [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every push and
-pull request:
+pull request. Each job is a separate GitHub check:
 
-1. **Lint, security scan, tests:** `ruff check`, `bandit -r app -ll`, `pytest`,
-   and the offline admin golden evaluation. No secrets are needed, because tests
-   stub the model, database, S3 and memory probes.
-2. **Docker:** builds the same image Render builds, starts it, and waits for
-   `/api/health`.
+| Check | What it runs |
+| --- | --- |
+| **ruff (lint)** | `ruff check`, with findings shown inline on the pull request |
+| **bandit (security scan)** | `bandit -r app -ll` (medium and high severity) |
+| **pytest (Python 3.12)** / **pytest (Python 3.13)** | The full test suite with coverage (fails below 70%) and warnings treated as errors. Each run's summary page shows passed/failed/skipped counts, coverage and any failing tests; JUnit and coverage XML are kept as artifacts for 14 days. |
+| **admin golden evaluation (offline)** | `scripts.evaluate_admin`, 34 cases, no API calls |
+| **docker (build + health check)** | Builds the image Render builds, starts it and waits for `/api/health`; runs only after all checks above pass |
 
-Render deploys `main` only when both jobs are green. The LLM golden evaluation
+No secrets are needed: tests stub the model, database, S3 and memory probes.
+Render deploys `main` only when every check is green. The LLM golden evaluation
 is not part of CI, because it spends the daily model budget; run it by hand (see
 [Evaluation and drift](#evaluation-and-drift)).
+
+Run the same pytest locally:
+
+```powershell
+uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=70
+```
 
 ## Docker
 

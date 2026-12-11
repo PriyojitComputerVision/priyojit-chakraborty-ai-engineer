@@ -31,6 +31,7 @@ build-backend = "setuptools.build_meta"
 dev = [
     "bandit>=1.8",
     "pytest>=8.0",
+    "pytest-cov>=6",
     "ruff>=0.9",
 ]
 

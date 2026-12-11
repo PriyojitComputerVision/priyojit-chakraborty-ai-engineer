@@ -1,7 +1,8 @@
 name: CI
 
-# Runs on every push and pull request. Render deploys main only after these
-# checks pass (render.yaml: autoDeployTrigger: checksPass).
+# Runs on every push and pull request. Each job is its own GitHub check, so a
+# red X says exactly what failed. Render deploys main only after all checks pass
+# (render.yaml: autoDeployTrigger: checksPass).
 on:
   push:
     branches: [main]
@@ -15,41 +16,124 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  UV_FROZEN: "1"
+
 jobs:
-  test:
-    name: Lint, security scan, tests
+  lint:
+    name: ruff (lint)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-
-      - name: Install Python and dependencies
-        run: |
-          uv python install 3.12
-          uv sync --frozen
-
+      - run: uv sync --python 3.12
       - name: Ruff
-        run: uv run ruff check .
+        run: uv run ruff check --output-format=github .
 
-      - name: Bandit (security scan)
-        run: uv run bandit -q -r app -ll
+  security:
+    name: bandit (security scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --python 3.12
+      - name: Bandit (medium and high severity)
+        run: uv run bandit -r app -ll
 
-      - name: Pytest
+  pytest:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is what the Docker image / Render runs; 3.13 catches upcoming breakage.
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --python ${{ matrix.python }}
+
+      - name: Pytest with coverage
         # Tests stub the model, database, S3 and memory probes: no secrets needed.
-        run: uv run pytest -q
+        # Warnings fail the run (pyproject filterwarnings = error).
+        run: >
+          uv run pytest
+          --cov=app --cov-report=term-missing:skip-covered
+          --cov-report=xml:coverage.xml --cov-fail-under=70
+          --junitxml=pytest-results.xml -ra
 
-      - name: Admin golden evaluation (offline, no API calls)
+      - name: Test summary
+        if: always()
+        run: |
+          uv run python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import os
+          import xml.etree.ElementTree as ET
+
+          print(f"## pytest — Python ${{ matrix.python }}")
+          if not os.path.exists("pytest-results.xml"):
+              print("Tests did not run; see the job log.")
+              raise SystemExit
+          suite = ET.parse("pytest-results.xml").getroot()
+          suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
+          total = int(suite.get("tests", 0))
+          failed = int(suite.get("failures", 0)) + int(suite.get("errors", 0))
+          skipped = int(suite.get("skipped", 0))
+          passed = total - failed - skipped
+          coverage = "n/a"
+          if os.path.exists("coverage.xml"):
+              rate = float(ET.parse("coverage.xml").getroot().get("line-rate", 0))
+              coverage = f"{rate:.0%}"
+          print("| Passed | Failed | Skipped | Time | Line coverage |")
+          print("| --- | --- | --- | --- | --- |")
+          print(f"| {passed} | {failed} | {skipped} | {float(suite.get('time', 0)):.1f}s | {coverage} |")
+          broken = [
+              f"{case.get('classname')}::{case.get('name')}"
+              for case in suite.iter("testcase")
+              if case.find("failure") is not None or case.find("error") is not None
+          ]
+          if broken:
+              print("\n**Failing tests**\n")
+              print("\n".join(f"- `{name}`" for name in broken))
+          EOF
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-results-py${{ matrix.python }}
+          path: |
+            pytest-results.xml
+            coverage.xml
+          retention-days: 14
+          if-no-files-found: ignore
+
+  admin-eval:
+    name: admin golden evaluation (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --python 3.12
+      - name: Evaluate admin golden dataset (no API calls)
         run: uv run python -m scripts.evaluate_admin
 
   docker:
-    name: Docker image builds
+    name: docker (build + health check)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: test
+    needs: [lint, security, pytest, admin-eval]
     steps:
       - uses: actions/checkout@v4
 

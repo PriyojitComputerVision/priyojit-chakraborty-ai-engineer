@@ -37,6 +37,6 @@ two keys. All settings are listed in `.env.example`.
 ```powershell
 uv run ruff check .
 uv run bandit -r app -ll
-uv run pytest                 # warnings fail the run
+uv run pytest --cov=app --cov-fail-under=70   # warnings fail the run
 uv run python -m scripts.evaluate_admin
 ```
