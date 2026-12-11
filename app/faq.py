@@ -30,6 +30,9 @@ PROFILE_FAQ = FAQItem(
         "turns it into a working AI solution quickly, then takes it to production.\n"
         "- **Rapid AI solution building:** quickly prototypes and ships solutions with "
         "AI, from idea to a usable product.\n"
+        "- **Tech lead and team management:** 1.5 years as a tech lead managing teams "
+        "of 7+, with an understanding of agile methodologies, sprint planning and the "
+        "RFP/RFQ process.\n"
         "- **End-to-end ownership:** manages end-to-end pipelines and the teams that "
         "build them.\n"
         "- **Integration layers:** strong understanding of how AI systems connect to the "
@@ -46,9 +49,34 @@ PROFILE_FAQ = FAQItem(
         "what are his strengths",
     ),
     pattern=(
-        r"\b(forward deployed|fde|beyond (the|his) (resume|cv)|"
+        r"\b(forward deployed|fde|f d e|beyond (the|his) (resume|cv)|"
         r"(self|side|personal|own) projects?|integration layers?|"
-        r"end to end (pipelines?|ownership)|manag\w* (teams?|pipelines?))\b"
+        r"end to end (pipelines?|ownership)|manag\w* pipelines?)\b"
+    ),
+)
+
+LEADERSHIP_FAQ = FAQItem(
+    question="What tech lead and team management experience does Priyojit have?",
+    answer=(
+        "Priyojit has **1.5 years of tech lead and people-management experience**:\n\n"
+        "- **Team leadership:** has led and managed teams of **7 or more members** as a "
+        "tech lead.\n"
+        "- **Agile delivery:** good understanding of agile methodologies and sprint "
+        "planning.\n"
+        "- **RFP and RFQ:** understands the RFP and RFQ process.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    aliases=(
+        "leadership experience",
+        "has he led a team",
+        "does he have management experience",
+        "is he a tech lead",
+    ),
+    pattern=(
+        r"\b(tech(nical)? lead\w*|team lead\w*|leadership|people manag\w*|"
+        r"(lead|led|leads|leading|manag\w*) (a |the |his )?(team|teams|people|engineers)|"
+        r"team size|how (big|large) (is|was) (his|the) team|agile|scrum|sprints?|"
+        r"sprint planning|rfp (and|or) rfq (process|experience|understanding))\b"
     ),
 )
 
@@ -205,6 +233,7 @@ FAQS: tuple[FAQItem, ...] = (
             "where did you study",
         ),
     ),
+    LEADERSHIP_FAQ,
     PROFILE_FAQ,
     NOTICE_PERIOD_FAQ,
 )

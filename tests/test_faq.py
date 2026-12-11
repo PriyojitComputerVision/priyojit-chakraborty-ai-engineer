@@ -1,6 +1,13 @@
 import pytest
 
-from app.faq import FAQS, NOTICE_PERIOD_FAQ, PROFILE_FAQ, find_faq, normalize_question
+from app.faq import (
+    FAQS,
+    LEADERSHIP_FAQ,
+    NOTICE_PERIOD_FAQ,
+    PROFILE_FAQ,
+    find_faq,
+    normalize_question,
+)
 
 
 def test_question_normalization_ignores_case_and_punctuation() -> None:
@@ -76,7 +83,7 @@ def test_notice_period_is_60_days_and_negotiable(question: str) -> None:
         "What does Priyojit bring beyond the resume?",
         "Is he a good fit for a Forward Deployed Engineer role?",
         "Does he work on side projects?",
-        "Has he managed teams?",
+        "Does he manage end-to-end pipelines?",
         "Does he understand integration layers?",
     ],
 )
@@ -95,3 +102,56 @@ def test_profile_details_beyond_the_resume(question: str) -> None:
 )
 def test_resume_backed_topics_are_not_hijacked_by_profile_notes(question: str) -> None:
     assert find_faq(question) is not PROFILE_FAQ
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What tech lead and team management experience does Priyojit have?",
+        "Has he managed teams?",
+        "Has he led a team before?",
+        "Does he have leadership experience?",
+        "What is his team size?",
+        "Does he know agile and sprint planning?",
+        "Does he understand the RFP and RFQ process?",
+    ],
+)
+def test_tech_lead_and_management_experience(question: str) -> None:
+    answer = find_faq(question)
+
+    assert answer is LEADERSHIP_FAQ
+    for detail in ("1.5 years", "7 or more", "agile", "sprint planning", "RFP and RFQ"):
+        assert detail in answer.answer
+    assert not answer.from_resume
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Tell me about his Agentic RFP/RFQ intelligence system", "What AI initiatives does he lead?"],
+)
+def test_resume_project_questions_still_reach_the_resume(question: str) -> None:
+    assert find_faq(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Is he an FDE?",
+        "Has he worked as an F.D.E.?",
+        "Is he a forward-deployed engineer?",
+        "Would he fit a Forward Deployed Engineer role?",
+        "fde experience",
+    ],
+)
+def test_fde_and_forward_deployed_engineer_are_the_same(question: str) -> None:
+    assert find_faq(question) is PROFILE_FAQ
+
+
+def test_system_prompt_treats_fde_and_forward_deployed_engineer_as_one_role() -> None:
+    from pathlib import Path
+
+    prompt = Path("prompts/resume_assistant.md").read_text(encoding="utf-8")
+
+    assert '"FDE"' in prompt
+    assert "Forward Deployed Engineer" in prompt
+    assert "mean the same role" in prompt

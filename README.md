@@ -14,8 +14,9 @@ assistant questions that it answers with page-level citations.
 - **Suggested questions:** the frequently asked questions, including "Can you
   summarize Priyojit's resume?", have stored, cited answers built from the resume.
   These answers are served instantly, without the model, and don't count towards
-  the 5 questions per session. Two of them cover details Priyojit shared beyond the
-  resume (Forward Deployed Engineer mindset, rapid AI solution building,
+  the 5 questions per session. Three of them cover details Priyojit shared beyond
+  the resume (1.5 years as a tech lead managing teams of 7+, agile and sprint
+  planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI solution building,
   end-to-end pipelines and teams, integration layers such as MCP and A2A,
   self-driven projects with CI/CD and cyber security, and a 60-day negotiable
   notice period). These are labelled as not from the resume and carry no citations.
