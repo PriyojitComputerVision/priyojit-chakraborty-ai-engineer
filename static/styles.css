@@ -155,7 +155,10 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 .domain-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
 .domain-card { min-width: 0; padding: 18px; border: 1px solid var(--line); background: rgba(255,255,255,.018); }
 .domain-index { color: #8f9e96; font: 7px var(--mono); letter-spacing: .09em; }
-.domain-card h4 { margin: 20px 0 8px; font: 500 17px/1.3 var(--serif); }
+.domain-top { display: flex; align-items: center; gap: 10px; }
+.domain-symbol { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); color: var(--accent); }
+.domain-symbol svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.domain-card h4 { margin: 16px 0 8px; font: 500 17px/1.3 var(--serif); }
 .domain-card p { margin: 0; color: #94a198; font-size: 10px; line-height: 1.75; }
 .mobile-more-button { display: none; min-height: 42px; align-items: center; justify-content: space-between; gap: 20px; margin-top: 14px; padding: 0 13px; border: 1px solid rgba(216,230,202,.2); background: transparent; color: #c3cfba; cursor: pointer; font: 8px var(--mono); letter-spacing: .04em; transition: background 160ms ease, border-color 160ms ease; }
 .mobile-more-button:hover { border-color: rgba(196,210,141,.6); background: rgba(196,210,141,.04); }

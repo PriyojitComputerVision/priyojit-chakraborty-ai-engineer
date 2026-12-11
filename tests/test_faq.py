@@ -233,3 +233,120 @@ def test_other_resume_questions_do_not_get_the_download_answer(question: str) ->
     from app.faq import RESUME_DOWNLOAD_FAQ
 
     assert find_faq(question) is not RESUME_DOWNLOAD_FAQ
+
+
+# Domains: the home page cards and the stored answer must list the same domains,
+# including the ones the resume doesn't cover (finance and the security work).
+
+
+def _domain_cards() -> list[tuple[str, str]]:
+    import re
+    from html import unescape
+    from pathlib import Path
+
+    html = Path(__file__).resolve().parents[1].joinpath("templates/index.html").read_text(
+        encoding="utf-8"
+    )
+    cards = re.findall(r'<article class="domain-card".*?</article>', html, re.DOTALL)
+    return [
+        (unescape(re.search(r"<h4>(.*?)</h4>", card).group(1)), card) for card in cards
+    ]
+
+
+def test_every_domain_card_has_a_symbol_and_is_in_the_stored_answer() -> None:
+    from app.faq import DOMAINS_FAQ
+
+    cards = _domain_cards()
+    titles = [title for title, _card in cards]
+    assert len(cards) == 9
+    for expected in (
+        "Financial services",
+        "AI red teaming",
+        "Cyber security",
+        "Web penetration testing",
+    ):
+        assert expected in titles
+    for title, card in cards:
+        assert 'class="domain-symbol"' in card and "<svg" in card, title
+        assert f"**{title}:**" in DOMAINS_FAQ.answer, title
+    assert DOMAINS_FAQ.answer.count("\n- **") == len(cards)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Which domains has he worked in?",
+        "What industries has Priyojit worked in?",
+        "does he have domain experience",
+        "Has he worked in the finance domain?",
+        "Any fintech or banking experience?",
+        "Has he done red teaming?",
+        "Does he know cyber security?",
+        "Has he done web penetration testing?",
+        "is he into pen testing",
+        "wat domians has he workd in",
+    ],
+)
+def test_domain_questions_get_the_stored_domains_answer(question: str) -> None:
+    from app.faq import DOMAINS_FAQ
+
+    answer = find_faq(question)
+
+    assert answer is DOMAINS_FAQ
+    assert not answer.from_resume  # answered from the note, never cited to the resume
+    assert "Web penetration testing" in answer.answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How does he secure and deploy AI agents?",
+        "Which industry certifications does he have?",
+        "What are his financial expectations?",
+    ],
+)
+def test_domain_answer_does_not_take_over_other_questions(question: str) -> None:
+    from app.faq import DOMAINS_FAQ
+
+    assert find_faq(question) is not DOMAINS_FAQ
+
+
+def test_system_prompt_carries_the_domains_note() -> None:
+    from app.agent import load_resume_system_prompt
+    from app.faq import DOMAINS_FAQ, PROFILE_NOTE_IDS
+
+    note_id = next(key for key, item in PROFILE_NOTE_IDS.items() if item is DOMAINS_FAQ)
+    prompt = load_resume_system_prompt()
+    assert f"[{note_id}] Q: {DOMAINS_FAQ.question}" in prompt
+    for domain in ("Financial services", "AI red teaming", "Cyber security"):
+        assert domain in prompt
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does he know Microsoft AI Foundry?",
+        "Has he used Azure AI Foundry?",
+        "microsoft foundry experience",
+        "does he know foundy",  # misspelled
+    ],
+)
+def test_foundry_questions_get_the_stored_note(question: str) -> None:
+    from app.agent import load_resume_system_prompt
+    from app.faq import FOUNDRY_FAQ
+
+    answer = find_faq(question)
+
+    assert answer is FOUNDRY_FAQ
+    assert not answer.from_resume
+    assert FOUNDRY_FAQ.question in load_resume_system_prompt()
+
+
+def test_foundry_is_shown_with_the_other_platforms() -> None:
+    from pathlib import Path
+
+    html = Path(__file__).resolve().parents[1].joinpath("templates/index.html").read_text(
+        encoding="utf-8"
+    )
+    assert "<span>Microsoft Foundry</span>" in html
+    assert '"Microsoft Foundry"' in html  # structured data knowsAbout

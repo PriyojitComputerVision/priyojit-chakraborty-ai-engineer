@@ -18,8 +18,10 @@ assistant questions that it answers with page-level citations.
   the resume (1.5 years as a tech lead managing teams of 7+, agile and sprint
   planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI solution building,
   end-to-end pipelines and teams, integration layers such as MCP and A2A,
-  self-driven projects with CI/CD and cyber security, and a 60-day negotiable
-  notice period). These are labelled as not from the resume and carry no citations.
+  self-driven projects with CI/CD and cyber security, a 60-day negotiable
+  notice period, the nine domains on the home page including financial services,
+  AI red teaming, cyber security and web penetration testing, and Microsoft
+  Foundry). A test keeps the stored domains answer in step with the domain cards. These are labelled as not from the resume and carry no citations.
 - **Spelling mistakes:** questions like "whats his notise period" or "sumarize the
   resume" are corrected against the FAQ vocabulary before matching. The stored
   answers are also appended to the agent system prompt (generated from
