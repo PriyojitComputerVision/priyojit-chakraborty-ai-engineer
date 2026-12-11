@@ -104,6 +104,26 @@ def is_scraper(user_agent: str) -> bool:
     return bool(_SCRAPER_PATTERN.search(user_agent))
 
 
+STATIC_PREFIX = "/static/"
+# Sec-Fetch-Dest values that mean "show this file as a page / embed it", as
+# opposed to the page loading it as a script, stylesheet, image or font.
+_DIRECT_VIEW_DESTS = frozenset({"document", "iframe", "frame", "embed", "object"})
+
+
+def is_direct_asset_view(path: str, fetch_dest: str, fetch_mode: str) -> bool:
+    """True when a browser opens a static file directly (address bar, link, frame).
+
+    The page's own <script>, <link> and <img> loads send Sec-Fetch-Dest
+    script/style/image and are allowed. Requests without Sec-Fetch headers
+    (social-preview bots fetching the og:image, search engines) are allowed too.
+    The files still reach the browser that renders the page; this only stops
+    them being opened or embedded on their own.
+    """
+    if not path.startswith(STATIC_PREFIX):
+        return False
+    return fetch_dest.lower() in _DIRECT_VIEW_DESTS or fetch_mode.lower() == "navigate"
+
+
 def should_block(path: str, user_agent: str) -> bool:
     """403 for AI crawlers anywhere, and for scrapers/blank agents on data routes."""
     if path in ALWAYS_ALLOWED:

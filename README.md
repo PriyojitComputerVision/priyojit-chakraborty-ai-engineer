@@ -1,5 +1,9 @@
 # Priyojit Chakraborty — Resume site
 
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-priyojit--chakraborty--computer--vision-0A66C2?logo=linkedin&logoColor=white)](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/)
+[![GitHub](https://img.shields.io/badge/GitHub-PriyojitComputerVision-181717?logo=github&logoColor=white)](https://github.com/PriyojitComputerVision)
+[![Live site](https://img.shields.io/badge/Live-onrender.com-46E3B7?logo=render&logoColor=white)](https://priyojit-chakraborty-ai-engineer.onrender.com)
+
 A responsive resume portfolio with a resume-only AI assistant. Visitors can read the
 resume, download the PDF, browse certificates, leave a message, and ask the
 assistant questions that it answers with page-level citations.
@@ -242,6 +246,19 @@ defaults above. Lower `MEMORY_SOFT_LIMIT_MB` if you still see restarts.
   180 days.
 - **Web security:** CSP, COOP/COEP/CORP and CSRF tokens on admin forms. CORS is
   same-origin by default. `/docs` and the OpenAPI schema are disabled.
+- **No HTML injection, no console output:** the frontend sets text only with
+  `textContent` (no `innerHTML`, `eval`, `document.write`), server HTML is
+  escaped, and the CSP forbids inline scripts. There are no `console.*` calls;
+  `tests/test_hardening.py` fails CI if either creeps in.
+- **Static files load only inside the page:** opening `/static/*.js`, `.css` or
+  the banner image directly returns 403, and CORP blocks embedding on other
+  sites. Link-preview bots can still fetch the `og:image`. (Files the page uses
+  still reach the visitor's browser and DevTools; this stops casual viewing and
+  hotlinking.)
+- **Redacted logs:** [`app/log_redaction.py`](./app/log_redaction.py) masks
+  emails, phone numbers, credentials in URLs, API keys, signed-URL parameters,
+  password hashes and the last part of visitor IPs in every log line, including
+  uvicorn's access log and tracebacks.
 
 ## Admin panel
 
@@ -252,6 +269,10 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
   by email. Messages can also be listed from the terminal with
   `uv run python -m scripts.list_contacts`.
+- **Visitor chats (live):** the newest 50 conversations (`CHAT_LOG_MAX_CONVERSATIONS`),
+  each with its questions, answers, outcome and cited pages, refreshing every
+  5 seconds without a reload. Questions are stored after PII redaction, blocked
+  prompts are not stored, and sessions appear only as a one-way hash.
 - **Replace the resume:** upload a new PDF (max 10 MB, validated). It is swapped in
   atomically and re-indexed in the background. Meanwhile, visitors see a "new resume
   coming soon within 10 minutes" page with contact details. If indexing fails, the

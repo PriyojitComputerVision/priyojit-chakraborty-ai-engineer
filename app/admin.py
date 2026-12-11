@@ -22,6 +22,7 @@ import shutil
 import threading
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from html import escape
 from pathlib import Path
 from typing import Annotated, Any
@@ -37,7 +38,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -51,8 +52,11 @@ from app.certificates import (
     reject_certificate,
     sync_extracted_certificates,
 )
+from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
+from app.log_redaction import redact
 from app.settings import Settings
+from app.usage import IST
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -138,7 +142,7 @@ def _run_resume_update(settings: Settings, backup: Path | None) -> None:
             backup.unlink(missing_ok=True)
     except Exception as error:
         logger.exception("Resume update failed; restoring the previous PDF.")
-        UPDATE_STATE.error = f"{type(error).__name__}: {str(error)[:300]}"
+        UPDATE_STATE.error = redact(f"{type(error).__name__}: {str(error)[:300]}")
         if backup is not None and backup.is_file():
             os.replace(backup, settings.resume_pdf_path)
     finally:
@@ -217,13 +221,15 @@ SettingsDep = Annotated[Settings, Depends(_settings)]
 # --- pages ---------------------------------------------------------------------
 
 
-def _page(title: str, body: str) -> HTMLResponse:
+def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
     return HTMLResponse(
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<meta name='robots' content='noindex'>"
         f"<title>{escape(title)}</title>"
-        "<link rel='stylesheet' href='/static/admin.css'></head>"
+        "<link rel='stylesheet' href='/static/admin.css'>"
+        + ("<script src='/static/admin.js' defer></script>" if script else "")
+        + "</head>"
         f"<body><main class='admin'>{body}</main></body></html>"
     )
 
@@ -245,6 +251,94 @@ def _login_page(request: Request, error: str = "") -> HTMLResponse:
 
 def _format_time(value: float | None) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(value)) if value else "-"
+
+
+def _ist(value: datetime) -> str:
+    return value.astimezone(IST).strftime("%d %b %Y, %I:%M %p IST")
+
+
+def chat_payload(settings: Settings) -> dict[str, Any]:
+    """Chat history as plain JSON data: used for the first render and live updates."""
+    limit = settings.chat_log_max_conversations
+    if limit <= 0:
+        return {"limit": 0, "status": "off", "conversations": []}
+    try:
+        conversations = list_chat_conversations(settings.database_url, limit)
+    except psycopg.Error:
+        return {"limit": limit, "status": "error", "conversations": []}
+    return {
+        "limit": limit,
+        "status": "ok",
+        "conversations": [
+            {
+                "session": conversation["session"],
+                "last_at": conversation["last_at"].isoformat(),
+                "last_label": _ist(conversation["last_at"]),
+                "turns": [
+                    {
+                        "question": turn["question"],
+                        "answer": turn["answer"],
+                        "outcome": turn["outcome"],
+                        "label": _ist(turn["created_at"]),
+                        "pages": turn["pages"],
+                    }
+                    for turn in conversation["turns"]
+                ],
+            }
+            for conversation in conversations
+        ],
+    }
+
+
+def _chat_log_html(payload: dict[str, Any]) -> str:
+    if payload["status"] == "off":
+        return "<p class='hint'>Chat history is turned off (CHAT_LOG_MAX_CONVERSATIONS=0).</p>"
+    if payload["status"] == "error":
+        return "<p class='error'>Chats are unavailable (database error).</p>"
+    if not payload["conversations"]:
+        return "<p>No chats yet.</p>"
+    blocks = []
+    for conversation in payload["conversations"]:
+        turns = conversation["turns"]
+        items = "".join(
+            "<div class='chat-turn'>"
+            f"<p class='q'>{escape(turn['question'])}</p>"
+            f"<p class='a'>{escape(turn['answer'])}</p>"
+            "<div class='chat-meta'>"
+            f"<span>{escape(turn['label'])}</span>"
+            f"<span class='badge {escape(turn['outcome'].split(':')[0])}'>{escape(turn['outcome'].replace('_', ' '))}</span>"
+            + (
+                f"<span>pages {escape(', '.join(str(page) for page in turn['pages']))}</span>"
+                if turn["pages"]
+                else ""
+            )
+            + "</div></div>"
+            for turn in turns
+        )
+        blocks.append(
+            f"<details data-session='{escape(conversation['session'])}'><summary>"
+            f"<strong>{escape(conversation['last_label'])}</strong>"
+            f"<span class='first-q'>{escape(turns[0]['question'])}</span>"
+            f"<span class='badge'>{len(turns)} question{'s' if len(turns) != 1 else ''}</span>"
+            f"<span class='hint'>session {escape(conversation['session'])}</span>"
+            f"</summary>{items}</details>"
+        )
+    return "".join(blocks)
+
+
+def _chats_section(settings: Settings) -> str:
+    payload = chat_payload(settings)
+    return (
+        "<section class='card' id='chats'>"
+        f"<h2>Visitor chats <span class='hint'>· latest {payload['limit']} conversations</span>"
+        " <span class='live' id='chat-live' hidden>● live</span></h2>"
+        "<p class='hint'>Updates on its own every few seconds. Questions are stored after the input "
+        "guardrails (emails, phone numbers and other personal data are already redacted; blocked "
+        "prompts are not stored). Sessions are shown as a one-way hash. Older conversations are "
+        "deleted automatically.</p>"
+        f"<div class='chat-log' id='chat-log' data-src='/admin/chats'>{_chat_log_html(payload)}</div>"
+        "</section>"
+    )
 
 
 def _dashboard(request: Request, settings: Settings, principal: Principal) -> HTMLResponse:
@@ -309,10 +403,16 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
         "(usually under a minute; the embedding model's daily free quota applies).</p></section>"
         f"<section class='card' id='messages'><h2>Contact messages</h2>{messages_html}</section>"
         + (
+            _chats_section(settings)
+            if is_authorized(principal, "admin:read_chats", ADMIN_RESOURCE)
+            else ""
+        )
+        + (
             f"<div id='certificates'>{_certificates_section(settings, csrf)}</div>"
             if is_authorized(principal, "admin:manage_certificates", ADMIN_RESOURCE)
             else ""
         ),
+        script=True,
     )
 
 
@@ -371,7 +471,7 @@ async def admin_upload_resume(
     csrf: Annotated[str, Form(max_length=64)],
 ) -> Any:
     _check_csrf(request, csrf)
-    principal = _require_admin(request, "admin:upload_resume")
+    _require_admin(request, "admin:upload_resume")
     data = await file.read(settings.admin_max_upload_bytes + 1)
     try:
         validate_resume_pdf(data, settings.admin_max_upload_bytes)
@@ -381,7 +481,7 @@ async def admin_upload_resume(
             "Upload failed",
             f"<p class='error'>{escape(str(error))}</p><p><a href='/admin'>Back</a></p>",
         )
-    logger.info("Resume upload accepted from %s (%d bytes).", principal.subject, len(data))
+    logger.info("Resume upload accepted from the admin (%d bytes).", len(data))
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -396,6 +496,15 @@ def admin_status(request: Request) -> dict[str, Any]:
         "error": state.error,
         "chunks": state.chunks,
     }
+
+
+@router.get("/admin/chats", include_in_schema=False)
+def admin_chats(request: Request, settings: SettingsDep) -> JSONResponse:
+    """Live chat history for the dashboard (polled by static/admin.js)."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    _require_admin(request, "admin:read_chats")
+    return JSONResponse(chat_payload(settings), headers={"Cache-Control": "no-store"})
 
 
 # --- certificates ----------------------------------------------------------------

@@ -63,5 +63,7 @@ def main() -> None:
         # https/wss (needed for the same-origin WebSocket check and secure cookies).
         proxy_headers=True,
         forwarded_allow_ips=os.getenv("FORWARDED_ALLOW_IPS", "127.0.0.1"),
+        # Keep our redacting log setup instead of uvicorn's default handlers.
+        log_config=None,
     )
     BrowserOpeningServer(config, url, open_browser=not arguments.no_browser).run()

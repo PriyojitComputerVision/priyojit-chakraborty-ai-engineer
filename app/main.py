@@ -55,6 +55,11 @@ from app.certificates import (
     list_certificates,
     sync_extracted_certificates,
 )
+from app.chat_log import (
+    BLOCKED_QUESTION_PLACEHOLDER,
+    ensure_chat_log_table,
+    record_chat_turn,
+)
 from app.contact import (
     CONTACT_LIMIT_PER_SESSION,
     ContactRequest,
@@ -69,7 +74,7 @@ from app.conversation import (
     prepare_conversational_message,
     summarize_conversation,
 )
-from app.crawl_protection import NO_INDEX, robots_tag
+from app.crawl_protection import NO_INDEX, is_direct_asset_view, robots_tag
 from app.crawl_protection import robots_txt as build_robots_txt
 from app.crawl_protection import should_block as should_block_crawler
 from app.crawl_protection import sitemap_xml as build_sitemap_xml
@@ -256,10 +261,11 @@ def _startup_maintenance(settings: Settings) -> None:
     try:
         ensure_contact_table(settings.database_url)
         ensure_certificates_table(settings.database_url)
+        ensure_chat_log_table(settings.database_url)
         # Queue certificates found in the PDF for admin review (never auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
-        logger.exception("Could not create the contact/certificates tables.")
+        logger.exception("Could not create the contact/certificates/chat tables.")
     sync_resume_index(settings)
 
 
@@ -347,6 +353,19 @@ async def apply_security_headers(request: Request, call_next):
             status_code=status.HTTP_403_FORBIDDEN,
         )
         response.headers["X-Robots-Tag"] = NO_INDEX
+        return response
+    # Static assets (JS, CSS, the social banner) load inside the page only;
+    # opening one in the address bar, a new tab or a frame is refused.
+    if is_direct_asset_view(
+        path,
+        request.headers.get("sec-fetch-dest", ""),
+        request.headers.get("sec-fetch-mode", ""),
+    ):
+        response = PlainTextResponse(
+            "This file is part of the website and can't be opened directly.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            headers={"Cache-Control": "no-store", "X-Robots-Tag": NO_INDEX},
+        )
         return response
     # 512 MB hosts: refuse new expensive work with 429 before memory runs out.
     if (
@@ -830,11 +849,64 @@ def resume_page(
     return RedirectResponse(f"{url}#page={page}", status_code=307)
 
 
+def _chat_outcome(answer: str, cache_type: str | None) -> str:
+    if answer == BLOCKED_INPUT_ANSWER:
+        return "blocked"
+    if answer == OUT_OF_SCOPE_ANSWER:
+        return "out_of_scope"
+    if cache_type:
+        return f"cached:{cache_type}"
+    if answer == UNSUPPORTED_ANSWER:
+        return "unsupported"
+    return "answered"
+
+
+def _record_chat_turn(
+    settings: Settings,
+    session_id: str | None,
+    raw_question: str,
+    answer: str,
+    sources: list[dict[str, Any]] | None,
+    cache_type: str | None,
+) -> None:
+    """Store a completed turn for the admin chat history (redacted question only)."""
+    if not session_id or settings.chat_log_max_conversations <= 0:
+        return
+    screened = screen_user_input(raw_question)
+    question = BLOCKED_QUESTION_PLACEHOLDER if screened.blocked else screened.text
+    record_chat_turn(
+        settings.database_url,
+        hashlib.sha256(session_id.encode()).hexdigest(),
+        question,
+        answer,
+        _chat_outcome(answer, cache_type),
+        sources,
+        settings.chat_log_max_conversations,
+    )
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
     http_request: Request,
     settings: SettingsDependency,
+) -> ChatResponse:
+    response = _answer_chat(request, http_request, settings)
+    _record_chat_turn(
+        settings,
+        http_request.session.get("session_id"),
+        request.question,
+        response.answer,
+        [source.model_dump() for source in response.sources],
+        response.cache_type,
+    )
+    return response
+
+
+def _answer_chat(
+    request: ChatRequest,
+    http_request: Request,
+    settings: Settings,
 ) -> ChatResponse:
     principal = VISITOR
     if resume_update_in_progress():
@@ -1158,6 +1230,9 @@ async def chat_stream(websocket: WebSocket) -> None:
             steps=steps or [],
         )
         await websocket.send_json(event.model_dump())
+        await run_in_threadpool(
+            _record_chat_turn, settings, session_id, request.question, answer, sources, cache_type
+        )
 
     screened = screen_user_input(request.question)
     if screened.blocked:
@@ -1285,6 +1360,17 @@ async def chat_stream(websocket: WebSocket) -> None:
     while True:
         event = await job.reply.get()
         close_code = event.pop("close_code", None)
+        if event.get("type") == "complete":
+            # Recorded even if the visitor closed the tab before it arrived.
+            await run_in_threadpool(
+                _record_chat_turn,
+                settings,
+                session_id,
+                request.question,
+                str(event.get("answer", "")),
+                event.get("sources"),
+                event.get("cache_type"),
+            )
         try:
             await websocket.send_json(event)
         except (WebSocketDisconnect, RuntimeError):

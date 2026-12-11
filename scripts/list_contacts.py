@@ -1,10 +1,15 @@
-"""Print recent contact-form messages.
+"""Print recent contact-form messages (to stdout, never to the logs).
 
     uv run python -m scripts.list_contacts [--limit 20]
+
+Messages contain visitors' names and emails, so they are written to stdout as
+the command's output instead of going through logging (which is redacted and
+may be collected by the host).
 """
 
 import argparse
 import logging
+import sys
 
 from app.contact import list_contact_messages
 from app.logging_config import configure_logging
@@ -22,11 +27,14 @@ def main() -> None:
     if not messages:
         logger.info("No contact messages yet.")
         return
+    lines: list[str] = []
     for item in messages:
         mark = "emailed" if item["notified"] else "stored"
-        logger.info(f"#{item['id']}  {item['created_at']:%Y-%m-%d %H:%M}  [{mark}]")
-        logger.info(f"  From: {item['name']} <{item['email']}>")
-        logger.info("  " + item["message"].replace("\n", "\n  "))
+        lines.append(f"#{item['id']}  {item['created_at']:%Y-%m-%d %H:%M}  [{mark}]")
+        lines.append(f"  From: {item['name']} <{item['email']}>")
+        lines.append("  " + item["message"].replace("\n", "\n  "))
+    sys.stdout.write("\n".join(lines) + "\n")
+    logger.info("Listed %d contact message(s).", len(messages))
 
 
 if __name__ == "__main__":
