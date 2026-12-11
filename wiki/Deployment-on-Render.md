@@ -188,7 +188,7 @@ wait for the checks to pass again.
 | Ephemeral disk | An admin-uploaded PDF is kept in Neon storage and restored on start |
 | TLS proxy | `proxy_headers` with `FORWARDED_ALLOW_IPS=*`, so the app sees https/wss |
 | `$PORT` | The app binds to it |
-| Sleeps after 15 min idle | `keep-awake.yml` pings `/api/health` every 10 min (repo variable `RENDER_URL`); ~744 of 750 free hours a month |
+| Sleeps after 15 min idle | `keep-awake.yml` pings `/api/health` every 5 min (repo variable `RENDER_URL`); ~744 of 750 free hours a month |
 
 ## Troubleshooting the first deploy
 

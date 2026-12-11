@@ -1,7 +1,7 @@
 name: Keep Render awake
 
 # Render's free plan sleeps after 15 minutes without traffic; the next visitor
-# then waits 30-60 s. Pinging /api/health every 10 minutes keeps it awake.
+# then waits 30-60 s. Pinging /api/health every 5 minutes keeps it awake.
 # /api/health touches neither the database nor the LLM, so pings cost nothing
 # against the daily budget. One always-on free service uses ~744 of Render's
 # 750 free instance hours a month.
@@ -9,13 +9,19 @@ name: Keep Render awake
 # Set the site URL once: repo Settings -> Secrets and variables -> Actions ->
 # Variables -> New variable RENDER_URL (e.g. https://priyojit-chakraborty-ai-engineer.onrender.com).
 #
+# Why every 5 minutes (GitHub's shortest schedule): scheduled runs are often
+# delayed by several minutes, and runs at busy times (minute 0) can be dropped.
+# With a 10-minute schedule a single late run could leave a gap over 15 minutes
+# and let the service sleep; at 5 minutes, two consecutive runs would have to
+# fail. The offset (minute 2, 7, 12, ...) avoids the busy top of the hour.
+#
 # Note: GitHub may delay scheduled runs by a few minutes under load, and pauses
 # schedules in public repos after 60 days with no commits (re-enable it from
 # the Actions tab).
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "2-59/5 * * * *"
   workflow_dispatch:
 
 permissions: {}
