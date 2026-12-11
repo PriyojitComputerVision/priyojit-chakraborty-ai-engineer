@@ -100,7 +100,9 @@ and personal details never make it into the summary.
 - **Agent family door:** a door at the bottom left.
   - Chat closed: it opens on the team lined up, headed by Priyojit (his photo with
     a crown, "Head of the family"), then Officer Signal (traffic police),
-    Percy (postman), a brother and a sister agent, and Bruno (bouncer). Tap one to
+    Percy (postman), a brother and a sister agent, Cody (coder agent), Tessa
+    (tester agent), Vera (certificate agent) and Bruno (bouncer and security
+    agent), in a 3 × 3 grid. Tap one to
     hear their job, or **Hear them all**; each has their own voice (male or female
     device voice, pitch and rate).
   - Chat open: the door stands ajar. A knock gets an agent peeping out ("Shh… sorry,

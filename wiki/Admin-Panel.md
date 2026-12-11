@@ -103,3 +103,10 @@ Pydantic v2 models and stored as **pending**. They appear on the site only after
 you approve them. You can also add a certificate by URL, which publishes it
 straight away. Icons come from the certificate site's favicon through an
 SSRF-safe proxy, with a letter badge as the fallback.
+
+On the site, approved certificates are shown as cards: the icon, the name, the
+issuer and a link to verify it with the issuer. Above them, Vera, the certificate
+agent, explains the flow to visitors: she reads the certifications in the resume
+and sends each new one for your review, and only approved ones appear. The icon
+comes from the certificate's URL, so a certificate hosted on Credly shows
+Credly's icon; edit the URL in the admin panel to change it.

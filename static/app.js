@@ -221,6 +221,50 @@ function cartoonFigure(kind) {
       svgPart("path", { d: "M17 43.6 L22 47 M31 43.6 L26 47" }, "bouncer-fold"),
       svgPart("path", { d: "M18 40.5 L21 40.5 M27 40.5 L30 40.5" }, "bouncer-badge"),
     );
+  } else if (kind === "coder") {
+    // Round glasses, a laptop seen from behind, hands on the keys, code floating up.
+    parts.push(
+      svgPart("path", { d: "M16.8 21.5 a3.2 3.2 0 1 0 6.4 0 a3.2 3.2 0 1 0 -6.4 0 M24.8 21.5 a3.2 3.2 0 1 0 6.4 0 a3.2 3.2 0 1 0 -6.4 0 M23.2 21.2 L24.8 21.2" }, "coder-glasses"),
+      svgPart("path", { d: "M8 40.5 L40 40.5 L38 52 L10 52 Z" }, "coder-laptop"),
+      svgPart("circle", { cx: "24", cy: "46.4", r: "1.9" }, "coder-logo"),
+      svgPart("circle", { cx: "14.5", cy: "40.2", r: "2.6" }, "cartoon-skin coder-hand coder-hand-left"),
+      svgPart("circle", { cx: "33.5", cy: "40.2", r: "2.6" }, "cartoon-skin coder-hand coder-hand-right"),
+    );
+    const bits = svgPart("g", {}, "coder-bits");
+    bits.append(
+      svgPart("path", { d: "M39.5 9 l-2.6 2.2 2.6 2.2 M44.5 9 l2.6 2.2 -2.6 2.2" }),
+      svgPart("path", { d: "M5 13 l1.6 -4.4" }),
+    );
+    parts.push(bits);
+  } else if (kind === "certifier") {
+    // Hair in a bun, holding up a certificate with a ribbon seal.
+    parts.push(svgPart("circle", { cx: "24", cy: "6.2", r: "4.2" }, "cartoon-hair certifier-bun"));
+    const paper = svgPart("g", {}, "certifier-paper");
+    paper.append(
+      svgPart("rect", { x: "25", y: "35.5", width: "20", height: "14", rx: "1.2" }, "cert-sheet"),
+      svgPart("path", { d: "M28 39.5 L40 39.5 M28 42.5 L37 42.5" }, "cert-sheet-lines"),
+      svgPart("path", { d: "M39.6 47.4 L38.6 52 M42 47.4 L43 52" }, "cert-ribbon"),
+      svgPart("circle", { cx: "40.8", cy: "46.4", r: "2.6" }, "cert-seal"),
+      svgPart("circle", { cx: "26", cy: "44", r: "2.4" }, "cartoon-skin"),
+      svgPart("circle", { cx: "44", cy: "44", r: "2.4" }, "cartoon-skin"),
+    );
+    parts.push(paper);
+  } else if (kind === "tester") {
+    // Lab coat, a clipboard of ticked checks and a magnifying glass.
+    parts.push(
+      svgPart("rect", { x: "7.5", y: "38.5", width: "11.5", height: "13.5", rx: "1.2" }, "tester-board"),
+      svgPart("rect", { x: "11", y: "37.2", width: "4.5", height: "2.4", rx: ".6" }, "tester-clip"),
+      svgPart("path", { d: "M9.4 43 l1.2 1.2 2.2 -2.4 M9.4 47.6 l1.2 1.2 2.2 -2.4" }, "tester-ticks"),
+      svgPart("path", { d: "M14.2 43 L17.4 43 M14.2 47.6 L17.4 47.6" }, "tester-lines"),
+    );
+    const lens = svgPart("g", {}, "tester-lens");
+    lens.append(
+      svgPart("path", { d: "M36.5 50 C40 46.5 41 42 40.4 37.4" }, "gesture-arm"),
+      svgPart("circle", { cx: "40.4", cy: "36.4", r: "2.5" }, "gesture-hand"),
+      svgPart("path", { d: "M41.8 33.6 L44.6 30.4" }, "lens-handle"),
+      svgPart("circle", { cx: "45.6", cy: "27.4", r: "4.4" }, "lens-glass"),
+    );
+    parts.push(lens);
   } else {
     // A raised hand: the visitor is asking.
     parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
@@ -1689,8 +1733,31 @@ fetch("/api/faqs")
       button.append(arrow);
       return button;
     }));
+    trimQuestions();
   })
   .catch(() => {});
+
+const faqMore = document.querySelector("#faq-more");
+const FAQ_PREVIEW = 4;
+function trimQuestions() {
+  if (!faqMore) return;
+  const buttons = [...faqList.querySelectorAll(".faq-button")];
+  const expanded = faqMore.getAttribute("aria-expanded") === "true";
+  faqMore.hidden = buttons.length <= FAQ_PREVIEW;
+  buttons.forEach((button, index) => { button.hidden = !expanded && index >= FAQ_PREVIEW; });
+  faqMore.querySelector(".disclosure-label").textContent = expanded
+    ? "Show fewer questions"
+    : `View all ${buttons.length} questions`;
+  faqMore.querySelector(".disclosure-icon").textContent = expanded ? "−" : "+";
+}
+if (faqMore) {
+  faqMore.addEventListener("click", () => {
+    faqMore.setAttribute("aria-expanded", String(faqMore.getAttribute("aria-expanded") !== "true"));
+    trimQuestions();
+    refreshOpenSection(faqMore);
+  });
+  trimQuestions();
+}
 
 // Certifications: approved entries from the admin panel, each with a small icon
 // the server fetched from the certificate URL (served same-origin).
@@ -1714,17 +1781,25 @@ fetch("/api/certificates")
       link.href = safeExternalUrl(item.url);
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.title = `${item.name} · ${item.issuer}`;
+      link.title = `${item.name} · ${item.issuer} (opens the certificate)`;
+      const badge = el("span", "cert-icon");
+      badge.setAttribute("aria-hidden", "true");
       const icon = document.createElement("img");
       icon.src = item.icon;
       icon.alt = "";
-      icon.width = 16;
-      icon.height = 16;
+      icon.width = 28;
+      icon.height = 28;
       icon.loading = "lazy";
       icon.decoding = "async";
-      link.append(icon, document.createTextNode(item.name));
+      icon.addEventListener("error", () => { badge.textContent = (item.issuer || item.name).charAt(0); });
+      badge.append(icon);
+      const text = el("span", "cert-text");
+      text.append(el("strong", "", item.name), el("small", "", item.issuer));
+      link.append(badge, text, el("span", "cert-arrow", "↗"));
       return link;
     }));
+    const count = document.querySelector("#cert-count");
+    if (count) count.textContent = `${items.length} verified credentials · open each to check it`;
   })
   .catch(() => {});
 
@@ -2603,9 +2678,24 @@ function agentFamily() {
       says: `And I'm ${sister}, one of the sister agents. Same job, same resume, different voice. If something goes wrong I'll tell you honestly, and your question won't be counted.`,
     },
     {
-      id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer",
+      id: "coder", kind: "coder", name: "Cody", role: "Coder agent",
+      voice: { kind: "male", pitch: 1.05, rate: 1.08 },
+      says: "Hi, I'm Cody, the coder agent. I take an approved task and its acceptance criteria and turn them into one focused code change, then hand it to the tester. Nothing ships straight from my desk.",
+    },
+    {
+      id: "tester", kind: "tester", name: "Tessa", role: "Tester agent",
+      voice: { kind: "female", pitch: 1.15, rate: 1.02 },
+      says: "Hello, I'm Tessa, the tester agent. I check that every change does what it should, try the edge cases, and make sure nothing that worked before is broken. If a check fails, it goes back to Cody.",
+    },
+    {
+      id: "certifier", kind: "certifier", name: "Vera", role: "Certificate agent",
+      voice: { kind: "female", pitch: 1.05, rate: 0.98 },
+      says: "Hello, I'm Vera, the certificate agent. I read the certifications in Priyojit's resume and send each new one to him for review. Only the certificates he approves appear on the site, each linking to the issuer so you can check it yourself.",
+    },
+    {
+      id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent",
       voice: { kind: "male", pitch: 0.55, rate: 0.88 },
-      says: "Hello, I'm Bruno, the bouncer. I look after the door. When the team is busy, or the day's free calls are used up, I kindly ask visitors to wait. Thank you for understanding.",
+      says: "Hello, I'm Bruno, the bouncer and the security agent. I review permissions and risky changes, and I look after the door. When the team is busy, or the day's free calls are used up, I kindly ask visitors to wait. Thank you for understanding.",
     },
   ];
 }
@@ -2808,4 +2898,133 @@ if (agentDoor) {
   });
   syncAgentDoor(!chatWidget.hidden);
   if (document.documentElement.classList.contains("assistant-asleep")) lockChatDoor();
+}
+
+// ---- Agent team scenes: the coder at the laptop, the tester checking, Bruno on guard --
+document.querySelectorAll("[data-agent-figure]").forEach((slot) => {
+  slot.append(cartoonFigure(slot.dataset.agentFigure));
+});
+
+// ---- Collapsible sections ------------------------------------------------------------
+// Each section shows its heading and a peek of its content, and opens by itself when it
+// scrolls into view, or with the arrow. Hovering highlights it. Without JavaScript
+// everything stays open. A section the visitor closed stays closed until they open it.
+const collapsibleSections = [...document.querySelectorAll("[data-collapsible]")];
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function sectionTitle(section) {
+  const heading = section.querySelector("h2");
+  return heading ? heading.innerText.replace(/\s+/g, " ").trim() : "this section";
+}
+
+function peekHeight(section) {
+  const heading = section.querySelector("h2");
+  if (!heading) return 220;
+  const top = section.getBoundingClientRect().top;
+  return Math.max(160, Math.round(heading.getBoundingClientRect().bottom - top + 70));
+}
+
+function setSectionOpen(section, open, { instant = false } = {}) {
+  const toggle = section.querySelector(":scope > .section-toggle");
+  section.classList.toggle("is-collapsed", !open);
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} the section: ${sectionTitle(section)}`);
+  }
+  const full = section.scrollHeight;
+  const peek = peekHeight(section);
+  const finish = () => { if (!section.classList.contains("is-collapsed")) section.style.maxHeight = "none"; };
+  if (instant || reduceMotion.matches) {
+    section.style.maxHeight = open ? "none" : `${peek}px`;
+    return;
+  }
+  // Animate between fixed heights, then let an open section grow freely again.
+  section.style.maxHeight = `${open ? peek : full}px`;
+  requestAnimationFrame(() => {
+    section.style.maxHeight = `${open ? full : peek}px`;
+  });
+  section.addEventListener("transitionend", finish, { once: true });
+}
+
+// Content inside an open section changed size (for example "View all"): keep it open.
+function refreshOpenSection(node) {
+  const section = node.closest("[data-collapsible]");
+  if (section && !section.classList.contains("is-collapsed")) section.style.maxHeight = "none";
+}
+
+// A jump (menu link, #hash) opens the target's section and every section above it
+// first, so nothing above can open later and push the target down.
+function openSectionFor(target) {
+  const section = target && target.closest("[data-collapsible]");
+  if (!section) return;
+  for (const item of collapsibleSections) {
+    if (item.classList.contains("is-collapsed") && item.dataset.userToggled !== "true") {
+      setSectionOpen(item, true, { instant: true });
+    }
+    if (item === section) break;
+  }
+  if (section.classList.contains("is-collapsed")) setSectionOpen(section, true, { instant: true });
+}
+
+// A section that opens while its top is above the screen grows into the page above
+// the reader: keep their place by scrolling down by what it added.
+function openKeepingPlace(section) {
+  if (section.getBoundingClientRect().top >= 0) {
+    setSectionOpen(section, true);
+    return;
+  }
+  const before = section.getBoundingClientRect().height;
+  setSectionOpen(section, true, { instant: true });
+  window.scrollBy(0, section.getBoundingClientRect().height - before);
+}
+
+if (collapsibleSections.length && "IntersectionObserver" in window) {
+  const opener = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      const section = entry.target;
+      if (!entry.isIntersecting) return;
+      opener.unobserve(section);
+      if (section.dataset.userToggled !== "true") openKeepingPlace(section);
+    });
+  }, { rootMargin: "0px 0px -30% 0px" });
+
+  collapsibleSections.forEach((section) => {
+    section.classList.add("is-collapsible");
+    const toggle = el("button", "section-toggle");
+    toggle.type = "button";
+    toggle.append(el("span", "section-toggle-icon", "▾"));
+    toggle.addEventListener("click", () => {
+      section.dataset.userToggled = "true";
+      opener.unobserve(section);
+      const open = section.classList.contains("is-collapsed");
+      setSectionOpen(section, open);
+      if (!open) section.scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "nearest" });
+    });
+    section.append(toggle);
+    // Sections already on screen stay open; the rest wait for the scroll.
+    const onScreen = section.getBoundingClientRect().top < window.innerHeight * 0.7;
+    setSectionOpen(section, onScreen, { instant: true });
+    if (!onScreen) opener.observe(section);
+    // Tabbing into hidden content opens the section.
+    section.addEventListener("focusin", (event) => {
+      if (section.classList.contains("is-collapsed") && !event.target.classList.contains("section-toggle")) {
+        section.dataset.userToggled = "true";
+        openKeepingPlace(section);
+      }
+    });
+  });
+
+  // In-page links (menu, "Certifications") open their section before scrolling.
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link) return;
+    const id = link.getAttribute("href").slice(1);
+    if (id) openSectionFor(document.getElementById(id));
+  }, true);
+  if (location.hash.length > 1) openSectionFor(document.getElementById(location.hash.slice(1)));
+  window.addEventListener("resize", () => {
+    collapsibleSections.forEach((section) => {
+      if (section.classList.contains("is-collapsed")) section.style.maxHeight = `${peekHeight(section)}px`;
+    });
+  }, { passive: true });
 }
