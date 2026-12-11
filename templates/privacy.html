@@ -28,6 +28,13 @@
               <td>The conversation stays in server memory only and is lost on restart.
                 A redacted copy of the question and its answer may be cached for up
                 to 72 hours, so repeat questions are answered without the AI model.</td></tr>
+            <tr><td>Chat history: the redacted question, the answer, the time, and a
+                one-way hash of the session ID</td>
+              <td>Lets Priyojit review how the assistant answers and improve it. Only Priyojit
+                can see it, in the password-protected admin panel. Blocked prompts are
+                not stored, and the history is not linked to your name or email.</td>
+              <td>Only the 50 most recent conversations are kept; older ones are
+                deleted automatically</td></tr>
             <tr><td>Contact form: name, email, message</td>
               <td>So Priyojit can read and reply</td>
               <td>Up to 12 months, then deleted</td></tr>

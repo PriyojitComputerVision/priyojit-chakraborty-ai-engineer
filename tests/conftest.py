@@ -21,6 +21,27 @@ def skip_startup_maintenance(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def recorded_chat_turns(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """Keep tests offline: capture chat transcripts instead of writing to PostgreSQL."""
+    turns: list[dict] = []
+
+    def record(database_url, session_digest, question, answer, outcome, sources, max_conversations):
+        turns.append(
+            {
+                "session_digest": session_digest,
+                "question": question,
+                "answer": answer,
+                "outcome": outcome,
+                "sources": sources,
+                "max_conversations": max_conversations,
+            }
+        )
+
+    monkeypatch.setattr(main_module, "record_chat_turn", record)
+    return turns
+
+
+@pytest.fixture(autouse=True)
 def daily_budget_available(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.usage import DailyUsage, reset_provider_exhausted
 

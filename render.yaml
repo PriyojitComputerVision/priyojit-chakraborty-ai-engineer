@@ -86,6 +86,8 @@ services:
         sync: false
       - key: ADMIN_PASSWORD_HASH
         sync: false # from scripts.set_admin_password (hash only)
+      - key: CHAT_LOG_MAX_CONVERSATIONS
+        value: "50" # visitor chats kept for the admin panel (0 = off)
 
       # --- Optional: contact-form email -------------------------------------
       - key: CONTACT_NOTIFY_TO

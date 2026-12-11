@@ -80,6 +80,7 @@ MAINTENANCE = frozenset({"resume_maintenance"})
 ADMIN_POLICIES: dict[str, ToolPolicy] = {
     "admin:view_dashboard": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:read_messages": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    "admin:read_chats": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:upload_resume": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:manage_certificates": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
 }

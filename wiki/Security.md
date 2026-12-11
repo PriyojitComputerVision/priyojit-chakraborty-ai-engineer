@@ -42,13 +42,59 @@ Every statement is parsed with sqlglot before it runs:
   whole site from search.
 - `/.well-known/security.txt` follows RFC 9116.
 
+## Static files (JS, CSS, banner image)
+
+- Opening a file under `/static/` directly (address bar, new tab, link, frame)
+  returns **403** "can't be opened directly". The page's own `<script>`,
+  `<link>` and `<img>` loads are allowed. The browser's `Sec-Fetch-Dest` header
+  tells the two apart.
+- `Cross-Origin-Resource-Policy: same-origin` stops other sites from embedding
+  the scripts, styles or images.
+- Social-preview bots (LinkedIn, X, Slack...) send no `Sec-Fetch` headers, so
+  they can still fetch the `og:image` banner for link previews.
+- Limits: any file a page uses must reach the visitor's browser, so it can still
+  be seen in DevTools. This blocks casual viewing and hotlinking, not a
+  determined visitor.
+
+## HTML injection and browser console
+
+- The frontend never uses `innerHTML`, `insertAdjacentHTML`, `document.write`,
+  `eval` or `new Function`. All dynamic text is set with `textContent`.
+- Server-rendered HTML (admin panel, home page) escapes every value with
+  `html.escape`.
+- CSP `script-src 'self'` without `unsafe-inline` or `unsafe-eval`, so injected
+  inline scripts cannot run even if markup slipped through.
+- No `console.*` calls in production JavaScript.
+- `tests/test_hardening.py` scans every JS file and template for these sinks and
+  console calls, so CI fails if one is added.
+
+## Logs
+
+Every log line, including uvicorn's access log and tracebacks, goes through
+`app/log_redaction.py` before it is written:
+
+| Masked | Becomes |
+| --- | --- |
+| Email addresses | `[email]` |
+| Phone numbers | `[phone]` |
+| `user:password@` in URLs (database URLs) | `[redacted]@` |
+| API keys (`sk-…`, AWS `AKIA…`), Bearer tokens | `[redacted-key]` / `Bearer [redacted]` |
+| Signed-URL and secret query parameters (`X-Amz-Signature`, `key`, `token`…) | `…=[redacted]` |
+| `password=`, `secret=`, `token=` values; PBKDF2 hashes | `[redacted]` / `[redacted-hash]` |
+| Visitor IPv4 addresses | Last part zeroed (`203.0.113.0`) |
+
+The code also avoids logging personal data in the first place: the admin's email
+is not logged, and `scripts.list_contacts` prints contacts to stdout, not to the
+logs.
+
 ## Web
 
 - CORS is same-origin by default. Extra origins must be exact `https` origins,
   allowed `GET` only, with no credentials.
 - Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`.
 - `/docs` and the OpenAPI schema are disabled. WebSockets must be same-origin.
-- Audit events never contain question or answer text.
+- Audit events never contain question or answer text. The admin chat history
+  stores questions only after PII redaction (see [Admin panel](Admin-Panel)).
 
 ## Secrets
 

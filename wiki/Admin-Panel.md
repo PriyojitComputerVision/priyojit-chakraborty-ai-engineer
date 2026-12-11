@@ -21,6 +21,34 @@ list them from a terminal:
 uv run python -m scripts.list_contacts
 ```
 
+The command prints messages to the terminal (stdout), not to the logs.
+
+## Visitor chats (live)
+
+The **Visitor chats** section shows what visitors asked and what the assistant
+answered, newest conversation first. It refreshes itself every 5 seconds (a
+pulsing **● live** marker shows it is connected), so new questions appear
+without reloading the page. Polling pauses while the tab is hidden.
+
+- Click a conversation to expand it. It stays open across refreshes.
+- Each turn shows the time in IST, the outcome (`answered`, `cached:semantic`,
+  `out of scope`, `blocked`, ...) and the cited resume pages.
+- Only the newest **50 conversations** are kept (`CHAT_LOG_MAX_CONVERSATIONS`;
+  `0` turns the history off). Older ones are deleted on every new chat.
+
+What is stored, and what isn't:
+
+| Stored | Not stored |
+| --- | --- |
+| The question **after** the input guardrails (emails, phone and card numbers already redacted) | The raw question |
+| The answer, outcome, cited pages, time | Blocked prompt-injection text (shown as `[blocked by input guardrails]`) |
+| A one-way SHA-256 hash of the session ID, to group turns | The session ID, IP address, or anything linking a chat to a contact message |
+
+The page fetches `/admin/chats` (JSON, `Cache-Control: no-store`), which
+requires a signed-in admin (`admin:read_chats` permission). If the admin
+session expires, the page reloads to the sign-in form. Visitor text is rendered
+with `textContent`, never as HTML.
+
 ## Replace the resume
 
 Upload a PDF (max 10 MB, text-based, not encrypted). The app:

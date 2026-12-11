@@ -37,6 +37,7 @@ APP_TABLES = frozenset(
         "audit_events",
         "contact_messages",
         "certificates",
+        "chat_transcripts",
     }
 )
 REQUEST_WRITABLE = frozenset(
@@ -46,6 +47,7 @@ REQUEST_WRITABLE = frozenset(
         "audit_events",
         "contact_messages",
         "certificates",
+        "chat_transcripts",
     }
 )
 DANGEROUS_FUNCTIONS = frozenset(

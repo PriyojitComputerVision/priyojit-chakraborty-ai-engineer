@@ -302,6 +302,12 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 .contact-submit { justify-self: start; cursor: pointer; }
 .form-note { margin: -8px 0 0; color: #84928a; font-size: 8px; }
 .contact-links { display: flex; justify-content: center; gap: 23px; margin-top: 36px; color: #9aa79f; font: 9px var(--mono); }
+.contact-links a { display: inline-flex; align-items: center; gap: 6px; }
+.link-icon { width: 13px; height: 13px; fill: currentColor; flex: none; }
+.header-actions { display: flex; align-items: center; gap: 16px; }
+.social-icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; color: #b6c0b9; transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease; }
+.social-icon svg { width: 14px; height: 14px; fill: currentColor; }
+.social-icon:hover, .social-icon:focus-visible { color: var(--dark); background: var(--accent); border-color: var(--accent); }
 .contact-actions { justify-content: center; }
 .site-footer { display: flex; justify-content: space-between; align-items: center; min-height: 76px; border-top: 1px solid var(--line); color: #78867f; font-size: 8px; }
 .site-footer .wordmark { color: var(--ink); font-size: 15px; }
@@ -350,6 +356,8 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
   .site-header.is-scrolled { height: 56px; }
   .main-nav { display: none; }
   .header-link { font-size: 10px; }
+  .header-actions { gap: 10px; }
+  .social-icon { width: 28px; height: 28px; }
   .hero { grid-template-columns: 1fr; gap: 38px; min-height: auto; padding-block: 63px 65px; }
   .hero-name { font-size: clamp(29px, 8.2vw, 39px); }
   .hero-role-line { font-size: 16px; }
