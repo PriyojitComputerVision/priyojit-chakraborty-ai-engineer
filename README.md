@@ -93,16 +93,25 @@ assistant questions that it answers with page-level citations.
   (free). "Is he the best?" / "Should I hire him?" get "I can't rank people…"
   followed by his cited achievements; "but you were answering" gets an apology
   and example questions.
-- **Copy and download:** every answer has a Copy button, and the download button
-  in the chat header saves the whole chat as a PDF: Priyojit's name, title and
-  links in the header, date, page numbers and "AI can make mistakes" in the
-  footer, and every citation a link to the cited resume page.
+- **Copy and download:** every answer has Copy (keeps headings, lists and links),
+  and the ⤓ button in the chat header or "Save chat as PDF" under the input saves
+  the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's photo,
+  name, title and links in the header; the reader's local date and zone (e.g.
+  "20:57 IST (UTC+05:30)", UTC when the browser's zone is unknown), page numbers
+  and "AI can make mistakes" in the footer; every citation links to its page.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.
-- **Phone voices:** on Android the male persona picks a male Google voice by its
-  id, or lowers the pitch when the phone has none; acronyms are spelled as
-  letters ("A I", "P D F") the way phone voices say them best.
+- **Voices:** read-aloud uses the device's own voices (free), preferring natural
+  ones (Edge "Online (Natural)", Apple Premium/Enhanced, Android network voices).
+  Each kind of voice has its own pronunciation list: natural voices say Accenture,
+  EPAM and acronyms correctly as written; older voices get spellings by sound. On
+  Android the male persona picks a male Google voice by its id, or lowers the
+  pitch when the phone has none.
+- **English only:** a question in another language (other scripts, or Spanish,
+  French, German, Portuguese, Italian, Hinglish) gets "I can respond in English
+  only…" under the input and is not sent. The server repeats the check before
+  the agent, so it never costs a model call or a question.
 - **Sessions:** each session has a unique id. A session idle for 15 minutes (or a
   chat WebSocket open with no message) is ended and its context dropped; the
   chat says so. Agent runs carry a hashed session id, so LangSmith groups each

@@ -76,6 +76,7 @@ from app.contact import (
 from app.conversation import (
     agent_question,
     decompose_question,
+    english_only_response,
     is_conversation_summary_request,
     is_resume_overview_request,
     is_resume_summary_request,
@@ -106,6 +107,10 @@ from app.faq import (
 
 FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
 SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
+ENGLISH_ONLY_STEP = (
+    "The question isn't in English. I answer in English only for now, so it wasn't "
+    "sent to the agent and didn't use a question."
+)
 DEFERRAL_STEP = (
     "This is a personal topic Priyojit prefers to discuss directly, so I pointed you to him."
 )
@@ -1166,7 +1171,10 @@ def export_chat(request: Request, export: ChatExport) -> Response:
         pdf,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": 'attachment; filename="Priyojit-Chakraborty-chat.pdf"',
+            "Content-Disposition": (
+                "attachment; filename="
+                f'"Priyojit-Chakraborty-chat-{export.local_time():%Y-%m-%d_%H-%M}.pdf"'
+            ),
             "Cache-Control": "no-store",
         },
     )
@@ -1386,6 +1394,19 @@ def _answer_chat(
             calls_remaining=calls_remaining,
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
+        )
+    if (english_only := english_only_response(screened.text)) is not None:
+        # English only for now: answered before the agent, so it's free too.
+        _release_session_call(http_request.session, session_id)
+        calls_remaining += 1
+        _audit_request(
+            http_request, settings, principal, "resume_chat", "not_english",
+            {"calls_remaining": calls_remaining},
+        )
+        return ChatResponse(
+            answer=english_only,
+            calls_remaining=calls_remaining,
+            steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)],
         )
     safe_question, social_response = prepare_conversational_message(screened.text)
     if social_response is not None:
@@ -1760,6 +1781,18 @@ async def chat_stream(websocket: WebSocket) -> None:
             blocked_answer(screened.reasons),
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
+        )
+        return
+    if (english_only := english_only_response(screened.text)) is not None:
+        # English only for now: answered before the agent, so it's free too.
+        _release_session_call(websocket.session, session_id)
+        calls_remaining += 1
+        _audit_request(
+            websocket, settings, VISITOR, "resume_chat", "not_english",
+            {"calls_remaining": calls_remaining},
+        )
+        await send_complete(
+            english_only, steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)]
         )
         return
     input_step = AgentStep(stage="guardrails", detail=_input_check_detail(screened.redactions))

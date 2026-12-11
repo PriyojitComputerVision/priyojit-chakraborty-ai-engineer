@@ -1,6 +1,8 @@
 """Chat transcript PDF: header and footer details, safe links, citations."""
 
 import io
+import re
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -71,12 +73,45 @@ def test_export_endpoint_returns_a_pdf_download() -> None:
     client = TestClient(main_module.app)
     response = client.post(
         "/api/chat/export",
-        json={"messages": [{"role": "assistant", "text": "Hello [S1]", "sources": [{"id": "S1", "page": 1}]}]},
+        json={
+            "messages": [{"role": "assistant", "text": "Hello [S1]", "sources": [{"id": "S1", "page": 1}]}],
+            "timezone": "Asia/Kolkata",
+        },
     )
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
-    assert "Priyojit-Chakraborty-chat.pdf" in response.headers["content-disposition"]
+    assert re.search(
+        r'filename="Priyojit-Chakraborty-chat-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.pdf"',
+        response.headers["content-disposition"],
+    )
     assert response.content.startswith(b"%PDF")
+    footer = PdfReader(io.BytesIO(response.content)).pages[0].extract_text()
+    assert "IST (UTC+05:30)" in footer
+
+
+NOON_UTC = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("zone", "label"),
+    [
+        ("Asia/Kolkata", "11 Dec 2026, 17:30 IST (UTC+05:30)"),
+        ("America/Los_Angeles", "11 Dec 2026, 04:00 PST (UTC-08:00)"),
+        ("Australia/Sydney", "11 Dec 2026, 23:00 AEDT (UTC+11:00)"),
+        ("Asia/Dubai", "11 Dec 2026, 16:00 UTC+04:00"),  # zone has no letter abbreviation
+        ("Not/AZone", "11 Dec 2026, 12:00 UTC"),  # unknown zone: UTC
+        ("", "11 Dec 2026, 12:00 UTC"),  # browser sent nothing: UTC
+    ],
+)
+def test_dates_are_on_the_readers_clock(zone: str, label: str) -> None:
+    export = ChatExport.model_validate({"messages": [{"role": "user", "text": "hi"}], "timezone": zone})
+    assert export.time_label(NOON_UTC) == label
+
+
+@pytest.mark.parametrize("zone", ["../../etc/passwd", "Asia/Kolkata;rm", "x" * 65])
+def test_odd_zone_names_are_rejected(zone: str) -> None:
+    payload = {"messages": [{"role": "user", "text": "hi"}], "timezone": zone}
+    assert TestClient(main_module.app).post("/api/chat/export", json=payload).status_code == 422
 
 
 @pytest.mark.parametrize(

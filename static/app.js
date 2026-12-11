@@ -364,7 +364,10 @@ const SAY_AS = {
   SaaS: "sass",
   GraphRAG: "Graph rag",
   RAG: "rag",
-  "Neo4j": "Neo 4 J",
+  "Neo4j": "Neo four jay", // not "4 J" (read as "4 joules")
+  serverless: "server less",
+  Serverless: "Server less",
+  Accenture: "Ak-sen-chur", // not "accen-tour"
   PyMuPDF: "Py Mu P.D.F.",
   Detectron2: "Detectron 2",
   k8s: "Kubernetes",
@@ -393,8 +396,6 @@ const SAY_AS = {
   YOLOv8: "yolo v 8",
   ONNX: "on nicks",
   onnx: "on nicks",
-  EPAM: "ey pam",
-  Epam: "ey pam",
   WebApp: "Web App",
   WebApps: "Web Apps",
   WebJobs: "Web Jobs",
@@ -448,8 +449,25 @@ Object.keys(SAY_AS).forEach((word) => {
       (plural ? "s" : ""),
   );
 });
+// Natural (neural) device voices, such as Edge "Online (Natural)" and Apple
+// "Premium/Enhanced", say acronyms and company names correctly by themselves;
+// the spelled-out forms above make them sound worse. They only need these.
+const NATURAL_SAY_AS = {
+  resume: "résumé", Resume: "Résumé", resumes: "résumés", Resumes: "Résumés",
+  "Neo4j": "Neo four J", serverless: "server less", Serverless: "Server less",
+  "RBAC/ABAC": "ar back and ay back", "ABAC/RBAC": "ay back and ar back",
+  RBAC: "ar back", ABAC: "ay back", ONNX: "on nicks", onnx: "on nicks",
+  "RFP/RFQ": "R F P and R F Q", "RFQ/RFP": "R F Q and R F P",
+  "RFP/RFQs": "R F Ps and R F Qs", "Agentic RFP/RFQ": "Agentic R F P and R F Q",
+  RFP: "R F P", RFQ: "R F Q", RFPs: "R F Ps", RFQs: "R F Qs",
+  "CI/CD": "C I C D", "UI/UX": "U I and U X", GraphRAG: "Graph RAG",
+  "Sr.": "Senior", "Jr.": "Junior", "M.Tech": "M Tech", "B.Tech": "B Tech",
+  "e.g.": "for example", "i.e.": "that is", "vs.": "versus",
+  k8s: "Kubernetes", K8s: "Kubernetes", SaaS: "sass", "AZ-900": "A Z 900",
+  P6: "P 6", YOLOv8: "YOLO v8", PyMuPDF: "Py Mu PDF", "NICE-DT": "nice D T",
+};
 const SAY_AS_PATTERN = new RegExp(
-  `(?<![\\w.])(?:${Object.keys(SAY_AS)
+  `(?<![\\w.])(?:${[...new Set([...Object.keys(SAY_AS), ...Object.keys(NATURAL_SAY_AS)])]
     .sort((x, y) => y.length - x.length)
     .map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"))
     .join("|")})(?![\\w])`,
@@ -458,8 +476,9 @@ const SAY_AS_PATTERN = new RegExp(
 
 // What the voice reads: the answer without Markdown symbols or citation markers,
 // so "**Sr. AI Engineer** [S1]" is read as "Sr. AI Engineer".
-function speechText(text, phone = false) {
-  const sayAs = phone ? PHONE_SAY_AS : SAY_AS;
+// voice: "browser" (older desktop voices), "phone" (Android) or "natural".
+function speechText(text, voice = "browser") {
+  const sayAs = { browser: SAY_AS, phone: PHONE_SAY_AS, natural: NATURAL_SAY_AS }[voice] || SAY_AS;
   return String(text || "")
     .replace(/```[\s\S]*?```/g, " ")                      // code blocks
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
@@ -505,38 +524,45 @@ function speechText(text, phone = false) {
     .join("\n");
 }
 
+function stopSpeech() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
 function speak(text, button, onDone) {
   if (!("speechSynthesis" in window)) return;
-  if (activeSpeechButton === button && window.speechSynthesis.speaking) {
-    window.speechSynthesis.cancel();
-    button.textContent = "▶ Listen";
-    activeSpeechButton = undefined;
+  const wasPlaying = activeSpeechButton === button;
+  stopSpeech();
+  if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
+  activeSpeechButton = undefined;
+  if (wasPlaying) return;
+  activeSpeechButton = button;
+  button.textContent = "■ Stop";
+  browserSpeak(text, () => {
+    if (activeSpeechButton === button) {
+      button.textContent = "▶ Listen";
+      activeSpeechButton = undefined;
+    }
+    if (onDone) onDone();
+  });
+}
+
+function browserSpeak(text, finish) {
+  if (!("speechSynthesis" in window)) {
+    finish();
     return;
   }
-  window.speechSynthesis.cancel();
-  if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
   const voice = personaVoice();
-  const utterance = new SpeechSynthesisUtterance(speechText(text, isPhoneVoice(voice)));
+  const utterance = new SpeechSynthesisUtterance(speechText(text, voiceStyle(voice)));
   if (voice) utterance.voice = voice;
   // No voice of the right kind on this device (common on phones, which often
   // have only a female voice): shift the pitch so the persona still sounds right.
   const matched = voice && voiceKind(voice) === persona.value;
   if (persona.value === "female") utterance.pitch = matched ? 1.08 : 1.3;
   else utterance.pitch = matched ? 0.96 : 0.62;
-  utterance.lang = "en-IN";
+  utterance.lang = voice?.lang || "en-IN";
   utterance.rate = 0.96;
-  utterance.onend = () => {
-    button.textContent = "▶ Listen";
-    activeSpeechButton = undefined;
-    if (onDone) onDone();
-  };
-  utterance.onerror = () => {
-    button.textContent = "▶ Listen";
-    activeSpeechButton = undefined;
-    if (onDone) onDone();
-  };
-  activeSpeechButton = button;
-  button.textContent = "■ Stop";
+  utterance.onend = finish;
+  utterance.onerror = finish;
   window.speechSynthesis.speak(utterance);
 }
 
@@ -564,6 +590,8 @@ function chatTranscript() {
     .slice(-80);
 }
 
+document.querySelector("#chat-save-pdf").addEventListener("click", () => chatExportButton.click());
+
 chatExportButton.addEventListener("click", () => {
   const messages = chatTranscript();
   if (!messages.length) return;
@@ -572,7 +600,11 @@ chatExportButton.addEventListener("click", () => {
   fetch("/api/chat/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({
+      messages,
+      // The reader's zone (e.g. Asia/Kolkata), so the PDF shows their local time and IST etc.
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    }),
   })
     .then((response) => {
       if (!response.ok) throw new Error("Could not create the PDF.");
@@ -582,7 +614,10 @@ chatExportButton.addEventListener("click", () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "Priyojit-Chakraborty-chat.pdf";
+      const now = new Date();
+      const pad = (value) => String(value).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+      link.download = `Priyojit-Chakraborty-chat-${stamp}.pdf`; // local date and time
       document.body.append(link);
       link.click();
       link.remove();
@@ -1399,6 +1434,36 @@ async function askQuestion(question) {
 const inputCount = document.querySelector("#chat-input-count");
 const inputHint = document.querySelector("#chat-input-hint");
 
+// English only for now; the same rule as english_only_response() on the server.
+const FOREIGN_WORDS = new Set((
+  "qué que cuál cuáles dónde donde cómo como quién quien él es su sus los las una " +
+  "del por para tiene trabaja trabajó habilidades experiencia empresa cuántos " +
+  "quel quelle quels quelles est il où comment ses les des une dans avec travaille " +
+  "compétences expérience entreprise combien qui " +
+  "wie welche ist seine hat wo und der das mit arbeitet fähigkeiten erfahrung " +
+  "firma wer wieviel viele " +
+  "qual quais onde ele dele suas sono dove lui sue quali competenze esperienza " +
+  "kya hai hain kaha kahan kaun kaise unka uska unke uske usne unhone mein nahi " +
+  "aap batao bataiye kitne kitna kab karte kiya tha"
+).split(" "));
+const ENGLISH_WORDS = new Set((
+  "the is are was were what which who where how why when does did do he his him " +
+  "has have had at in of and for with about tell me can could you your skills " +
+  "skill work worked works experience projects project resume a an to on any " +
+  "much many years year company role built build know give show list"
+).split(" "));
+
+function isNotEnglish(value) {
+  const letters = [...value].filter((char) => /\p{L}/u.test(char));
+  if (!letters.length) return false;
+  const latin = letters.filter((char) => char.charCodeAt(0) < 128 || (char >= "À" && char <= "ɏ")).length;
+  if (latin / letters.length < 0.5) return true;
+  const words = (value.match(/\p{L}+/gu) || []).map((word) => word.toLowerCase());
+  const foreign = words.filter((word) => FOREIGN_WORDS.has(word)).length;
+  const english = words.filter((word) => ENGLISH_WORDS.has(word)).length;
+  return foreign >= 2 && foreign > 2 * english;
+}
+
 function questionProblem(value) {
   const withoutLinks = value
     .replace(/!?\[([^\]\n]*)\]\([^)]*\)/g, "$1")
@@ -1408,6 +1473,7 @@ function questionProblem(value) {
   if (visible < chatState.minCharacters) return { visible, words, problem: "short" };
   if (!/\p{L}/u.test(withoutLinks)) return { visible, words, problem: "letters" };
   if (words > chatState.maxWords) return { visible, words, problem: "long" };
+  if (isNotEnglish(withoutLinks)) return { visible, words, problem: "language" };
   return { visible, words, problem: "" };
 }
 
@@ -1425,6 +1491,7 @@ function updateInputMeter() {
     short: chatInput.value.trim() ? `Type at least ${chatState.minCharacters} characters (spaces don't count).` : "",
     letters: "Please use words — numbers, symbols or links alone can't be answered.",
     long: `Please keep it to ${chatState.maxWords} words or fewer.`,
+    language: "I can respond in English only. Please ask your question in English.",
     "": "",
   };
   inputHint.textContent = hints[problem];
@@ -1810,7 +1877,7 @@ soundButton.addEventListener("click", () => {
   localStorage.setItem("chat-sound", sound.enabled ? "on" : "off");
   if (!sound.enabled) {
     stopSounds();
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    stopSpeech();
   }
   renderSoundButton();
 });
@@ -2145,8 +2212,25 @@ function personaVoice() {
   const other = persona.value === "female" ? "male" : "female";
   const pool = matches.length ? matches : voices.filter((voice) => voiceKind(voice) !== other);
   const choices = pool.length ? pool : voices;
-  // Prefer Indian English, then any English voice of that kind.
-  return choices.find((voice) => /en[-_]IN/i.test(voice.lang)) || choices[0] || null;
+  // Best-sounding first: neural voices (Edge "Online (Natural)", Apple
+  // "Premium/Enhanced", Android "-network"), then Indian English, then cloud voices.
+  return choices.reduce((best, voice) => (voiceQuality(voice) > voiceQuality(best) ? voice : best), choices[0]) || null;
+}
+
+// Which pronunciation list suits this voice.
+function voiceStyle(voice) {
+  if (isPhoneVoice(voice)) return "phone";
+  if (voice && /natural|neural|premium|enhanced/i.test(`${voice.name} ${voice.voiceURI || ""}`)) return "natural";
+  return "browser";
+}
+
+function voiceQuality(voice) {
+  const id = `${voice.name} ${voice.voiceURI || ""}`;
+  let score = 0;
+  if (/natural|neural|premium|enhanced|-network\b/i.test(id)) score += 4;
+  if (/en[-_]IN/i.test(voice.lang)) score += 2;
+  if (voice.localService === false || /^google\b/i.test(voice.name)) score += 1;
+  return score;
 }
 if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); // starts loading voices
 
@@ -2201,7 +2285,7 @@ personaButton.addEventListener("click", () => {
   const from = persona.value;
   persona.value = from === "female" ? "male" : "female";
   localStorage.setItem("chat-persona", persona.value);
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  stopSpeech();
   renderPersona();
   if (!chatWidget.hidden && !document.documentElement.classList.contains("assistant-asleep")) {
     personaHandover(from);
@@ -2390,7 +2474,7 @@ function playSfx(name) {
 
 // With sound on, answers are read aloud and the assistant talks while reading.
 function readAloud(message, text, moodAfter) {
-  if (!sound.enabled || !("speechSynthesis" in window) || !text) return;
+  if (!sound.enabled || !text || !(window.Audio || "speechSynthesis" in window)) return;
   const button = message.querySelector(".speech-button");
   if (!button) return;
   setTimeout(() => {
