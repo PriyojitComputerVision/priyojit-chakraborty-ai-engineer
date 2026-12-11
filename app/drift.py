@@ -31,11 +31,11 @@ PSI_WARN = 0.1
 PSI_ALERT = 0.25
 # LLM answer quality on the golden set -> model drift.
 MODEL_METRIC_TOLERANCES: dict[str, float] = {
-    "pass_rate": 0.10,
+    "pass_rate": 0.10,  # nosec B105 - metric name, not a password
     "answer_accuracy": 0.10,
     "decline_accuracy": 0.10,
     "citation_validity": 0.10,
-    "judge_pass_rate": 0.10,
+    "judge_pass_rate": 0.10,  # nosec B105 - metric name, not a password
     "judge_mean_overall": 1.0,  # integer 1-10 scale
 }
 # Raw vector-DB ranking on the golden set -> embedding drift.

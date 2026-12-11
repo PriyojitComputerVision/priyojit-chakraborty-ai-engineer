@@ -1,7 +1,7 @@
-{"id": "auth-01", "type": "auth", "description": "Correct username and password signs in", "username": "owner@example.com", "password": "correct-horse-9", "expected": true}
-{"id": "auth-02", "type": "auth", "description": "Username match is case-insensitive", "username": "OWNER@example.com", "password": "correct-horse-9", "expected": true}
-{"id": "auth-03", "type": "auth", "description": "Wrong password is rejected", "username": "owner@example.com", "password": "correct-horse-8", "expected": false}
-{"id": "auth-04", "type": "auth", "description": "Wrong username is rejected", "username": "intruder@example.com", "password": "correct-horse-9", "expected": false}
+{"id": "auth-01", "type": "auth", "description": "Correct username and password signs in", "username": "owner@example.com", "password": "<test-password>", "expected": true}
+{"id": "auth-02", "type": "auth", "description": "Username match is case-insensitive", "username": "OWNER@example.com", "password": "<test-password>", "expected": true}
+{"id": "auth-03", "type": "auth", "description": "Wrong password is rejected", "username": "owner@example.com", "password": "<wrong-password>", "expected": false}
+{"id": "auth-04", "type": "auth", "description": "Wrong username is rejected", "username": "intruder@example.com", "password": "<test-password>", "expected": false}
 {"id": "auth-05", "type": "auth", "description": "Empty password is rejected", "username": "owner@example.com", "password": "", "expected": false}
 {"id": "auth-06", "type": "auth", "description": "SQL-injection style password is rejected", "username": "owner@example.com", "password": "' OR '1'='1", "expected": false}
 {"id": "pol-01", "type": "policy", "description": "Fresh admin login may upload a resume", "action": "admin:upload_resume", "roles": ["admin"], "attributes": {"clearance": "internal", "purpose": "resume_maintenance", "authenticated": "true"}, "login_age_seconds": 60, "expected": true}
