@@ -33,8 +33,10 @@ assistant questions that it answers with page-level citations.
   the model's answers, with markdown rendered as it arrives.
 - **Updates reach every visitor:** asset links carry a content hash and pages are
   revalidated (`Cache-Control: no-cache`). After a deploy, a returning visitor's
-  first page load clears the site's cache (`Clear-Site-Data: "cache"`) and
-  cookies (fresh chat session; the admin signs in again). Open tabs check
+  first page load resets the site's cookies (fresh chat session; the admin signs
+  in again). There is deliberately no `Clear-Site-Data` header: Chrome, on
+  Android especially, can stall the page load while it clears the cache, and
+  `no-cache` already makes browsers fetch the new files. Open tabs check
   `/api/health` every 5 minutes and reload, or show a Refresh notice if a chat
   or typing is in progress.
 - **Chat widget:** the assistant opens from a chat button at the bottom right
