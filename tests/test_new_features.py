@@ -261,3 +261,80 @@ def test_health_reports_render_commit_for_cd(monkeypatch: pytest.MonkeyPatch) ->
     assert client.get("/api/health").json() == {"status": "ok"}
     monkeypatch.setenv("RENDER_GIT_COMMIT", "b7386c4f0e1d2c3b4a5968778695a4b3c2d1e0f9")
     assert client.get("/api/health").json() == {"status": "ok", "commit": "b7386c4f0e1d"}
+
+
+def test_admin_login_popup_json_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        client = TestClient(main_module.app)
+        same_origin = {"sec-fetch-site": "same-origin", "accept": "application/json"}
+        # The popup's form token is only readable by this site's own pages.
+        assert client.get("/admin/session").status_code == 403
+        assert client.get("/admin/session", headers={"sec-fetch-site": "cross-site"}).status_code == 403
+        session = client.get("/admin/session", headers=same_origin)
+        assert session.status_code == 200
+        assert session.headers["cache-control"] == "no-store"
+        body = session.json()
+        assert body["signed_in"] is False and body["csrf"]
+
+        accept_json = {"accept": "application/json"}
+        bad = client.post(
+            "/admin/login",
+            data={"username": "owner@example.com", "password": "nope", "csrf": body["csrf"]},
+            headers=accept_json,
+        )
+        assert bad.status_code == 401
+        assert bad.json() == {"ok": False, "error": admin_module.INCORRECT_LOGIN_MESSAGE}
+
+        good = client.post(
+            "/admin/login",
+            data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": body["csrf"]},
+            headers=accept_json,
+        )
+        assert good.json() == {"ok": True, "redirect": "/admin"}
+        assert client.get("/admin/session", headers=same_origin).json()["signed_in"] is True
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_admin_popup_session_is_404_when_admin_is_disabled() -> None:
+    import app.admin as admin_module
+
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: Settings(
+        admin_username="", admin_password_hash=""
+    )
+    try:
+        response = TestClient(main_module.app).get(
+            "/admin/session", headers={"sec-fetch-site": "same-origin"}
+        )
+        assert response.status_code == 404
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_admin_pages_have_back_and_home_navigation() -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        page = TestClient(main_module.app).get("/admin").text
+        assert "data-back>← Back</a>" in page
+        assert "<a href='/' class='nav-home'>Home</a>" in page
+        assert "/static/admin.js" in page
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_worker_thread_pool_is_capped() -> None:
+    import anyio.to_thread
+
+    with TestClient(main_module.app) as client:
+        # The limiter belongs to the server's event loop, so read it there.
+        tokens = client.portal.call(
+            lambda: anyio.to_thread.current_default_thread_limiter().total_tokens
+        )
+    assert tokens == main_module.session_settings.worker_threads

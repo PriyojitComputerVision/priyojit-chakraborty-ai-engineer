@@ -2,9 +2,16 @@ FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
+# Memory on the 512 MB Render free tier (glibc allocator settings):
+# - MALLOC_ARENA_MAX=2: one memory arena per thread (up to 8 per CPU) fragments
+#   badly in threaded Python servers; two shared arenas keep RSS much lower.
+# - MALLOC_TRIM_THRESHOLD_: hand freed memory back to the OS sooner after a
+#   burst (PDF re-index, agent runs) instead of holding the peak forever.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=131072 \
     PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
