@@ -51,3 +51,31 @@ form.inline { display: inline; margin-left: auto; }
 .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); }
 .badge.answered { color: #111a19; background: var(--accent); border-color: var(--accent); }
 .badge.blocked, .badge.out_of_scope { color: var(--error); border-color: rgba(240, 163, 155, 0.4); }
+
+/* Navigation: Back (previous page on this site) and Home (main page) */
+.admin-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; margin: -32px -20px 20px; padding: 12px 20px; background: rgba(17, 26, 25, 0.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.admin-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 0.9rem; }
+.admin-nav a:hover, .admin-nav a:focus-visible { border-color: var(--accent); color: var(--accent); }
+input, select, textarea { max-width: 100%; }
+input[type="file"] { width: 100%; }
+
+/* Phones and small tablets */
+@media (max-width: 700px) {
+  body { font-size: 14px; }
+  .admin { padding: 20px 14px 48px; }
+  .admin-nav { margin: -20px -14px 16px; padding: 10px 14px; }
+  h1 { font-size: 1.35rem; }
+  .admin header { flex-direction: column; align-items: stretch; gap: 8px; }
+  .admin header form button { width: 100%; }
+  .card { padding: 16px 14px; border-radius: 8px; }
+  form.card, .card form { max-width: none; }
+  input, select { width: 100%; min-height: 44px; font-size: 16px; } /* 16px stops iOS zooming in */
+  button { width: 100%; justify-self: stretch; min-height: 44px; }
+  td.message { max-width: none; }
+  td { overflow-wrap: anywhere; }
+  .review form { flex-basis: 100%; }
+  form.inline { margin-left: 0; width: 100%; }
+  .cert-admin li { align-items: flex-start; }
+  .chat-log .first-q { white-space: normal; flex-basis: 100%; }
+  .chat-log summary { gap: 6px 10px; }
+}

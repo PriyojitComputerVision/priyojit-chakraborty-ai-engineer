@@ -628,3 +628,87 @@ if (siteHeader) {
   }, { passive: true });
   updateHeader();
 }
+
+// Admin sign-in popup. The header lock icon and the footer link open a dialog
+// instead of a separate page; without JavaScript (or <dialog> support) they
+// still go to /admin, which has its own sign-in form.
+const loginDialog = document.querySelector("#admin-login-dialog");
+const loginForm = document.querySelector("#admin-login-form");
+if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
+  const loginError = document.querySelector("#admin-login-error");
+  const loginCsrf = document.querySelector("#admin-login-csrf");
+  const loginUser = document.querySelector("#admin-login-username");
+  const loginSubmit = loginForm.querySelector("button[type='submit']");
+  let opener = null;
+
+  const showLoginError = (text) => { loginError.textContent = text; };
+  const closeLogin = () => {
+    loginDialog.close();
+    if (opener) opener.focus();
+  };
+
+  const openLogin = async (event) => {
+    event.preventDefault();
+    opener = event.currentTarget;
+    showLoginError("");
+    loginForm.reset();
+    try {
+      const response = await fetch("/admin/session", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        window.location.assign("/admin");
+        return;
+      }
+      const session = await response.json();
+      if (session.signed_in) {
+        window.location.assign("/admin");
+        return;
+      }
+      loginCsrf.value = session.csrf;
+    } catch {
+      window.location.assign("/admin");
+      return;
+    }
+    loginDialog.showModal();
+    loginUser.focus();
+  };
+
+  document.querySelectorAll("[data-admin-login]").forEach((link) => {
+    link.addEventListener("click", openLogin);
+  });
+  document.querySelector("#admin-login-close").addEventListener("click", closeLogin);
+  // Click on the dimmed backdrop (outside the form) closes the popup.
+  loginDialog.addEventListener("click", (event) => {
+    if (event.target === loginDialog) closeLogin();
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!loginForm.reportValidity()) return;
+    loginSubmit.disabled = true;
+    showLoginError("");
+    try {
+      const response = await fetch("/admin/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        body: new URLSearchParams(new FormData(loginForm)),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.ok) {
+        window.location.assign("/admin");
+        return;
+      }
+      showLoginError(
+        typeof result.error === "string" ? result.error : "Sign in failed. Please try again.",
+      );
+      loginForm.querySelector("#admin-login-password").value = "";
+    } catch {
+      showLoginError("Couldn't reach the server. Please try again.");
+    } finally {
+      loginSubmit.disabled = false;
+    }
+  });
+}

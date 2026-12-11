@@ -1,6 +1,31 @@
 // Admin dashboard: refresh the visitor chat history without reloading the page.
 // Everything is built with textContent/createElement (no innerHTML), so visitor
 // text can never be interpreted as HTML.
+// Back link: return to the previous page when it was on this site; otherwise
+// (opened directly or from another site) follow its href to the main page.
+(() => {
+  "use strict";
+
+  const back = document.querySelector("[data-back]");
+  if (!back) return;
+  back.addEventListener("click", (event) => {
+    // Coming from another admin page (e.g. after an upload) would just reload the
+    // dashboard, so only step back to a non-admin page of this site.
+    let sameSite = false;
+    try {
+      const previous = new URL(document.referrer);
+      sameSite = previous.origin === window.location.origin
+        && !previous.pathname.startsWith("/admin");
+    } catch {
+      sameSite = false;
+    }
+    if (sameSite && window.history.length > 1) {
+      event.preventDefault();
+      window.history.back();
+    }
+  });
+})();
+
 (() => {
   "use strict";
 

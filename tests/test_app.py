@@ -640,7 +640,8 @@ def test_homepage_shows_admin_login_links(client: TestClient) -> None:
     homepage = client.get("/").text
 
     assert 'aria-label="Admin login"' in homepage
-    assert '<a href="/admin" rel="nofollow">Admin login</a>' in homepage
+    assert '<a href="/admin" rel="nofollow" data-admin-login aria-haspopup="dialog">Admin login</a>' in homepage
+    assert 'id="admin-login-dialog"' in homepage
 
 
 @pytest.mark.parametrize(

@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     memory_soft_limit_mb: int = Field(default=420, gt=64)
     overload_retry_after_seconds: int = Field(default=30, gt=0)
     chat_queue_partitions: int = Field(default=2, ge=1, le=16)
+    # Worker threads for blocking work (DB calls, agent runs, PDF parsing).
+    # The library default is 40; at most chat_queue_partitions agent runs happen
+    # at once, so 12 leaves plenty of headroom while each idle thread (and its
+    # memory arena on Linux) no longer counts against the 512 MB limit.
+    worker_threads: int = Field(default=12, ge=4, le=64)
     chat_queue_capacity: int = Field(default=10, ge=1, le=200)
     max_conversation_sessions: int = Field(default=200, ge=10)
     # Contact form: stored in PostgreSQL; emailed to CONTACT_NOTIFY_TO when SMTP is set.
