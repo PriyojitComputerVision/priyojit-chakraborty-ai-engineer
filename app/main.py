@@ -555,10 +555,16 @@ def _reset_stale_visitor(request: Request, response: Response) -> None:
     """After a deploy, give returning visitors a clean start.
 
     On a page load (not API calls, which would race each other) from a browser
-    whose site_version cookie is older than the deployed commit: clear this
-    site's HTTP cache (Clear-Site-Data) and its cookies (chat session, admin
-    sign-in), then record the new version. First-time visitors only get the
-    version cookie. Does nothing when no commit is known (local runs).
+    whose site_version cookie is older than the deployed commit: clear its
+    cookies (chat session, admin sign-in), then record the new version.
+    First-time visitors only get the version cookie. Does nothing when no
+    commit is known (local runs).
+
+    No Clear-Site-Data header: Chrome (on Android especially) can stall the
+    page load for a long time while it clears the cache, so returning visitors
+    saw a page that never loaded while incognito worked. It isn't needed
+    either: pages and static files are sent with Cache-Control: no-cache, so
+    browsers already revalidate them on every load.
     """
     version = site_version()
     if (
@@ -569,7 +575,6 @@ def _reset_stale_visitor(request: Request, response: Response) -> None:
     ):
         return
     if request.cookies:  # returning visitor on an older version
-        response.headers["Clear-Site-Data"] = '"cache"'
         already_set = " ".join(response.headers.getlist("set-cookie"))
         for name in SITE_COOKIES:
             if name in request.cookies and f"{name}=" not in already_set:

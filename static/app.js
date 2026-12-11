@@ -535,8 +535,11 @@ const NATURAL_SAY_AS = {
   k8s: "Kubernetes", K8s: "Kubernetes", SaaS: "sass", "AZ-900": "A Z 900",
   P6: "P 6", YOLOv8: "YOLO v8", PyMuPDF: "Py Mu PDF", "NICE-DT": "nice D T",
 };
+// No lookbehind anywhere in this file: Safari before iOS 16.4 can't parse it, and
+// one unparsable regex stops the whole script. The leading character is captured
+// instead and put back.
 const SAY_AS_PATTERN = new RegExp(
-  `(?<![\\w.])(?:${[...new Set([...Object.keys(SAY_AS), ...Object.keys(NATURAL_SAY_AS)])]
+  `(^|[^\\w.])(${[...new Set([...Object.keys(SAY_AS), ...Object.keys(NATURAL_SAY_AS)])]
     .sort((x, y) => y.length - x.length)
     .map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"))
     .join("|")})(?![\\w])`,
@@ -566,7 +569,7 @@ function speechText(text, voice = "browser") {
     .replace(/~~(.+?)~~/g, "$1")                          // strikethrough
     .replace(/`([^`]+)`/g, "$1")                          // inline code
     .replace(/\b([Ss])h{2,}\b/g, "$1hush")                // "Shh" is spelled out by voices; "shush" isn't
-    .replace(SAY_AS_PATTERN, (word) => sayAs[word] ?? word)
+    .replace(SAY_AS_PATTERN, (_match, lead, word) => lead + (sayAs[word] ?? word))
     .replace(/\b[A-Z]{6,}\b/g, (word) => word.toLowerCase()) // headings: "EXPERIENCE"
     .replace(/[*_`#|]+/g, " ")                            // any stray symbols
     .replace(/\s*(?:-+>|=+>|→|⟶|⇒|➜|➔|➝|➞|⮕|»)\s*/g, " to ")   // arrows read as "to"
@@ -579,13 +582,13 @@ function speechText(text, voice = "browser") {
     .replace(/(\d)\+(?=\s|$|[.,;)])/g, "$1 plus")         // 5+ years
     .replace(/~\s*(?=\d)/g, "about ")                      // ~3 -> about 3
     .replace(/(\d)\s*%/g, "$1 percent")
-    .replace(/(?<=[A-Za-z])\/(?=[A-Za-z])/g, " or ")     // RFP/RFQ -> RFP or RFQ
+    .replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 or ")     // RFP/RFQ -> RFP or RFQ
     // Citation links show as "↗": never read arrows, shapes, check marks or bullets.
     .replace(/[\u2190-\u21FF\u27F0-\u27FF\u2900-\u297F\u2B00-\u2BFF\u{1F800}-\u{1F8FF}\u2700-\u27BF\u25A0-\u25FF\u2600-\u26FF\u2022\u00B7]/gu, " ")
     .replace(/\p{Extended_Pictographic}\uFE0F?/gu, " ")  // emoji
     .replace(/\s+([.,!?;:])/g, "$1")
     .replace(/[ \t]+/g, " ")
-    .replace(/(?<!\.)\.\.(?!\.)/g, ".") // "A.I.." at a sentence end
+    .replace(/(^|[^.])\.\.(?!\.)/g, "$1.") // "A.I.." at a sentence end
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)

@@ -33,8 +33,10 @@ assistant questions that it answers with page-level citations.
   the model's answers, with markdown rendered as it arrives.
 - **Updates reach every visitor:** asset links carry a content hash and pages are
   revalidated (`Cache-Control: no-cache`). After a deploy, a returning visitor's
-  first page load clears the site's cache (`Clear-Site-Data: "cache"`) and
-  cookies (fresh chat session; the admin signs in again). Open tabs check
+  first page load resets the site's cookies (fresh chat session; the admin signs
+  in again). There is deliberately no `Clear-Site-Data` header: Chrome, on
+  Android especially, can stall the page load while it clears the cache, and
+  `no-cache` already makes browsers fetch the new files. Open tabs check
   `/api/health` every 5 minutes and reload, or show a Refresh notice if a chat
   or typing is in progress.
 - **Chat widget:** the assistant opens from a chat button at the bottom right
@@ -205,7 +207,7 @@ flowchart TD
         EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF"]
         EDGE --> WS["/api/chat/stream"]
 
-        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session 5/5?"}
+        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
         GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
         GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
         PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
@@ -229,7 +231,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>Nemotron LLM + embeddings"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>daily counter (IST) · contacts<br/>certificates · audit")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage (UTC day) · contacts<br/>certificates · audit")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -413,7 +415,7 @@ memory runs out:
 - The visitor sees: "Unfortunately, the assistant is handling more requests than
   this small server can take right now. Your question was not counted…". Their
   question stays in the input box, and a countdown re-enables Send.
-- A refused or queue-full question is **not** counted against the visitor's 5.
+- A refused or queue-full question is **not** counted against the session's questions.
 - At most 2 questions run at once (`CHAT_QUEUE_PARTITIONS`), with up to 10 waiting
   per partition (`CHAT_QUEUE_CAPACITY`).
 - At most 200 conversations are kept in memory (`MAX_CONVERSATION_SESSIONS`); the
@@ -711,6 +713,16 @@ docker run --rm -p 8000:8000 --env-file .env `
   -e DATABASE_URL=postgresql://resume:resume@host.docker.internal:5432/resume `
   resume-portfolio
 ```
+
+**Build cache.** Git holds the source, not images: Docker caches layers on the
+machine that builds, so CI (GitHub Actions cache) and Render each keep their own.
+The Dockerfile is ordered so that cache does most of the work: dependencies are
+installed from `pyproject.toml` + `uv.lock` alone, before the code is copied, so
+a code-only change reuses that layer and only re-copies the app. uv is pinned
+(not `:latest`) and nothing is `chown -R`'d (that would copy the whole virtualenv
+into another layer); only `/app` and the resume PDF belong to the app user.
+Changing `uv.lock` (a dependency update) rebuilds the dependency layer, as it
+should.
 
 ## Checks
 

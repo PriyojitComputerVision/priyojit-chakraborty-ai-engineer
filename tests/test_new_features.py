@@ -438,7 +438,7 @@ def test_popup_token_cookie_never_echoes_browser_input() -> None:
         main_module.app.dependency_overrides.clear()
 
 
-def test_returning_visitor_after_deploy_gets_cache_and_cookies_reset(
+def test_returning_visitor_after_deploy_gets_cookies_reset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
@@ -448,7 +448,9 @@ def test_returning_visitor_after_deploy_gets_cache_and_cookies_reset(
 
     response = client.get("/")
 
-    assert response.headers["clear-site-data"] == '"cache"'
+    # Never Clear-Site-Data: Chrome can stall the page load while it runs, so
+    # returning visitors saw a page that never loaded (incognito was fine).
+    assert "clear-site-data" not in response.headers
     cookies = " ".join(response.headers.get_list("set-cookie"))
     assert "site_version=newcommit000" in cookies
     assert 'resume_session=""' in cookies and "max-age=0" in cookies.lower()
