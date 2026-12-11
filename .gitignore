@@ -16,3 +16,7 @@ node_modules/
 eval/results/
 eval/reports/
 eval/.cache/
+# The resume is not committed (public repository). Render gets it from object
+# storage at startup; keep a local copy here for development. Generated chat
+# exports and eval samples are PDFs too.
+*.pdf

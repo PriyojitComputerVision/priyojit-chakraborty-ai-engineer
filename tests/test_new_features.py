@@ -519,3 +519,10 @@ def test_chat_citations_open_the_viewer_with_text_to_highlight() -> None:
     script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert "return `/resume/viewer?${params}`;" in script
     assert 'params.set("q"' in script
+
+
+def test_certificate_sync_skips_when_the_pdf_is_missing(tmp_path: Path) -> None:
+    """The PDF comes from storage at startup; without it, startup must carry on."""
+    from app.certificates import sync_extracted_certificates
+
+    assert sync_extracted_certificates(Settings(resume_pdf_path=tmp_path / "absent.pdf")) == 0

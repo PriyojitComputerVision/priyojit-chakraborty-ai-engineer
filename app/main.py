@@ -1104,8 +1104,10 @@ def robots_txt(settings: SettingsDependency) -> PlainTextResponse:
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml(settings: SettingsDependency) -> Response:
     # Lists the home page only (never the API, PDF or admin); empty when
-    # ALLOW_SEARCH_INDEXING=false. lastmod follows the resume PDF.
-    lastmod = datetime.fromtimestamp(settings.resume_pdf_path.stat().st_mtime, UTC)
+    # ALLOW_SEARCH_INDEXING=false. lastmod follows the resume PDF (today if it
+    # hasn't been restored from storage yet: the PDF isn't in the image).
+    pdf = settings.resume_pdf_path
+    lastmod = datetime.fromtimestamp(pdf.stat().st_mtime, UTC) if pdf.is_file() else datetime.now(UTC)
     return Response(
         content=build_sitemap_xml(
             settings.public_base_url,

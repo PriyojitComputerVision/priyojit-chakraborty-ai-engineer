@@ -101,7 +101,7 @@ flowchart TD
 | Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
-| Container disk | Bundled PDF (replaced from storage on start if newer) | No |
+| Container disk | The resume PDF, downloaded from storage on start (not in git or the image) | No |
 
 ## Request flow for one question
 

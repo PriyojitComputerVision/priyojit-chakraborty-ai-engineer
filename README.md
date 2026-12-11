@@ -293,7 +293,11 @@ that to 1,000.
    uv run python -m scripts.set_admin_password --username you@example.com
    ```
 
-5. Index the resume (`--skip-upload` skips the S3 upload):
+5. Put the resume PDF in the project folder as
+   `Priyojit_Chakraborty_5_5_Yr_Sr_AI_Engineer.pdf` (or point `RESUME_PDF_PATH`
+   at it). It is **not in git**: the repository is public, so the PDF lives in
+   object storage and on your disk only (`*.pdf` is git-ignored). Then index it
+   (`--skip-upload` skips the S3 upload):
 
    ```powershell
    uv run python -m app.ingest
@@ -496,6 +500,17 @@ project). The client then signs with SigV4 and uses path-style URLs. Without the
 endpoint, requests go to AWS, which rejects Neon keys as invalid. Upload the PDF
 with `uv run python -m app.ingest` (or the admin panel).
 
+**The PDF is not in git or in the Docker image.** The repository is public, and a
+committed PDF would be downloadable from GitHub, bypassing the site's crawler
+blocking and download audit. Object storage is the source of truth: at startup
+the app downloads it into `/app` before indexing; admin uploads replace it there
+and in storage. Until it has been restored (storage unreachable on a cold start),
+downloads answer 503, indexing and certificate extraction are skipped, and
+everything else works. Tests and CI's admin evaluation use a generated sample
+(`uv run python -m scripts.sample_resume`) with the same structure and no
+personal details. Older commits still contain the previous PDF; removing it from
+history would need a rewrite and a force push.
+
 ## Crawlers, robots.txt and CORS
 
 robots.txt is only a request, so the rules are also enforced in
@@ -633,8 +648,9 @@ How it fits the platform:
   which the same-origin WebSocket check and secure cookies need.
 - **Ephemeral disk:** Render wipes the filesystem on every restart and deploy. A
   resume uploaded through `/admin` is also stored in Neon storage with its SHA-256.
-  On startup the app restores it before indexing, so the older PDF baked into the
-  image never overwrites it. A newer PDF pushed through git still wins.
+  On startup the app downloads it before indexing; the image has no PDF of its
+  own. To change the resume, upload it in `/admin` (or run `app.ingest` locally),
+  not through git.
 - **Region:** Ohio, the same AWS region as the Neon database and storage
   (`us-east-2`).
 - **Free plan:** the service would sleep after 15 minutes idle, and the next
@@ -720,7 +736,8 @@ The Dockerfile is ordered so that cache does most of the work: dependencies are
 installed from `pyproject.toml` + `uv.lock` alone, before the code is copied, so
 a code-only change reuses that layer and only re-copies the app. uv is pinned
 (not `:latest`) and nothing is `chown -R`'d (that would copy the whole virtualenv
-into another layer); only `/app` and the resume PDF belong to the app user.
+into another layer); only `/app` belongs to the app user (the resume PDF is
+downloaded there at startup, not baked into the image).
 Changing `uv.lock` (a dependency update) rebuilds the dependency layer, as it
 should.
 

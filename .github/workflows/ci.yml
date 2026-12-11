@@ -127,7 +127,10 @@ jobs:
           enable-cache: true
       - run: uv sync --python 3.12
       - name: Evaluate admin golden dataset (no API calls)
-        run: uv run python -m scripts.evaluate_admin
+        # The real resume isn't in git; evaluate against the generated sample.
+        run: |
+          uv run python -m scripts.sample_resume "$RUNNER_TEMP/sample-resume.pdf"
+          RESUME_PDF_PATH="$RUNNER_TEMP/sample-resume.pdf" uv run python -m scripts.evaluate_admin
 
   docker:
     name: docker (build + health check)

@@ -12,6 +12,16 @@ os.environ["OPENROUTER_DAILY_MAX_CALLS"] = "150"
 # TestClient's origin is the site origin; the chat WebSocket accepts only that.
 os.environ["PUBLIC_BASE_URL"] = "http://testserver"
 
+# The real resume isn't in git (public repository): every test reads a generated
+# sample with the same structure and no personal details.
+import tempfile
+from pathlib import Path
+
+from scripts.sample_resume import write_sample_resume
+
+_SAMPLE_DIR = Path(tempfile.mkdtemp(prefix="resume-tests-"))
+os.environ["RESUME_PDF_PATH"] = str(write_sample_resume(_SAMPLE_DIR / "sample-resume.pdf"))
+
 import pytest
 
 import app.main as main_module
