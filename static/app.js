@@ -558,3 +558,32 @@ if (scrollCue) {
   window.addEventListener("scroll", hideCue, { passive: true });
   hideCue();
 }
+
+// Sticky header: compact once scrolled, slides away while scrolling down,
+// comes back as soon as the visitor scrolls up (or tabs into it).
+const siteHeader = document.querySelector(".site-header");
+if (siteHeader) {
+  let lastY = window.scrollY;
+  let ticking = false;
+  const updateHeader = () => {
+    ticking = false;
+    const y = Math.max(window.scrollY, 0);
+    const delta = y - lastY;
+    siteHeader.classList.toggle("is-scrolled", y > 24);
+    if (y < 120) {
+      siteHeader.classList.remove("is-collapsed");
+    } else if (delta > 6) {
+      siteHeader.classList.add("is-collapsed");
+    } else if (delta < -6) {
+      siteHeader.classList.remove("is-collapsed");
+    }
+    if (Math.abs(delta) > 6 || y < 120) lastY = y;
+  };
+  window.addEventListener("scroll", () => {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updateHeader);
+    }
+  }, { passive: true });
+  updateHeader();
+}
