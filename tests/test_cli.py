@@ -44,3 +44,15 @@ def test_server_can_skip_browser_for_container_startup(monkeypatch) -> None:
     )
 
     asyncio.run(server.startup())
+
+
+def test_production_server_does_not_announce_its_software(monkeypatch) -> None:
+    """No "server: uvicorn" header (Render shows it as x-render-origin-server)."""
+    started: list[uvicorn.Config] = []
+    monkeypatch.setattr(cli.BrowserOpeningServer, "run", lambda self: started.append(self.config))
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+    monkeypatch.setattr("sys.argv", ["resume", "--host", "0.0.0.0", "--no-browser"])
+
+    cli.main()
+
+    assert started and started[0].server_header is False

@@ -65,5 +65,8 @@ def main() -> None:
         forwarded_allow_ips=os.getenv("FORWARDED_ALLOW_IPS", "127.0.0.1"),
         # Keep our redacting log setup instead of uvicorn's default handlers.
         log_config=None,
+        # Don't announce the server software ("server: uvicorn", which Render
+        # shows as x-render-origin-server); it only helps someone fingerprint it.
+        server_header=False,
     )
     BrowserOpeningServer(config, url, open_browser=not arguments.no_browser).run()

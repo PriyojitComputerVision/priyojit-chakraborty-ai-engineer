@@ -92,7 +92,12 @@ logs.
 
 - CORS is same-origin by default. Extra origins must be exact `https` origins,
   allowed `GET` only, with no credentials.
-- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`.
+- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`. No
+  `server` header (uvicorn runs with `server_header=False`, so Render shows no
+  `x-render-origin-server`). `server: cloudflare`, `cf-ray` and `rndr-id` are
+  added by Render and Cloudflare and reveal nothing about the app. The session
+  cookie is signed (tamper-proof) and `httponly`, not encrypted: it holds only a
+  random session id and the session's question limit.
 - `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
   `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
   closes anything else; a socket opened with no message is closed as a zombie.
