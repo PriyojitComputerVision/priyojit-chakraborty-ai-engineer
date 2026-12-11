@@ -368,10 +368,10 @@ const SAY_AS = {
   A2A: "ay to ay",
   a2a: "ay to ay",
   "CI/CD": "C.I. C.D.",
-  // Said as words: "ar back", "ay back".
-  "RBAC/ABAC": "ar back and ay back",
-  "ABAC/RBAC": "ay back and ar back",
-  RBAC: "ar back",
+  // Said as words: "R back", "ay back".
+  "RBAC/ABAC": "R back and ay back",
+  "ABAC/RBAC": "ay back and R back",
+  RBAC: "R back",
   ABAC: "ay back",
   // The noun "résumé", not the verb "resume" ("ri-zoom").
   resume: "rezumay",
@@ -512,8 +512,8 @@ Object.keys(SAY_AS).forEach((word) => {
 const NATURAL_SAY_AS = {
   resume: "résumé", Resume: "Résumé", resumes: "résumés", Resumes: "Résumés",
   "Neo4j": "Neo four J", serverless: "server less", Serverless: "Server less",
-  "RBAC/ABAC": "ar back and ay back", "ABAC/RBAC": "ay back and ar back",
-  RBAC: "ar back", ABAC: "ay back", ONNX: "on nicks", onnx: "on nicks",
+  "RBAC/ABAC": "R back and ay back", "ABAC/RBAC": "ay back and R back",
+  RBAC: "R back", ABAC: "ay back", ONNX: "on nicks", onnx: "on nicks",
   "RFP/RFQ": "R F P and R F Q", "RFQ/RFP": "R F Q and R F P",
   "RFP/RFQs": "R F Ps and R F Qs", "Agentic RFP/RFQ": "Agentic R F P and R F Q",
   RFP: "R F P", RFQ: "R F Q", RFPs: "R F Ps", RFQs: "R F Qs",
