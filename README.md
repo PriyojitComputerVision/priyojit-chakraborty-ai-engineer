@@ -379,6 +379,9 @@ Scripts log through Python `logging`. Set the level with `LOG_LEVEL` (default
 
 ## Deploy to Render (from GitHub)
 
+> Full step-by-step guide, with screens to expect, how to get the public URL,
+> and first-deploy troubleshooting: [`wiki/Deployment-on-Render.md`](wiki/Deployment-on-Render.md).
+
 The repository holds a Render Blueprint, [`render.yaml`](./render.yaml). Render
 builds the [`Dockerfile`](./Dockerfile) straight from GitHub and redeploys on
 every push to `main`, but only after CI passes (`autoDeployTrigger: checksPass`).
