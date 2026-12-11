@@ -23,7 +23,7 @@ only enter the secrets.
 1. Open
    **<https://render.com/deploy?repo=https://github.com/PriyojitComputerVision/ResumeCall>**
    (or Dashboard → **New** → **Blueprint** → connect GitHub → pick `ResumeCall`).
-2. Render shows the plan: one **web service** `resume-call`, Docker, **Free**,
+2. Render shows the plan: one **web service** `priyojit-chakraborty-ai-engineer`, Docker, **Free**,
    **Ohio**, branch `main`.
 3. Render asks for every variable marked `sync: false`. Copy each value from
    `.env`:
@@ -38,7 +38,7 @@ only enter the secrets.
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage keys |
    | `ADMIN_USERNAME` | Your admin login email |
    | `ADMIN_PASSWORD_HASH` | The whole `pbkdf2_sha256$...` value from `.env` |
-   | `PUBLIC_BASE_URL` | `https://resume-call.onrender.com` for now; confirm it in step 3 |
+   | `PUBLIC_BASE_URL` | `https://priyojit-chakraborty-ai-engineer.onrender.com` for now; confirm it in step 3 |
    | `CONTACT_NOTIFY_TO`, `SMTP_*` | Optional; leave empty to skip email notifications |
 
    Paste values without surrounding quotes. `SESSION_SECRET` is generated
@@ -56,8 +56,8 @@ https://<service-name>.onrender.com
 
 - Find it at the **top of the service page**, under the service name. Click to
   copy.
-- If `resume-call` was already taken by someone else, Render adds a suffix,
-  e.g. `https://resume-call-a1b2.onrender.com`. Always use the URL shown on the
+- If `priyojit-chakraborty-ai-engineer` was already taken by someone else, Render adds a suffix,
+  e.g. `https://priyojit-chakraborty-ai-engineer-a1b2.onrender.com`. Always use the URL shown on the
   page.
 
 Then make the app and the uptime monitor use it:

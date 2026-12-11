@@ -1,6 +1,6 @@
-# ResumeCall wiki
+# Priyojit Chakraborty — Senior AI Engineer — project wiki
 
-ResumeCall is Priyojit Chakraborty's resume site with a resume-grounded AI
+This project is Priyojit Chakraborty's resume site with a resume-grounded AI
 assistant. Visitors read the resume, download the PDF, browse certificates, send
 a message, and ask questions that are answered only from the resume, with page
 citations.

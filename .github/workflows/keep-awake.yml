@@ -7,7 +7,7 @@ name: Keep Render awake
 # 750 free instance hours a month.
 #
 # Set the site URL once: repo Settings -> Secrets and variables -> Actions ->
-# Variables -> New variable RENDER_URL (e.g. https://resume-call.onrender.com).
+# Variables -> New variable RENDER_URL (e.g. https://priyojit-chakraborty-ai-engineer.onrender.com).
 #
 # Note: GitHub may delay scheduled runs by a few minutes under load, and pauses
 # schedules in public repos after 60 days with no commits (re-enable it from

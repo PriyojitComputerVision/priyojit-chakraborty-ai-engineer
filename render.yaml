@@ -5,7 +5,7 @@
 # setup and they never live in git.
 services:
   - type: web
-    name: resume-call
+    name: priyojit-chakraborty-ai-engineer
     runtime: docker
     plan: free # 512 MB RAM: the app sheds load with HTTP 429 before that
     region: ohio # same AWS region as the Neon database/storage (us-east-2)
@@ -22,7 +22,7 @@ services:
       - key: SESSION_SECRET
         generateValue: true # stable across deploys, so sessions survive
       - key: PUBLIC_BASE_URL
-        sync: false # e.g. https://resume-call.onrender.com
+        sync: false # e.g. https://priyojit-chakraborty-ai-engineer.onrender.com
       - key: LOG_LEVEL
         value: INFO
       - key: ALLOW_SEARCH_INDEXING
