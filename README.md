@@ -76,10 +76,25 @@ assistant questions that it answers with page-level citations.
 - **LLM calls per answer:** every answer's thought process ends with "LLM calls",
   e.g. "This answer used 4 free-model requests: 1 embedding, 1 model call, 1
   summary, 1 retry on another key."
+- **Sections:** every content section (all but the opening and the contact form)
+  shows its heading and a peek, opens by itself as it scrolls into view, and has a
+  ▾ arrow to close or reopen it; hovering highlights it (on devices that hover).
+  Menu links open the sections up to their target first, so nothing above opens
+  later and pushes it down. Without JavaScript everything is open. The suggested
+  questions show 4 at first, then "View all".
+- **Agent team and certificates:** the coder, tester and security cards show Cody
+  typing at a laptop, Tessa ticking checks with a magnifying glass, and Bruno the
+  bouncer sorting allow from deny. Certifications are cards with the issuer's icon,
+  name and a link to verify, introduced by Vera, the certificate agent. Company
+  logos in the timeline are the official logos (Wikimedia Commons renders, stored
+  as PNG in `static/logos/`).
+- **Mobile:** touch controls are at least 44 px, text in the new parts is at
+  least 10 px, nothing scrolls sideways, and the hover highlight is off on touch.
 - **Agent family door:** a small door at the bottom left. With the chat closed it
   opens on the whole team lined up, headed by Priyojit himself (photo, crown,
   "Head of the family"), then the traffic police, the postman, a brother and a
-  sister agent, and Bruno the bouncer; each explains their job in their own
+  sister agent, Cody the coder agent, Tessa the tester agent, Vera the certificate
+  agent, and Bruno the bouncer and security agent; each explains their job in their own
   voice, one by one or all in turn. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
