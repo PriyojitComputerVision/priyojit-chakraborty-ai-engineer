@@ -205,7 +205,7 @@ flowchart TD
         EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF"]
         EDGE --> WS["/api/chat/stream"]
 
-        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session 5/5?"}
+        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
         GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
         GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
         PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
@@ -229,7 +229,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>Nemotron LLM + embeddings"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>daily counter (IST) · contacts<br/>certificates · audit")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage (UTC day) · contacts<br/>certificates · audit")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -413,7 +413,7 @@ memory runs out:
 - The visitor sees: "Unfortunately, the assistant is handling more requests than
   this small server can take right now. Your question was not counted…". Their
   question stays in the input box, and a countdown re-enables Send.
-- A refused or queue-full question is **not** counted against the visitor's 5.
+- A refused or queue-full question is **not** counted against the session's questions.
 - At most 2 questions run at once (`CHAT_QUEUE_PARTITIONS`), with up to 10 waiting
   per partition (`CHAT_QUEUE_CAPACITY`).
 - At most 200 conversations are kept in memory (`MAX_CONVERSATION_SESSIONS`); the
