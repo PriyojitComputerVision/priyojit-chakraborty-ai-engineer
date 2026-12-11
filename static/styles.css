@@ -1137,3 +1137,8 @@ html[data-persona="female"] .persona-female { display: inline; color: #f0a6c8; }
 .chat-widget .chat-head .chat-session-usage { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .chat-widget .chat-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-widget .chat-head > button { flex: none; }
+
+/* ---- Photo in the chat avatar (ring and online dot kept) --------------------------- */
+.chat-avatar img { position: relative; z-index: 0; display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.chat-widget .chat-avatar, .chat-avatar { overflow: visible; }
+.chat-avatar::after { z-index: 1; }
