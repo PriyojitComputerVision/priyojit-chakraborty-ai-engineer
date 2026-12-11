@@ -11,6 +11,12 @@ assistant questions that it answers with page-level citations.
 - **Assistant:** LangChain `create_agent` on OpenRouter, with one read-only resume
   search tool. Answers stream live and show the agent's thought process (guardrails,
   scope, cache, search, evidence, draft, verify).
+- **Suggested questions:** the frequently asked questions, including "Can you
+  summarize Priyojit's resume?", have stored, cited answers built from the resume.
+  These answers are served instantly, without the model, and don't count towards
+  the 5 questions per session.
+- **Admin login:** the lock icon in the header and "Admin login" in the footer both
+  open `/admin`.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
   full-text search fused with reciprocal rank fusion).
 - **Admin panel:** read contact messages, replace the resume PDF (re-indexed

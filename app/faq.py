@@ -13,7 +13,43 @@ class FAQItem(BaseModel):
     source_pages: tuple[int, ...]
 
 
+# Built only from facts in the other stored answers below (all taken from the
+# resume). [S1] = page 1, [S2] = page 2, matching source_pages.
+RESUME_SUMMARY_FAQ = FAQItem(
+    question="Can you summarize Priyojit's resume?",
+    answer=(
+        "Priyojit Chakraborty is a **Senior AI Engineer at EPAM Systems** with **5.5 years "
+        "of experience** taking enterprise-scale AI systems from proof of concept to "
+        "production, and he currently leads multiple AI initiatives [S1].\n\n"
+        "- **Agentic AI:** multi-agent orchestration, tool calling, MCP servers, A2A, "
+        "Agentic RAG and GraphRAG with LangChain, LangGraph and AWS Strands Agents [S1].\n"
+        "- **Models and cloud:** OpenAI, Gemini, Anthropic, Llama and Mistral models on "
+        "Azure OpenAI, AWS Bedrock and Vertex AI [S1].\n"
+        "- **Retrieval:** Azure AI Search, OpenSearch and AlloyDB for RAG, and Neo4j for "
+        "GraphRAG [S1].\n"
+        "- **Computer vision:** multimodal AI with YOLO, Detectron2, Grounding DINO and "
+        "CLIP [S1].\n"
+        "- **Production readiness:** pre- and post-guardrails, RBAC/ABAC, Kubernetes, "
+        "Docker, serverless and GitHub Actions CI/CD across Azure, AWS and GCP [S1].\n"
+        "- **Recent projects:** an agentic project-planning assistant for Primavera P6, "
+        "an agentic SDLC accelerator and an Agentic RFP/RFQ intelligence system [S1][S2].\n"
+        "- **Background:** EPAM Systems, Accenture and Tata Consultancy Services; M.Tech in "
+        "Embedded Systems from Vellore Institute of Technology [S1][S2]."
+    ),
+    source_pages=(1, 2),
+    aliases=(
+        "summarize the resume",
+        "summarise the resume",
+        "summarize his resume",
+        "resume summary",
+        "give me a summary of the resume",
+        "tell me about priyojit",
+        "who is priyojit",
+    ),
+)
+
 FAQS: tuple[FAQItem, ...] = (
+    RESUME_SUMMARY_FAQ,
     FAQItem(
         question="How much experience and what is Priyojit's current role?",
         answer=(

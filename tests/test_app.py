@@ -97,10 +97,10 @@ def test_small_talk_is_answered_without_model_credentials(
 @pytest.mark.parametrize(
     ("question", "resume_related"),
     [
-        ("What are some of Priyojit's recent projects?", True),
-        ("Which agentic AI frameworks, models, and cloud platforms does he use?", True),
-        ("Hi, what are some of Priyojit's recent projects?", True),
-        ("Tell me about Priyojit", False),
+        ("Which projects has Priyojit led recently?", True),
+        ("Which agent frameworks and cloud platforms does he work with?", True),
+        ("Hi, which projects has Priyojit led recently?", True),
+        ("Tell me about Priyojit Chakraborty", False),
     ],
 )
 def test_resume_questions_use_vector_retrieval(
@@ -300,7 +300,7 @@ def test_resume_chat_reports_missing_model_configuration(
     )
     response = client.post(
         "/api/chat",
-        json={"question": "What are some of Priyojit's recent projects?"},
+        json={"question": "Which projects has Priyojit led recently?"},
     )
 
     assert response.status_code == 503
@@ -400,8 +400,8 @@ def test_websocket_responds_to_greeting_and_updates_session_quota(
 @pytest.mark.parametrize(
     ("question", "resume_related"),
     [
-        ("What are some of Priyojit's recent projects?", True),
-        ("Tell me about Priyojit", False),
+        ("Which projects has Priyojit led recently?", True),
+        ("Tell me about Priyojit Chakraborty", False),
     ],
 )
 def test_websocket_streams_agent_tokens_and_validated_citations(
@@ -508,7 +508,8 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
     assert events[0]["type"] == "queued"
     assert {"type": "token", "text": "Python [S1]"} in events
     stages = [event["stage"] for event in events if event["type"] == "step"]
-    assert stages[:3] == ["guardrails", "scope", "cache"]
+    assert stages[:2] == ["guardrails", "scope"]
+    assert "cache" not in stages  # a cache miss is not shown to visitors
     assert "search" in stages and "verify" in stages
     complete = events[-1]
     assert [step["stage"] for step in complete["steps"]] == stages
@@ -566,3 +567,77 @@ def test_unlisted_origin_is_not_allowed_by_cors(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "access-control-allow-origin" not in response.headers
+
+
+def _fail_if_model_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("FAQ answers must not reach the model or the daily quota")
+
+    monkeypatch.setattr(main_module, "_get_resume_agent", boom)
+    monkeypatch.setattr(main_module, "reserve_daily_call", boom)
+    monkeypatch.setattr(main_module, "OpenRouterEmbeddings", boom)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("What are some of Priyojit's recent projects?", "P6"),
+        ("Summarize the resume", "Senior AI Engineer"),
+        ("summarise his resume!", "EPAM"),
+    ],
+)
+def test_suggested_questions_use_stored_answers_without_the_model(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    question: str,
+    expected: str,
+) -> None:
+    _fail_if_model_used(monkeypatch)
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+
+    response = client.post("/api/chat", json={"question": question})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cache_type"] == "faq"
+    assert body["cached"] is True
+    assert expected in body["answer"]
+    assert "[S1]" in body["answer"]
+    assert body["sources"]
+    assert all(source["url"] == f"/api/resume/page/{source['page']}" for source in body["sources"])
+    assert body["calls_remaining"] == 5
+    assert client.get("/api/session").json()["remaining"] == 5
+    assert [step["stage"] for step in body["steps"]] == ["cache"]
+    assert "No cached answer" not in str(body["steps"])
+
+
+def test_websocket_answers_suggested_questions_from_stored_answers(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fail_if_model_used(monkeypatch)
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    client.get("/api/session")
+
+    with client.websocket_connect(
+        "/api/chat/stream",
+        headers={"origin": "http://testserver"},
+    ) as websocket:
+        websocket.send_json({"question": "Can you summarize Priyojit's resume?"})
+        events = []
+        while not events or events[-1]["type"] not in {"complete", "error"}:
+            events.append(websocket.receive_json())
+
+    complete = events[-1]
+    assert complete["type"] == "complete"
+    assert complete["cache_type"] == "faq"
+    assert "Senior AI Engineer" in complete["answer"]
+    assert complete["sources"]
+    assert client.get("/api/session").json()["remaining"] == 5
+
+
+def test_homepage_shows_admin_login_links(client: TestClient) -> None:
+    homepage = client.get("/").text
+
+    assert 'aria-label="Admin login"' in homepage
+    assert '<a href="/admin" rel="nofollow">Admin login</a>' in homepage

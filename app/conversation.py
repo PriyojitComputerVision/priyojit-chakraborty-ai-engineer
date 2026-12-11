@@ -62,6 +62,33 @@ _PROFILE_OVERVIEW_REQUEST = re.compile(
     r"(?:overview|summary|profile) of "
     r"(?:priyojit(?: chakraborty)?|him|this person))$"
 )
+# "Summarize the resume", "give me a summary of his CV", "resume summary", "tl;dr"...
+# These ask for a profile overview of the resume, not a recap of the chat.
+_RESUME_SUMMARY_REQUEST = re.compile(
+    r"^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:"
+    r"(?:summari[sz]e|recap|sum up|outline|overview|describe|explain)"
+    r"(?:\s+(?:priyojit(?: chakraborty)?(?: s)?|his|the|this))?\s+"
+    r"(?:resume|cv|profile|background|career|experience)"
+    r"|(?:give me|show me|write|share|provide)\s+(?:a|an)\s+"
+    r"(?:(?:quick|short|brief|concise|professional|high level)\s+)?"
+    r"(?:summary|overview|tl ?dr)\s+of\s+"
+    r"(?:(?:priyojit(?: chakraborty)?(?: s)?|his|the|this)\s+)?"
+    r"(?:resume|cv|profile|background|career|experience)"
+    r"|(?:(?:a|the)\s+)?(?:resume|cv|profile)\s+(?:summary|overview)"
+    r"|(?:a\s+)?(?:summary|overview)\s+of\s+(?:(?:priyojit(?: chakraborty)?(?: s)?|his|the|this)\s+)?"
+    r"(?:resume|cv|profile)"
+    r"|tl ?dr"
+    r")(?:\s+(?:please|for me|in short|briefly))?$"
+)
+# Sent to the agent instead of a bare "summarize the resume", so the model
+# writes a cited profile overview rather than treating it as a chat recap.
+OVERVIEW_AGENT_QUESTION = (
+    "Give a concise professional overview of Priyojit based on his resume: his "
+    "current role and employer, years of experience, core technical skills, the "
+    "domains he has worked in, and notable projects. Search the resume once and "
+    "cite every claim with its [S#] marker."
+)
 _TOOL_SOURCE = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
 _SOURCE_CITATION = re.compile(r"\[(S\d+)\]")
 
@@ -107,8 +134,21 @@ def is_conversation_summary_request(question: str) -> bool:
     return normalized in _SUMMARY_ALIASES or bool(_SUMMARY_REQUEST.fullmatch(normalized))
 
 
+def is_resume_summary_request(question: str) -> bool:
+    return bool(_RESUME_SUMMARY_REQUEST.fullmatch(normalize_question(question)))
+
+
 def is_resume_overview_request(question: str) -> bool:
-    return bool(_PROFILE_OVERVIEW_REQUEST.fullmatch(normalize_question(question)))
+    normalized = normalize_question(question)
+    return bool(_PROFILE_OVERVIEW_REQUEST.fullmatch(normalized)) or is_resume_summary_request(
+        question
+    )
+
+
+def agent_question(question: str) -> str:
+    """The text sent to the agent: resume-summary requests become an explicit,
+    citation-required overview question; everything else is passed unchanged."""
+    return OVERVIEW_AGENT_QUESTION if is_resume_summary_request(question) else question
 
 
 def _message_text(content: Any) -> str:

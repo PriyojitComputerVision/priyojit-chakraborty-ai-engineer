@@ -3,8 +3,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.conversation import (
+    OVERVIEW_AGENT_QUESTION,
+    agent_question,
     is_conversation_summary_request,
     is_resume_overview_request,
+    is_resume_summary_request,
     prepare_conversational_message,
     summarize_conversation,
 )
@@ -61,6 +64,42 @@ def test_profile_overview_questions_are_resume_related(question: str) -> None:
 
 def test_specific_unrelated_personal_question_is_not_a_profile_overview() -> None:
     assert not is_resume_overview_request("Is Priyojit married?")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "summarize the resume",
+        "Summarise his CV please",
+        "Can you summarize Priyojit's resume?",
+        "Give me a quick summary of his profile",
+        "Give me an overview of the resume",
+        "resume summary",
+        "Summary of the CV",
+        "Sum up his experience",
+        "TL;DR",
+    ],
+)
+def test_resume_summary_requests_become_a_cited_overview(question: str) -> None:
+    assert is_resume_summary_request(question)
+    assert is_resume_overview_request(question)
+    assert not is_conversation_summary_request(question)
+    assert agent_question(question) == OVERVIEW_AGENT_QUESTION
+    assert "cite every claim" in OVERVIEW_AGENT_QUESTION
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Summarize our conversation",
+        "What projects did he lead?",
+        "Summarize his work on computer vision projects",
+        "Is the resume up to date?",
+    ],
+)
+def test_other_questions_are_passed_to_the_agent_unchanged(question: str) -> None:
+    assert not is_resume_summary_request(question)
+    assert agent_question(question) == question
 
 
 @pytest.mark.parametrize(
