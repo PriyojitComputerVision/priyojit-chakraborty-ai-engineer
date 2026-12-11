@@ -103,6 +103,8 @@ services:
         value: https://api.smith.langchain.com
       - key: LANGSMITH_API_KEY
         sync: false
+      - key: LANGSMITH_PROJECT
+        value: priyojit-resume # traces go to this LangSmith project (created on first trace)
       - key: LANGSMITH_AGENT_ID
         value: resume
       - key: LANGSMITH_AGENT_ENVIRONMENT

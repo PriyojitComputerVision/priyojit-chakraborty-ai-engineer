@@ -37,7 +37,7 @@ only enter the secrets.
    | --- | --- |
    | `DATABASE_URL` | Neon **direct** connection string (not the `-pooler` one) |
    | `OPENROUTER_API_KEY_1`, `_2`, `_3` | From `.env` (key pool; each key 50 free requests per UTC day) |
-   | `LANGSMITH_API_KEY` | Optional; set `LANGSMITH_TRACING=true` to trace agent runs |
+   | `LANGSMITH_API_KEY` | Optional; tracing (`LANGSMITH_TRACING`, `LANGSMITH_PROJECT=priyojit-resume`) is already set in the Blueprint |
    | `AWS_ENDPOINT_URL_S3` | Neon storage endpoint |
    | `S3_BUCKET` | `resume` |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage keys |

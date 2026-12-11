@@ -3,6 +3,7 @@ rules and question input rules (letters required, symbols and SQL handled)."""
 
 import asyncio
 import re
+import time
 from datetime import UTC, date, datetime
 
 import httpx
@@ -240,7 +241,9 @@ def _first_session_id() -> str:
 def test_idle_session_is_replaced_and_reported_once(client: TestClient) -> None:
     first = client.get("/api/session").json()["session_id"]
     raw = _first_session_id()
-    main_module._session_last_seen[raw] = 0.0  # last question long ago
+    # Last question an hour ago. Relative to now: monotonic() counts from boot, so a
+    # freshly booted CI runner can be under the 15-minute timeout at 0.0.
+    main_module._session_last_seen[raw] = time.monotonic() - 3600
     second = client.get("/api/session").json()
     assert second["restarted"] == "idle"
     assert "new session" in second["restarted_message"]
