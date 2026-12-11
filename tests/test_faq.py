@@ -155,3 +155,49 @@ def test_system_prompt_treats_fde_and_forward_deployed_engineer_as_one_role() ->
     assert '"FDE"' in prompt
     assert "Forward Deployed Engineer" in prompt
     assert "mean the same role" in prompt
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("whats his notise period", "NOTICE"),
+        ("is he a foward deployed engneer", "PROFILE"),
+        ("does he know agle and sprnt planing", "LEADERSHIP"),
+        ("Wat are his skils?", "SKILLS"),
+    ],
+)
+def test_misspelled_questions_still_match_stored_answers(question: str, expected: str) -> None:
+    targets = {
+        "NOTICE": NOTICE_PERIOD_FAQ,
+        "PROFILE": PROFILE_FAQ,
+        "LEADERSHIP": LEADERSHIP_FAQ,
+        "SKILLS": FAQS[2],
+    }
+    assert find_faq(question) is targets[expected]
+
+
+def test_spelling_correction_keeps_unknown_words() -> None:
+    from app.faq import correct_spelling
+
+    assert correct_spelling("sumarize the resume") == "summarize the resume"
+    assert correct_spelling("What is the weather today?") == "what is the weather today"
+
+
+def test_misspelled_salary_question_is_deferred() -> None:
+    from app.conversation import PERSONAL_TOPIC_ANSWER, personal_topic_response
+
+    assert personal_topic_response("what is his salery?") == PERSONAL_TOPIC_ANSWER
+
+
+def test_faq_prompt_section_lists_every_stored_answer() -> None:
+    from app.agent import load_resume_system_prompt
+    from app.faq import PROFILE_NOTE_IDS, faq_prompt_section
+
+    section = faq_prompt_section()
+    for item in FAQS:
+        assert item.question in section
+    for note_id in PROFILE_NOTE_IDS:
+        assert f"[{note_id}]" in section
+    assert "60 days" in section
+    assert "[S1]" not in section  # resume answers must still be cited from search
+    assert load_resume_system_prompt().endswith(section)

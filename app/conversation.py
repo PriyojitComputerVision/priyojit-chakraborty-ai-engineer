@@ -2,7 +2,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.faq import normalize_question
+from app.faq import correct_spelling, normalize_question
 from app.guardrails import redact_sensitive_text
 
 _GREETING_PREFIX = re.compile(
@@ -122,7 +122,9 @@ _PERSONAL_TOPIC = re.compile(
 
 def personal_topic_response(question: str) -> str | None:
     """Return the deferral answer for topics Priyojit should answer himself."""
-    return PERSONAL_TOPIC_ANSWER if _PERSONAL_TOPIC.search(question) else None
+    if _PERSONAL_TOPIC.search(question) or _PERSONAL_TOPIC.search(correct_spelling(question)):
+        return PERSONAL_TOPIC_ANSWER
+    return None
 
 
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:

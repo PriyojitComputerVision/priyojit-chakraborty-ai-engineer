@@ -86,7 +86,15 @@ from app.embeddings import (
     EmbeddingResponseError,
     OpenRouterEmbeddings,
 )
-from app.faq import FAQS, RESUME_SUMMARY_FAQ, FAQItem, find_faq, normalize_question
+from app.faq import (
+    FAQS,
+    PROFILE_NOTE_IDS,
+    RESUME_SUMMARY_FAQ,
+    FAQItem,
+    correct_spelling,
+    find_faq,
+    normalize_question,
+)
 
 FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
 PROFILE_FAQ_STEP = (
@@ -95,6 +103,7 @@ PROFILE_FAQ_STEP = (
 )
 from app.guardrails import (
     BLOCKED_INPUT_ANSWER,
+    PROFILE_NOTE_FOOTER,
     TOOL_SOURCE_PATTERN,
     UNSUPPORTED_ANSWER,
     enforce_resume_citations,
@@ -482,7 +491,10 @@ def _faq_answer(
     Returns (answer, sources, thought-process step text).
     """
     item = find_faq(question)
-    if item is None and is_resume_summary_request(question):
+    if item is None and (
+        is_resume_summary_request(question)
+        or is_resume_summary_request(correct_spelling(question))
+    ):
         item = RESUME_SUMMARY_FAQ
     if item is None:
         return None
@@ -615,14 +627,14 @@ def _extract_agent_answer(
         content = getattr(message, "content", None)
         if getattr(message, "type", None) == "ai" and content:
             if isinstance(content, str):
-                return enforce_resume_citations(content, tool_results)
+                return enforce_resume_citations(content, tool_results, PROFILE_NOTE_IDS)
             if isinstance(content, list):
                 answer = "".join(
                     block.get("text", "")
                     for block in content
                     if isinstance(block, dict) and block.get("type") == "text"
                 )
-                return enforce_resume_citations(answer, tool_results)
+                return enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)
     return UNSUPPORTED_ANSWER, []
 
 
@@ -1660,6 +1672,8 @@ async def _run_chat_job(job: ChatJob) -> None:
                 "verify",
                 f"Double-checked every point against the resume ({_page_phrase(pages)}).",
             )
+        elif answer.endswith(PROFILE_NOTE_FOOTER):
+            await step("verify", PROFILE_FAQ_STEP)
         else:
             await step(
                 "verify",

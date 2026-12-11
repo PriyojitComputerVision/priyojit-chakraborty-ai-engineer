@@ -20,6 +20,11 @@ assistant questions that it answers with page-level citations.
   end-to-end pipelines and teams, integration layers such as MCP and A2A,
   self-driven projects with CI/CD and cyber security, and a 60-day negotiable
   notice period). These are labelled as not from the resume and carry no citations.
+- **Spelling mistakes:** questions like "whats his notise period" or "sumarize the
+  resume" are corrected against the FAQ vocabulary before matching. The stored
+  answers are also appended to the agent system prompt (generated from
+  `app/faq.py`), so the model answers from them directly; notes Priyojit shared
+  are cited with `[P#]` markers, which are replaced by a "not part of the resume" note.
 - **Admin login:** the lock icon in the header and "Admin login" in the footer both
   open `/admin`.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and

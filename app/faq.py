@@ -1,5 +1,7 @@
+import difflib
 import re
 from collections.abc import Iterable
+from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict
 
@@ -243,11 +245,49 @@ def normalize_question(question: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", question.casefold()).strip()
 
 
-def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
-    normalized = normalize_question(question)
-    if not normalized:
-        return None
-    faqs = tuple(faqs)
+# Words visitors commonly misspell that are not already in the stored answers.
+_EXTRA_VOCABULARY = (
+    "summarize summarise summary overview resume notice period joining forward "
+    "deployed engineer leadership technical agile scrum sprint sprints planning "
+    "management manage managed managing integration layers projects experience "
+    "salary salaries compensation remuneration package stipend relocate relocation "
+    "married marital religion expected current priyojit"
+)
+_MIN_CORRECTABLE_LENGTH = 4
+_SPELLING_CUTOFF = 0.8
+_PHRASE_SIMILARITY = 0.9
+
+
+@lru_cache(maxsize=1)
+def _vocabulary() -> frozenset[str]:
+    text = " ".join(
+        part
+        for item in FAQS
+        for part in (item.question, item.answer, *item.aliases)
+    )
+    words = normalize_question(f"{text} {_EXTRA_VOCABULARY}").split()
+    return frozenset(word for word in words if len(word) >= _MIN_CORRECTABLE_LENGTH)
+
+
+@lru_cache(maxsize=512)
+def correct_spelling(question: str) -> str:
+    """Normalize the question and fix likely typos against the FAQ vocabulary.
+
+    "whats his notise period" -> "whats his notice period". Only words of four or
+    more letters that are not already known are corrected, to their closest
+    known word (similarity >= 0.8); anything without a close match is kept.
+    """
+    vocabulary = _vocabulary()
+    corrected = []
+    for word in normalize_question(question).split():
+        if len(word) >= _MIN_CORRECTABLE_LENGTH and word not in vocabulary:
+            matches = difflib.get_close_matches(word, vocabulary, n=1, cutoff=_SPELLING_CUTOFF)
+            word = matches[0] if matches else word
+        corrected.append(word)
+    return " ".join(corrected)
+
+
+def _match(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
     for item in faqs:
         phrases = (item.question, *item.aliases)
         if normalized in {normalize_question(phrase) for phrase in phrases}:
@@ -256,3 +296,73 @@ def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
         if item.pattern and re.search(item.pattern, normalized):
             return item
     return None
+
+
+def _closest_phrase(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
+    best: tuple[float, FAQItem | None] = (0.0, None)
+    for item in faqs:
+        for phrase in (item.question, *item.aliases):
+            ratio = difflib.SequenceMatcher(None, normalized, normalize_question(phrase)).ratio()
+            if ratio > best[0]:
+                best = (ratio, item)
+    return best[1] if best[0] >= _PHRASE_SIMILARITY else None
+
+
+def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
+    """Match a question to a stored answer, tolerating common spelling mistakes.
+
+    Tries, in order: an exact (normalized) question or alias, a topic pattern,
+    the same two after spelling correction, and finally a near-identical
+    suggested question or alias (for example a missing or swapped letter).
+    """
+    normalized = normalize_question(question)
+    if not normalized:
+        return None
+    faqs = tuple(faqs)
+    corrected = correct_spelling(question)
+    return (
+        _match(normalized, faqs)
+        or (_match(corrected, faqs) if corrected != normalized else None)
+        or _closest_phrase(corrected, faqs)
+    )
+
+
+PROFILE_NOTE_IDS: dict[str, FAQItem] = {
+    f"P{index}": item
+    for index, item in enumerate((item for item in FAQS if not item.from_resume), start=1)
+}
+
+_CITATION_MARKERS = re.compile(r"\s*\[S\d+\]")
+_NOTE_LINE = re.compile(r"\n\n\*[^*\n]+\*\s*$")
+
+
+def faq_prompt_section() -> str:
+    """The stored FAQ answers, as a system-prompt section the agent answers from."""
+    lines = [
+        "## Frequently asked questions (answer directly from these)",
+        "",
+        "These are Priyojit's stored, approved answers. When a question matches one",
+        "(even if it is misspelled or phrased differently), answer directly from it.",
+        "",
+        "### From the resume",
+        "",
+        "Still call `search_resume` once and cite the resume passages with `[S#]`;",
+        "use these answers to decide what to say.",
+        "",
+    ]
+    for item in FAQS:
+        if item.from_resume:
+            answer = _CITATION_MARKERS.sub("", item.answer)
+            lines += [f"**Q: {item.question}**", answer, ""]
+    lines += [
+        "### Shared by Priyojit (not in the resume)",
+        "",
+        "Answer these from the text below and end every sentence or bullet that uses",
+        "one with its `[P#]` marker. Do not cite `[S#]` for them and do not add details",
+        "that are not written here.",
+        "",
+    ]
+    for note_id, item in PROFILE_NOTE_IDS.items():
+        answer = _NOTE_LINE.sub("", item.answer)
+        lines += [f"**[{note_id}] Q: {item.question}**", answer, ""]
+    return "\n".join(lines).strip()

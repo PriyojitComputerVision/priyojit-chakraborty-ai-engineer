@@ -15,6 +15,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.access_control import Principal, Resource, authorize
+from app.faq import faq_prompt_section
 from app.guardrails import redact_sensitive_text, sanitize_retrieved_text
 from app.retrieval import HybridRetriever
 from app.settings import PROJECT_ROOT, Settings
@@ -42,7 +43,9 @@ def load_resume_system_prompt() -> str:
         raise RuntimeError(f"Unable to load resume-agent prompt: {prompt_path}") from error
     if not prompt:
         raise ValueError(f"Resume-agent prompt is empty: {prompt_path}")
-    return prompt
+    # The stored FAQ answers (app/faq.py) are appended so the agent answers
+    # matching questions directly from them; app/faq.py stays the single source.
+    return f"{prompt}\n\n{faq_prompt_section()}"
 
 
 def summarize_resume_messages(messages: Sequence[BaseMessage]) -> str:
