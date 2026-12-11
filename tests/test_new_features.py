@@ -412,6 +412,32 @@ def test_popup_token_cookie_is_strict_and_http_only() -> None:
         main_module.app.dependency_overrides.clear()
 
 
+def test_popup_token_cookie_never_echoes_browser_input() -> None:
+    """A forged or junk cookie value is replaced by a server-generated token;
+    a genuine token (another tab) is reused without rewriting the cookie."""
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    same_origin = {"sec-fetch-site": "same-origin"}
+    try:
+        client = TestClient(main_module.app)
+        forged = 'evil"; Path=/; Domain=example.com'
+        client.cookies.set(admin_module.LOGIN_CSRF_COOKIE, forged, path="/admin")
+        response = client.get("/admin/session", headers=same_origin)
+        token = response.json()["csrf"]
+        assert token != forged and admin_module.LOGIN_CSRF_TOKEN.fullmatch(token)
+        assert "evil" not in response.headers.get("set-cookie", "")
+
+        client = TestClient(main_module.app)
+        first = client.get("/admin/session", headers=same_origin).json()["csrf"]
+        again = client.get("/admin/session", headers=same_origin)
+        assert again.json()["csrf"] == first
+        assert "admin_login_csrf=" not in again.headers.get("set-cookie", "")
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
 def test_returning_visitor_after_deploy_gets_cache_and_cookies_reset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

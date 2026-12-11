@@ -447,7 +447,7 @@ function speechText(text) {
     .replace(SAY_AS_PATTERN, (word) => SAY_AS[word] ?? word)
     .replace(/\b[A-Z]{6,}\b/g, (word) => word.toLowerCase()) // headings: "EXPERIENCE"
     .replace(/[*_`#|]+/g, " ")                            // any stray symbols
-    .replace(/\s*(?:->|=>|-->|→|⟶|⇒|➜|➔|➝|➞|⮕|»)\s*/g, " to ")   // arrows read as "to"
+    .replace(/\s*(?:-+>|=+>|→|⟶|⇒|➜|➔|➝|➞|⮕|»)\s*/g, " to ")   // arrows read as "to"
     .replace(/\s*(?:<-|<=|←|⇐|⟵|«)\s*/g, " from ")
     .replace(/\s*[↑↓↔⇄⇅]\s*/g, " ")
     .replace(/\s+&\s+/g, " and ")

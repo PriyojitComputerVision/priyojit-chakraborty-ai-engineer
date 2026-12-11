@@ -17,6 +17,7 @@ import hmac
 import io
 import logging
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -462,6 +463,9 @@ def admin_home(request: Request, settings: SettingsDep) -> HTMLResponse:
 
 
 LOGIN_CSRF_COOKIE = "admin_login_csrf"
+LOGIN_CSRF_BYTES = 24
+# secrets.token_urlsafe(24): 32 URL-safe base64 characters, no padding.
+LOGIN_CSRF_TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 TOO_MANY_FAILURES_MESSAGE ="Too many failed attempts. Start a new browser session."
 INCORRECT_LOGIN_MESSAGE = "Incorrect username or password."
 
@@ -484,20 +488,26 @@ def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
     # Starlette rewrites the whole session cookie on every response, so a slower
     # request started before this one (e.g. /api/session on page load) would
     # overwrite it and the popup's sign-in would fail with 403.
-    token = request.cookies.get(LOGIN_CSRF_COOKIE) or secrets.token_urlsafe(24)
+    # A token already issued (another tab) is reused so tabs don't invalidate each
+    # other, but only if it has the exact shape we issue. The cookie is only ever
+    # written with a server-generated value, never with what the browser sent.
+    existing = request.cookies.get(LOGIN_CSRF_COOKIE, "")
+    reuse = LOGIN_CSRF_TOKEN.fullmatch(existing) is not None
+    fresh = secrets.token_urlsafe(LOGIN_CSRF_BYTES)
     response = JSONResponse(
-        {"csrf": token, "signed_in": principal is not None},
+        {"csrf": existing if reuse else fresh, "signed_in": principal is not None},
         headers={"Cache-Control": "no-store"},
     )
-    response.set_cookie(
-        LOGIN_CSRF_COOKIE,
-        token,
-        max_age=3600,
-        path="/admin",
-        httponly=True,
-        samesite="strict",
-        secure=settings.session_cookie_secure,
-    )
+    if not reuse:
+        response.set_cookie(
+            LOGIN_CSRF_COOKIE,
+            fresh,
+            max_age=3600,
+            path="/admin",
+            httponly=True,
+            samesite="strict",
+            secure=settings.session_cookie_secure,
+        )
     return response
 
 
