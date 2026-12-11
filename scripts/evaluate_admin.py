@@ -214,13 +214,15 @@ def run() -> dict[str, Any]:
     for case in load_cases():
         passed, detail = evaluate_case(case, settings, password_hash)
         results.append({"id": case.id, "type": case.type, "passed": passed, "detail": detail})
+        # Only the verdict, case id and the dataset's own description are logged.
+        # `detail` stays in the returned results: auth cases derive it from
+        # password checks, so it never goes to the log.
         logger.log(
             logging.INFO if passed else logging.ERROR,
-            "%s  %-8s %s  (%s)",
+            "%s  %-8s %s",
             "PASS" if passed else "FAIL",
             case.id,
             case.description,
-            detail,
         )
     by_type: dict[str, list[bool]] = {}
     for result in results:

@@ -826,13 +826,18 @@ def resume_page(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume page not found.",
         ) from error
+    # Redirect targets are built only from constants and a validated integer:
+    # this app's own PDF route, or the presigned URL for its own bucket.
+    page_number = int(page)
     if not s3_delivery_available(settings):
         _audit_request(
-            request, settings, VISITOR, "resume_citation", "served_by_app", {"page": page}
+            request, settings, VISITOR, "resume_citation", "served_by_app", {"page": page_number}
         )
-        return RedirectResponse(f"/api/resume/view#page={page}", status_code=307)
+        return RedirectResponse(
+            app.url_path_for("view_resume") + f"#page={page_number:d}", status_code=307
+        )
     try:
-        url = create_resume_page_url(settings, page)
+        url = create_resume_page_url(settings, page_number)
     except (S3ConfigurationError, BotoCoreError) as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -844,9 +849,9 @@ def resume_page(
         VISITOR,
         "resume_citation",
         "presigned_url_created",
-        {"page": page},
+        {"page": page_number},
     )
-    return RedirectResponse(f"{url}#page={page}", status_code=307)
+    return RedirectResponse(f"{url}#page={page_number:d}", status_code=307)
 
 
 def _chat_outcome(answer: str, cache_type: str | None) -> str:

@@ -15,7 +15,6 @@ updates:
       time: "09:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 5
-    labels: [dependencies, python]
     commit-message:
       prefix: "deps"
       include: scope
@@ -33,7 +32,6 @@ updates:
       time: "09:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 5
-    labels: [dependencies, github-actions]
     commit-message:
       prefix: "ci"
     groups:
@@ -49,7 +47,6 @@ updates:
       time: "09:00"
       timezone: Asia/Kolkata
     open-pull-requests-limit: 2
-    labels: [dependencies, docker]
     commit-message:
       prefix: "docker"
     ignore:

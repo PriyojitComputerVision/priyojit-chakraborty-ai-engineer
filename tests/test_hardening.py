@@ -138,6 +138,38 @@ def test_frontend_has_no_console_output(path: Path) -> None:
     assert not CONSOLE.search(path.read_text(encoding="utf-8")), f"console call in {path.name}"
 
 
+def test_upload_errors_show_fixed_text_not_exception_details() -> None:
+    from app.admin import UPLOAD_ERRORS, ResumeUploadError, validate_resume_pdf
+
+    with pytest.raises(ResumeUploadError) as caught:
+        validate_resume_pdf(b"not a pdf", 1000)
+    assert caught.value.code == "not_pdf" and str(caught.value) == UPLOAD_ERRORS["not_pdf"]
+    with pytest.raises(ResumeUploadError) as caught:
+        validate_resume_pdf(b"%PDF-" + b"x" * 2000, 1000)
+    assert caught.value.code == "too_large"
+    with pytest.raises(ResumeUploadError) as caught:
+        validate_resume_pdf(b"%PDF-1.7 garbage that is not a real document", 10_000)
+    assert caught.value.code in {"unreadable", "no_text"}
+
+
+def test_citation_redirect_uses_only_validated_page_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main_module, "validate_resume_page", lambda settings, page: None)
+    monkeypatch.setattr(main_module, "s3_delivery_available", lambda settings: False)
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_a, **_k: None)
+    client = TestClient(main_module.app, follow_redirects=False)
+    response = client.get("/api/resume/page/2", headers={"User-Agent": BROWSER})
+    assert response.status_code == 307
+    assert response.headers["location"] == "/api/resume/view#page=2"
+    assert client.get("/api/resume/page/2abc", headers={"User-Agent": BROWSER}).status_code == 422
+
+
+def test_answer_links_are_restricted_to_trusted_hosts() -> None:
+    source = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "safeExternalUrl(match[3])" in source and "link.href = match[3]" not in source
+    assert "citationPath(source)" in source and "link.href = source.url" not in source
+    assert "link.href = item.url" not in source
+
+
 def test_csp_blocks_inline_scripts() -> None:
     response = TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER})
     csp = response.headers["content-security-policy"]

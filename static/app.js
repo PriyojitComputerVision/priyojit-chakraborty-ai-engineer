@@ -187,6 +187,32 @@ fetch("/api/models")
   })
   .catch(() => {});
 
+// Links inside answers come from the model, so they are only rendered as links
+// when they point somewhere trusted: Priyojit's profiles or an approved
+// certificate site. Anything else is shown as plain text.
+const TRUSTED_LINK_HOSTS = new Set(["linkedin.com", "www.linkedin.com", "github.com", "www.github.com"]);
+const certificateHosts = new Set();
+
+function safeExternalUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!TRUSTED_LINK_HOSTS.has(host) && !certificateHosts.has(host)) return null;
+  return `https://${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
+// Citation links always point at this site's own page route, rebuilt from the
+// page number instead of trusting a URL from the response.
+function citationPath(source) {
+  const page = Number(source.page);
+  return Number.isInteger(page) && page >= 1 && page <= 999 ? `/api/resume/page/${page}` : null;
+}
+
 function appendInlineMarkdown(container, text, sourceMap) {
   const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
@@ -196,13 +222,14 @@ function appendInlineMarkdown(container, text, sourceMap) {
     if (match[4]) {
       const sourceId = match[4].slice(1, -1);
       const source = sourceMap.get(sourceId);
-      if (source) {
+      const path = source ? citationPath(source) : null;
+      if (path) {
         const link = document.createElement("a");
         link.className = "citation-link";
-        link.href = source.url;
+        link.href = path;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.title = `${sourceId} · Resume page ${source.page} · ${source.url}`;
+        link.title = `${sourceId} · Resume page ${source.page}`;
         link.setAttribute("aria-label", `Open citation ${sourceId}, resume page ${source.page}, in a new tab`);
         link.textContent = "↗";
         container.append(link);
@@ -210,12 +237,17 @@ function appendInlineMarkdown(container, text, sourceMap) {
         container.append(document.createTextNode(match[4]));
       }
     } else if (match[1]) {
-      const link = document.createElement("a");
-      link.href = match[3];
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = match[2];
-      container.append(link);
+      const href = safeExternalUrl(match[3]);
+      if (href) {
+        const link = document.createElement("a");
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer nofollow";
+        link.textContent = match[2];
+        container.append(link);
+      } else {
+        container.append(document.createTextNode(match[2]));
+      }
     } else if (match[5]) {
       const strong = document.createElement("strong");
       strong.textContent = match[5].slice(2, -2);
@@ -525,10 +557,19 @@ fetch("/api/certificates")
   .then(({ items }) => {
     if (!items || !items.length) return; // keep the static fallback list
     const list = document.querySelector("#cert-list");
-    list.replaceChildren(...items.map((item) => {
+    // Approved certificate sites become trusted hosts for links in answers.
+    for (const item of items) {
+      try {
+        const url = new URL(item.url);
+        if (url.protocol === "https:") certificateHosts.add(url.hostname.toLowerCase());
+      } catch {
+        // ignore malformed entries
+      }
+    }
+    list.replaceChildren(...items.filter((item) => safeExternalUrl(item.url)).map((item) => {
       const link = document.createElement("a");
       link.className = "cert-item";
-      link.href = item.url;
+      link.href = safeExternalUrl(item.url);
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.title = `${item.name} · ${item.issuer}`;
