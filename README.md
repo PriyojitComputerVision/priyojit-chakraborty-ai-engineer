@@ -714,6 +714,16 @@ docker run --rm -p 8000:8000 --env-file .env `
   resume-portfolio
 ```
 
+**Build cache.** Git holds the source, not images: Docker caches layers on the
+machine that builds, so CI (GitHub Actions cache) and Render each keep their own.
+The Dockerfile is ordered so that cache does most of the work: dependencies are
+installed from `pyproject.toml` + `uv.lock` alone, before the code is copied, so
+a code-only change reuses that layer and only re-copies the app. uv is pinned
+(not `:latest`) and nothing is `chown -R`'d (that would copy the whole virtualenv
+into another layer); only `/app` and the resume PDF belong to the app user.
+Changing `uv.lock` (a dependency update) rebuilds the dependency layer, as it
+should.
+
 ## Checks
 
 ```powershell
