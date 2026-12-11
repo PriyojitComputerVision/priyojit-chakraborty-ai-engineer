@@ -68,7 +68,9 @@ and personal details never make it into the summary.
   - older desktop voices (`SAY_AS`) get spellings by sound ("ay eye", "pee dee
     eff", Accenture → "Ak-sen-chur", Neo4j → "Neo four jay");
   - Android voices (`PHONE_SAY_AS`) get spaced letters ("A I", "P D F").
-  EPAM is never rewritten, so every voice says it as one word.
+  EPAM is never rewritten, so every voice says it as one word. "Shh" (the
+  agent peeping out of the family door) is read as "shush" by every voice,
+  because voices spell "Shh" out letter by letter.
 - **Phone voices:** Android voices are matched by their id (male `-x-iom`,
   `-x-end`… / female `-x-sfg`, `-x-ahp`…); with no voice of the right kind the
   pitch is shifted.
@@ -83,25 +85,33 @@ and personal details never make it into the summary.
   engine (red, amber, green) before the input is enabled. During an answer the light
   shows the stage: red for guardrails, amber for search and thinking, green for the
   answer.
-- **Postman:** when a question has to wait, a postman walks in with it as a
-  letter ("You're #2 in the queue"), hands it over and leaves; the agent reads the
-  letter, then starts thinking.
+- **Postman:** every question is delivered by a postman. He picks the question
+  up as a letter from the visitor (the figure beside their question bubble),
+  walks it quickly over to the agent (about 1.5 s in all), hands it over at the
+  reply bubble's left edge and walks back; the
+  agent reads the letter, then starts thinking. If the question has to wait, the
+  bubble says "You're #2 in the queue". He stays inside the bubble so the chat's
+  scroll area never clips him.
 - **Fever:** when the agent or its search fails, the agent (male or female) is
   shown with an ice pack, a thermometer and a sweat drop, and reads out the
   apology.
 - **Agent family door:** a door at the bottom left.
-  - Chat closed: it opens on the team lined up: Officer Signal (traffic police),
+  - Chat closed: it opens on the team lined up, headed by Priyojit (his photo with
+    a crown, "Head of the family"), then Officer Signal (traffic police),
     Percy (postman), a brother and a sister agent, and Bruno (bouncer). Tap one to
     hear their job, or **Hear them all**; each has their own voice (male or female
     device voice, pitch and rate).
-  - Chat open: the door stands ajar. A knock gets an agent peeping out ("Shh… we're
-    all working on your chat right now"), a Do Not Disturb sign on the handle, the
+  - Chat open: the door stands ajar. A knock gets an agent peeping out ("Shh… sorry,
+    we're all busy working on your chat right now. Could you please not disturb
+    us? Thank you!"), a Do Not Disturb sign on the handle, the
     door eased shut and the bouncer walking up to guard it. Knock again and he
-    says the team is busy. Closing the chat takes the sign down and sends him off.
+    politely asks you to close the chat first. Closing the chat takes the sign down and sends him off.
   - Day's calls used up: the chat launcher becomes a locked door with the bouncer
     beside it. The chat won't open (launcher, header link or suggested
-    questions); the bouncer says when it reopens and the line-up opens instead.
-- **Idle and limits:** after 2 minutes the assistant knocks, then snoozes; when the
+    questions); the bouncer apologises, says when it reopens and invites you to meet the team.
+- **Idle and limits:** after 2 minutes the bouncer walks in and politely knocks;
+  with no reply he leaves and the agent on duty (male or female) waits patiently
+  (it never naps while calls are left); when the
   session is used up a tired agent hands over to a sibling; when the day's calls are
   used up it goes to bed next to an alarm clock set to the refill time.
 

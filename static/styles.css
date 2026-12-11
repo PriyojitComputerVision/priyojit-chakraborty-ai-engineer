@@ -653,32 +653,38 @@ html.chat-is-open .update-notice { bottom: calc(16px + env(safe-area-inset-botto
 .chat-sound:hover, .chat-sound:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
 @media (max-width: 560px) { .chat-sound { width: 40px; height: 40px; } .chat-sound svg { width: 18px; height: 18px; } }
 
-/* ---- "Where are you?" nudge: knock on the glass, then snooze --------------------- */
+/* ---- "Where are you?" nudge: the bouncer knocks, the agent waits ----------------- */
 .agent-nudge { align-self: center; display: grid; justify-items: center; gap: 8px; max-width: 100% !important; width: 100%; padding: 16px 14px !important; border: 1px dashed rgba(215,229,161,.35) !important; border-radius: 16px !important; background: radial-gradient(circle at 50% 30%, rgba(196,210,141,.1), transparent 70%) !important; text-align: center; animation: nudge-in 320ms cubic-bezier(.2,.8,.2,1); }
 .nudge-text { margin: 0; color: var(--ink); font-size: 13px; }
-.nudge-agent { position: relative; display: block; width: 74px; height: 74px; }
-.nudge-face { position: absolute; inset: 6px; display: grid; place-items: end center; padding-bottom: 12px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #344b44, #121c1a 72%); box-shadow: 0 0 0 2px var(--accent), 0 10px 24px rgba(0,0,0,.4); color: rgba(215,229,161,.55); font: italic 600 10px var(--serif); }
-.nudge-eyes { position: absolute; top: 27px; left: 50%; display: flex; gap: 14px; transform: translateX(-50%); }
-.nudge-eyes i { width: 8px; height: 10px; border-radius: 50%; background: var(--accent-strong); animation: nudge-look 1.6s ease-in-out infinite; }
-.nudge-hand { position: absolute; right: -10px; bottom: 6px; width: 22px; height: 20px; border-radius: 7px 7px 9px 9px; background: linear-gradient(180deg, #e9efcb, var(--accent)); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 4px 10px rgba(0,0,0,.35); transform-origin: 30% 100%; }
-.nudge-hand::before { content: ""; position: absolute; left: 4px; right: 4px; top: 5px; height: 2px; border-radius: 1px; background: rgba(27,41,38,.35); box-shadow: 0 5px 0 rgba(27,41,38,.25); }
 .nudge-ripple { position: absolute; right: -24px; top: 8px; width: 30px; height: 30px; border: 2px solid rgba(215,229,161,.7); border-radius: 50%; opacity: 0; }
-.nudge-z { position: absolute; top: -6px; right: -6px; display: none; color: var(--accent); font: italic 700 13px var(--serif); }
-.nudge-z b { position: absolute; opacity: 0; animation: nudge-z 2.4s ease-in-out infinite; }
-.nudge-z b:nth-child(2) { animation-delay: .8s; font-size: 16px; }
-.nudge-z b:nth-child(3) { animation-delay: 1.6s; font-size: 11px; }
 
-.agent-nudge.is-knocking .nudge-hand { animation: nudge-knock 2.6s ease-in-out infinite; }
 .agent-nudge.is-knocking .nudge-ripple { animation: nudge-ripple 2.6s ease-out infinite; }
-.agent-nudge.is-knocking .nudge-agent { animation: nudge-lean 2.6s ease-in-out infinite; }
-.agent-nudge.is-snoozing .nudge-hand, .agent-nudge.is-snoozing .nudge-ripple { display: none; }
-.agent-nudge.is-snoozing .nudge-eyes i { height: 2px; margin-top: 5px; border-radius: 2px; animation: none; }
-.agent-nudge.is-snoozing .nudge-z { display: block; }
-.agent-nudge.is-snoozing .nudge-agent { animation: nudge-breathe 3.4s ease-in-out infinite; }
-.agent-nudge.is-snoozing .nudge-text { color: #c9b98a; }
-.agent-nudge.is-awake .nudge-eyes i { animation: none; height: 11px; }
-.agent-nudge.is-awake .nudge-hand { animation: nudge-wave .9s ease-in-out 2; }
+.agent-nudge.is-waiting .nudge-ripple { display: none; }
 .agent-nudge.is-leaving { opacity: 0; transform: translateY(-6px); transition: opacity .5s ease, transform .5s ease; }
+
+/* Acted out: the bouncer knocks, the agent on duty waits. */
+.nudge-stage { position: relative; display: block; width: 130px; height: 58px; }
+.nudge-stage .cartoon { position: absolute; bottom: 0; width: 46px; height: 50px; }
+.nudge-stage .nudge-sleeper { left: 8px; }
+.nudge-stage .nudge-bouncer { right: 4px; opacity: 0; transform: translateX(60px); }
+.nudge-stage .nudge-ripple { left: 50px; right: auto; top: 10px; }
+.nudge-stage .nudge-sleeper .mouth-smile, .nudge-stage .nudge-bouncer .mouth-hmm { opacity: 1; }
+.nudge-stage .nudge-bouncer svg { transform-origin: 30% 100%; }
+.agent-nudge.is-knocking .nudge-bouncer { animation: nudge-bouncer-in .7s ease-out forwards; }
+.agent-nudge.is-knocking .nudge-bouncer svg { animation: nudge-bouncer-knock 2.6s ease-in-out .7s infinite; }
+.agent-nudge.is-knocking .nudge-sleeper .cartoon-eyes { animation: nudge-look 1.6s ease-in-out infinite; }
+.agent-nudge.is-waiting .nudge-bouncer, .agent-nudge.is-awake .nudge-bouncer { animation: nudge-bouncer-out .6s ease-in forwards; }
+/* Waiting patiently: a gentle breath and a slow look around, never asleep. */
+.agent-nudge.is-waiting .nudge-sleeper svg { animation: nudge-breathe 3.4s ease-in-out infinite; }
+.agent-nudge.is-waiting .nudge-sleeper .cartoon-eyes { animation: nudge-look 3.2s ease-in-out infinite; }
+.agent-nudge.is-awake .nudge-sleeper .gesture-thumb { opacity: 1; }
+@keyframes nudge-bouncer-in { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
+@keyframes nudge-bouncer-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(60px); } }
+@keyframes nudge-bouncer-knock {
+  0%, 40%, 100% { transform: none; }
+  6%, 14%, 26%, 34% { transform: rotate(-9deg) translateX(-3px); }
+  10%, 18%, 30%, 38% { transform: rotate(2deg); }
+}
 
 /* The whole chat panel jolts slightly with each knock, as if tapped from inside. */
 .chat-card.is-knocked { animation: chat-knocked 1.05s linear; }
@@ -699,7 +705,8 @@ html.chat-is-open .update-notice { bottom: calc(16px + env(safe-area-inset-botto
 
 @media (prefers-reduced-motion: reduce) {
   .agent-nudge, .agent-nudge *, .chat-card.is-knocked { animation: none !important; }
-  .agent-nudge.is-snoozing .nudge-z b { opacity: 1; position: static; }
+  .agent-nudge.is-knocking .nudge-bouncer { opacity: 1; transform: none; }
+  .agent-nudge.is-waiting .nudge-bouncer, .agent-nudge.is-awake .nudge-bouncer { opacity: 0; }
 }
 
 /* ---- Bedtime: daily calls used up ----------------------------------------------------
@@ -1173,15 +1180,22 @@ html[data-persona="female"] .persona-female { display: inline; color: #f0a6c8; }
 
 /* The postman: the message queue delivers the visitor's question to the agent. */
 .assistant-message { position: relative; }
+/* The postman walks in along the bubble from the right, turns to the agent at
+   the bubble's left edge, hands the letter over and walks back out. He stays
+   inside the bubble so the chat's scroll area never clips him. */
 .postman-delivery {
-  position: absolute; left: -6px; top: -4px; z-index: 3; pointer-events: none;
-  animation: postman-walk-in 1.1s ease-out both;
+  position: absolute; left: -6px; bottom: 2px; z-index: 3; width: 36px; height: 39px; pointer-events: none;
+  animation: postman-walk-in .75s ease-in-out both;
 }
-.postman-delivery .cartoon { display: inline-block; }
-.postman-delivery svg { animation: postman-bob .28s ease-in-out infinite alternate; }
-.postman-delivery.is-handing-over svg { animation: none; }
-.postman-delivery.is-handing-over .postman-letter { animation: letter-hand-over .55s ease-in forwards; }
-.postman-delivery.is-leaving { animation: postman-walk-out .9s ease-in forwards; }
+.chat-message .postman-delivery .cartoon, .chat-message.has-figure[class] .postman-delivery .cartoon { position: static; display: block; width: 100%; height: 100%; transform: scaleX(-1); animation: none; }
+.chat-message.has-figure[class] .postman-delivery svg { animation: postman-bob .16s ease-in-out infinite alternate; }
+.chat-message.has-figure[class] .postman-delivery .cartoon-eyes { animation: cartoon-blink 4.2s infinite; transform: none; }
+.chat-message.has-figure[class] .postman-delivery .mouth-smile { opacity: 1; }
+.chat-message.has-figure[class] .postman-delivery .cartoon-mouth:not(.mouth-smile), .chat-message.has-figure[class] .postman-delivery .cartoon-dots circle { opacity: 0; }
+.chat-message.has-figure[class] .postman-delivery.is-handing-over svg { animation: none; }
+.postman-delivery.is-handing-over .postman-letter { animation: letter-hand-over .3s ease-in forwards; }
+.postman-delivery.is-leaving { animation: postman-walk-out .5s ease-in forwards; }
+.chat-message.has-figure[class] .postman-delivery.is-leaving .cartoon { transform: none; }
 .cartoon-postman .cartoon-shirt { fill: #2f5d9a; }
 .cartoon-postman .cartoon-collar { fill: #f2c14e; }
 .postman-cap, .postman-peak { fill: #23497c; }
@@ -1195,15 +1209,14 @@ html[data-persona="female"] .persona-female { display: inline; color: #f0a6c8; }
   content: "✉"; position: absolute; right: -6px; top: 12px; font-size: 13px;
   animation: letter-read 1.2s ease-in-out infinite alternate;
 }
-@keyframes postman-walk-in { from { transform: translateX(-70px); opacity: 0; } to { transform: translateX(-38px); opacity: 1; } }
-@keyframes postman-walk-out { from { transform: translateX(-38px); opacity: 1; } to { transform: translateX(-90px); opacity: 0; } }
+@keyframes postman-walk-in { from { left: var(--from-x, calc(100% - 40px)); bottom: var(--from-up, 2px); opacity: 0; } 15% { opacity: 1; } to { left: -6px; bottom: 2px; opacity: 1; } }
+@keyframes postman-walk-out { from { left: -6px; bottom: 2px; opacity: 1; } 80% { opacity: 1; } to { left: var(--from-x, calc(100% - 40px)); bottom: var(--from-up, 2px); opacity: 0; } }
 @keyframes postman-bob { from { transform: translateY(0); } to { transform: translateY(-1.5px); } }
 @keyframes letter-hand-over { to { transform: translate(14px, -2px) scale(.7); opacity: 0; } }
 @keyframes letter-read { from { transform: rotate(-8deg); } to { transform: rotate(8deg) translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) {
   .postman-delivery, .postman-delivery svg, .postman-delivery.is-leaving,
   .assistant-message.is-reading-letter > .cartoon::after { animation: none; }
-  .postman-delivery { transform: translateX(-38px); }
 }
 
 /* ---- Agent family door (bottom left) ------------------------------------------- */
@@ -1271,9 +1284,14 @@ html .chat-launcher.is-locked { background: linear-gradient(135deg, #a77a4b, #7f
 html.assistant-asleep:not(.chat-is-open) .chat-launcher-bouncer { display: block; animation: bouncer-walk .7s ease-out; }
 
 /* The line-up. */
-.family-dialog { width: min(720px, calc(100vw - 32px)); }
+.family-dialog { width: min(860px, calc(100vw - 32px)); }
+.family-photo { display: block; width: 58px; height: 58px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--accent); object-fit: cover; box-shadow: 0 0 0 3px rgba(196,210,141,.18); }
+.family-head .family-card { border-color: rgba(196,210,141,.55); background: linear-gradient(180deg, rgba(196,210,141,.12), rgba(255,255,255,.03)); }
+.family-head .family-figure { position: relative; }
+.family-head .family-figure::before { content: "👑"; position: absolute; left: 50%; top: -13px; transform: translateX(-50%); font-size: 15px; }
+.family-member.family-head.is-speaking .family-photo { animation: cartoon-nod .9s ease-in-out infinite; }
 .family-intro { margin: 0; padding: 0 20px; color: var(--muted); font-size: 13px; }
-.family-line { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0 0; padding: 0 20px; list-style: none; }
+.family-line { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 16px 0 0; padding: 0 20px; list-style: none; }
 .family-member { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .family-card { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); color: var(--ink); cursor: pointer; transition: border-color .2s ease, transform .2s ease; }
 .family-card:hover, .family-card:focus-visible { border-color: rgba(196,210,141,.5); transform: translateY(-2px); outline: none; }
@@ -1306,7 +1324,7 @@ html.assistant-asleep:not(.chat-is-open) .chat-launcher-bouncer { display: block
   html.chat-is-open .agent-door { display: none; } /* the chat covers the screen */
   .chat-launcher-bouncer { right: calc(max(16px, env(safe-area-inset-right)) + 60px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 6px); }
   .family-line { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 60dvh; overflow-y: auto; }
-  .family-member:last-child { grid-column: 1 / -1; }
+  .family-member.family-head { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .door-leaf, .door-peeper, .door-bouncer { transition: none; }

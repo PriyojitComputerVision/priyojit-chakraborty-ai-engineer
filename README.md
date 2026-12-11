@@ -57,24 +57,29 @@ assistant questions that it answers with page-level citations.
   weather…") with a retry countdown, the question is given back, and the agent
   is shown down with a fever (ice pack, thermometer; male and female).
 - **Postman and FIFO queue:** questions wait in one first-in, first-out queue. A
-  postman carries each question to the agent as a letter; the agent reads it,
+  postman delivers every question: he picks it up as a letter from the visitor
+  (the figure beside their question), walks it quickly over to the agent, hands
+  it over and leaves; the agent reads it,
   then thinks. A question that can't be delivered (fails twice or waits over 5
   minutes) goes to a dead-letter queue and the visitor is told.
 - **LLM calls per answer:** every answer's thought process ends with "LLM calls",
   e.g. "This answer used 4 free-model requests: 1 embedding, 1 model call, 1
   summary, 1 retry on another key."
 - **Agent family door:** a small door at the bottom left. With the chat closed it
-  opens on the whole team lined up (traffic police, postman, a brother and a
-  sister agent, and Bruno the bouncer); each explains their job in their own
+  opens on the whole team lined up, headed by Priyojit himself (photo, crown,
+  "Head of the family"), then the traffic police, the postman, a brother and a
+  sister agent, and Bruno the bouncer; each explains their job in their own
   voice, one by one or all in turn. With the chat open the door stands ajar; a
-  knock gets an agent peeping out ("Shh… we're all working"), a Do Not Disturb
+  knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
   the day's calls are used up the chat launcher becomes a locked door with the
-  bouncer beside it: it won't open, the bouncer says when it reopens, and the
-  family line-up opens instead.
-- **Living assistant:** after 2 minutes without a reply, the assistant knocks on
-  the screen ("where are you?") and then snoozes, with optional knock and snore
-  sounds (Web Audio, mutable). When a session's calls are used up, a tired agent
+  bouncer beside it: it won't open, the bouncer politely apologises and says when
+  it reopens, and the family line-up opens instead.
+- **Living assistant:** after 2 minutes without a reply, the bouncer walks in and
+  knocks ("Sorry to bother you, are you still there?", with an optional knock
+  sound); when nobody answers he leaves and the agent on duty (male or female)
+  waits patiently ("No worries, I'll wait right here"). The agent only sleeps
+  when the day's calls are used up. When a session's calls are used up, a tired agent
   asks you to start a new session and hands over to one of ten brother agents.
   When the day's calls run out, it announces "Work's over for the day!", pulls its
   bed in and sleeps next to an alarm clock set to the refill time.
@@ -374,7 +379,7 @@ None of these counts against the session.
 | Questions per session | up to 10, about 20 OpenRouter calls (`SESSION_QUESTION_LIMIT`, `OPENROUTER_REQUESTS_PER_QUESTION=2`), sized when the session starts: `min(10, requests left today / 2)`, at least 1 | "n/10 calls used this session" in the header and the chat. When used up, a tired agent asks you to start a new session and a brother agent takes over. |
 | Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Shown with the refill time (IST and the visitor's time). When used up: "Work's over for the day!" and the agent goes to bed until the refill. |
 | Idle session | 15 minutes (`SESSION_IDLE_TIMEOUT_SECONDS`) | The session ends and its context is dropped; the chat says a new session started |
-| No reply with the chat open | 2 minutes (`CHAT_NUDGE_SECONDS`) | The agent knocks ("where are you?"), then snoozes |
+| No reply with the chat open | 2 minutes (`CHAT_NUDGE_SECONDS`) | The bouncer knocks ("are you still there?"), then the agent on duty waits patiently |
 | Question length | 3 characters to 100 words (`QUESTION_MIN_CHARACTERS`, `QUESTION_MAX_WORDS`, `QUESTION_MAX_CHARACTERS`) | Live counter under the input; Send stays disabled until the question is valid |
 | Contact messages per session | 3 | HTTP 429 |
 | Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |

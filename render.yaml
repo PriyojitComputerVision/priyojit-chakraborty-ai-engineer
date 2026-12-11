@@ -88,7 +88,7 @@ services:
       - key: SESSION_IDLE_TIMEOUT_SECONDS
         value: "900" # 15 minutes idle ends the session and its context
       - key: CHAT_NUDGE_SECONDS
-        value: "120" # chat open, no reply: the agent knocks, then snoozes
+        value: "120" # chat open, no reply: the bouncer knocks, the agent waits
       - key: QUESTION_MIN_CHARACTERS
         value: "3" # spaces don't count
       - key: QUESTION_MAX_WORDS

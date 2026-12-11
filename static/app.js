@@ -306,24 +306,36 @@ function startThinking(message) {
 // The message queue, made visible: a postman walks in with the question as a
 // letter, hands it to the agent and leaves; the agent reads it, then thinks.
 function postmanDelivers(message) {
-  if (!message || message.querySelector(".postman-delivery")) return;
+  if (!message || message.dataset.posted) return; // one delivery per question
+  message.dataset.posted = "1";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const delivery = document.createElement("span");
   delivery.className = "postman-delivery";
   delivery.setAttribute("aria-hidden", "true");
   delivery.append(cartoonFigure("postman"));
   message.append(delivery);
+  // He picks the letter up from the visitor (the figure beside their question)
+  // and walks it over to the agent.
+  const asker = message.previousElementSibling?.classList.contains("user-message")
+    ? message.previousElementSibling.querySelector(".cartoon")
+    : null;
+  if (asker) {
+    const from = asker.getBoundingClientRect();
+    const to = message.getBoundingClientRect();
+    delivery.style.setProperty("--from-x", `${Math.round(from.left - to.left)}px`);
+    delivery.style.setProperty("--from-up", `${Math.round(to.bottom - from.bottom + 2)}px`);
+  }
   playSfx("step");
-  const handOver = reduced ? 0 : 1100;
+  const handOver = reduced ? 0 : 750; // a quick postman
   setTimeout(() => {
     delivery.classList.add("is-handing-over");
     message.classList.add("is-reading-letter"); // the agent opens the letter
   }, handOver);
-  setTimeout(() => delivery.classList.add("is-leaving"), handOver + 600);
+  setTimeout(() => delivery.classList.add("is-leaving"), handOver + 300);
   setTimeout(() => {
     delivery.remove();
     message.classList.remove("is-reading-letter");
-  }, handOver + (reduced ? 900 : 1900));
+  }, handOver + (reduced ? 700 : 850));
 }
 
 const STEP_BEAT_MS = 900;
@@ -553,6 +565,7 @@ function speechText(text, voice = "browser") {
     .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, "$1$2") // italics
     .replace(/~~(.+?)~~/g, "$1")                          // strikethrough
     .replace(/`([^`]+)`/g, "$1")                          // inline code
+    .replace(/\b([Ss])h{2,}\b/g, "$1hush")                // "Shh" is spelled out by voices; "shush" isn't
     .replace(SAY_AS_PATTERN, (word) => sayAs[word] ?? word)
     .replace(/\b[A-Z]{6,}\b/g, (word) => word.toLowerCase()) // headings: "EXPERIENCE"
     .replace(/[*_`#|]+/g, " ")                            // any stray symbols
@@ -1290,6 +1303,7 @@ async function askQuestion(question) {
   setHarness("red", "Checking your question…");
   const pending = addMessage("Thinking…", "assistant");
   startThinking(pending);
+  postmanDelivers(pending); // every question is carried over by the postman
   const content = pending.querySelector(".message-content");
   const sendButton = chatForm.querySelector("button");
   sendButton.disabled = true;
@@ -2068,29 +2082,18 @@ function playSnore(delay) {
   breath.start(start + 1.3);
 }
 
-function sleepyFace() {
-  const agent = document.createElement("span");
-  agent.className = "nudge-agent";
-  agent.setAttribute("aria-hidden", "true");
-  const face = document.createElement("span");
-  face.className = "nudge-face";
-  face.textContent = "PC";
-  const eyes = document.createElement("span");
-  eyes.className = "nudge-eyes";
-  eyes.append(document.createElement("i"), document.createElement("i"));
-  const hand = document.createElement("span");
-  hand.className = "nudge-hand";
-  const ripple = document.createElement("span");
-  ripple.className = "nudge-ripple";
-  const zs = document.createElement("span");
-  zs.className = "nudge-z";
-  ["z", "Z", "z"].forEach((letter) => {
-    const z = document.createElement("b");
-    z.textContent = letter;
-    zs.append(z);
-  });
-  agent.append(face, eyes, hand, ripple, zs);
-  return agent;
+// The idle nudge, acted out: the bouncer walks in and knocks; when nobody answers
+// he leaves and the agent on duty (male or female) waits patiently. (Sleeping is
+// only for when the day's calls are used up: see the bedtime scene.)
+function nudgeStage() {
+  const stage = el("span", "nudge-stage");
+  stage.setAttribute("aria-hidden", "true");
+  const agent = cartoonFigure("agent");
+  agent.classList.add("nudge-sleeper");
+  const bouncer = cartoonFigure("bouncer");
+  bouncer.classList.add("nudge-bouncer", "is-pinned");
+  stage.append(agent, el("span", "nudge-ripple"), bouncer);
+  return stage;
 }
 
 function clearNudgeTimers() {
@@ -2105,8 +2108,8 @@ function showNudge() {
   element.setAttribute("role", "status");
   const text = document.createElement("p");
   text.className = "nudge-text";
-  text.textContent = "Knock knock… are you still there? Where did you go? 👀";
-  element.append(sleepyFace(), text);
+  text.textContent = "Knock knock! Sorry to bother you, are you still there? Your agent is waiting for your next question. 🚪";
+  element.append(nudgeStage(), text);
   chatMessages.append(element);
   chatMessages.scrollTop = chatMessages.scrollHeight;
   nudge.element = element;
@@ -2122,11 +2125,10 @@ function showNudge() {
   nudge.timers.push(setTimeout(knock, 2600));
   nudge.timers.push(setTimeout(() => {
     if (!nudge.element) return;
-    nudge.stage = "snoozing";
-    element.classList.replace("is-knocking", "is-snoozing");
-    text.textContent = "No reply… so I'm taking a quick nap. Type anything to wake me up. 😴";
-    [0, 3.4, 6.8].forEach((delay) => playSnore(delay));
-    nudge.timers.push(setTimeout(() => [0, 3.4].forEach((delay) => playSnore(delay)), 16000));
+    nudge.stage = "waiting";
+    element.classList.replace("is-knocking", "is-waiting");
+    const name = chatState.agentName || "your agent";
+    text.textContent = `No worries, ${name} will wait right here. Please ask whenever you're ready. 🙂`;
   }, 6500));
 }
 
@@ -2137,7 +2139,7 @@ function wakeNudge() {
   const element = nudge.element;
   nudge.element = null;
   nudge.stage = "";
-  element.classList.remove("is-knocking", "is-snoozing");
+  element.classList.remove("is-knocking", "is-waiting");
   element.classList.add("is-awake");
   element.querySelector(".nudge-text").textContent = "Oh, you're back! 🙂 What would you like to know?";
   setTimeout(() => element.classList.add("is-leaving"), 2600);
@@ -2591,6 +2593,11 @@ function agentFamily() {
   const sister = chatState.agentName && SISTER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(SISTER_AGENTS);
   return [
     {
+      id: "head", kind: "photo", name: "Priyojit", role: "Head of the family",
+      voice: { kind: "male", pitch: 1, rate: 0.95 },
+      says: "Hello, I'm Priyojit, the head of this agent family. I built every one of them, and they answer from my resume. Please meet the team, and for anything personal, do reach out to me directly. Thank you for visiting!",
+    },
+    {
       id: "cop", kind: "cop", name: "Officer Signal", role: "Traffic police",
       voice: { kind: "male", pitch: 0.8, rate: 1.06 },
       says: "I'm Officer Signal, the traffic police. I check every question at the gate: too long, off topic, or trying a trick, and I wave it away. Green light means it goes through.",
@@ -2613,7 +2620,7 @@ function agentFamily() {
     {
       id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer",
       voice: { kind: "male", pitch: 0.55, rate: 0.88 },
-      says: "Bruno. Bouncer. I guard the door. When the team is busy or the day's free calls are used up, nobody gets in. Nothing personal.",
+      says: "Hello, I'm Bruno, the bouncer. I look after the door. When the team is busy, or the day's free calls are used up, I kindly ask visitors to wait. Thank you for understanding.",
     },
   ];
 }
@@ -2657,9 +2664,18 @@ function renderFamily() {
     const button = el("button", "family-card");
     button.type = "button";
     button.setAttribute("aria-label", `${member.name}, ${member.role}: hear what they do`);
-    const figure = cartoonFigure(member.kind);
-    if (member.kind === "agent") figure.classList.toggle("is-female", member.female);
-    figure.classList.add("is-pinned");
+    let figure;
+    if (member.kind === "photo") {
+      figure = el("img", "family-photo");
+      figure.src = "/static/photo-192.jpg";
+      figure.alt = "";
+      figure.width = 58;
+      figure.height = 58;
+    } else {
+      figure = cartoonFigure(member.kind);
+      if (member.kind === "agent") figure.classList.toggle("is-female", member.female);
+      figure.classList.add("is-pinned");
+    }
     const stage = el("span", "family-figure");
     stage.append(figure);
     button.append(stage, el("strong", "family-name", member.name), el("span", "family-role", member.role));
@@ -2741,7 +2757,7 @@ function clearDoorTimers() { while (doorTimers.length) clearTimeout(doorTimers.p
 // Chat open: ajar. A knock gets the peep, the sign, the gentle close and the bouncer.
 function peepAndGuard() {
   if (agentDoor.classList.contains("is-guarded")) {
-    doorSays("Sorry, the team's busy with your chat. Close it and I'll let you meet them.", "bouncer");
+    doorSays("Sorry, the team is busy with your chat right now. Please close the chat when you're done, and I'll gladly let you meet them.", "bouncer");
     agentDoor.classList.add("is-nudged");
     doorLater(600, () => agentDoor.classList.remove("is-nudged"));
     return;
@@ -2752,7 +2768,7 @@ function peepAndGuard() {
   const name = chatState.agentName || (persona.value === "female" ? "Aria" : "Atlas");
   agentDoor.classList.add("is-peeking");
   agentDoor.querySelector(".door-peeper .cartoon")?.classList.toggle("is-female", persona.value === "female");
-  doorSays(`Shh… ${name} here. We're all working on your chat right now. Do not disturb!`, persona.value === "female" ? "sister" : "brother");
+  doorSays(`Shh… sorry, ${name} here. We're all busy working on your chat right now. Could you please not disturb us? Thank you!`, persona.value === "female" ? "sister" : "brother");
   doorLater(2600 * beat, () => {
     agentDoor.classList.remove("is-peeking");
     agentDoor.classList.add("has-dnd");
@@ -2788,7 +2804,7 @@ function lockChatDoor() {
 function doorLocked() {
   const { ist, local } = wakeTimes();
   doorSays(
-    `The door's locked, friend. The team is resting until ${ist}${local ? ` (${local} your time)` : ""}. Come and meet them instead.`,
+    `Sorry, the door is locked for today. The team is resting until ${ist}${local ? ` (${local} your time)` : ""}. Please come back then, and meanwhile, do come and meet them.`,
     "bouncer",
   );
   chatLauncher.classList.add("is-nudged");
