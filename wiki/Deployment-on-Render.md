@@ -1,10 +1,15 @@
 # Deployment on Render
 
 ```text
-git push origin main ──> GitHub Actions CI ──(green)──> Render builds Dockerfile ──> live
-                          ruff · bandit · pytest
-                          admin eval · docker smoke
+branch ──> pull request ──(CI green)──> merge into main ──> CI ──(green)──> CD ──(deploy hook)──> Render ──> live
+                           ruff · bandit · pytest                       calls hook for the tested commit,
+                           admin eval · docker smoke                    waits until /api/health reports it
 ```
+
+Both CI and CD are GitHub Actions workflows
+([`ci.yml`](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/.github/workflows/ci.yml),
+[`cd.yml`](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/.github/workflows/cd.yml)),
+so every deploy is visible in the **Actions** tab. A red CI run never deploys.
 
 The repo contains a Render **Blueprint** ([`render.yaml`](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/render.yaml)),
 which validates against Render's official schema. Render reads it and creates the
@@ -66,14 +71,14 @@ Then make the app and the uptime monitor use it:
    trailing slash) → **Save, rebuild and deploy**. This URL feeds the
    canonical link, sitemap, social previews and the WebSocket security policy.
 2. **GitHub → repo Settings → Secrets and variables → Actions → Variables →
-   New repository variable**: `RENDER_URL` = the same URL. This turns on the
-   keep-awake ping.
+   New repository variable**: `RENDER_URL` = the same URL. CD uses it to
+   confirm each deploy went live, and it turns on the keep-awake ping.
 
 ## 4. Check the deployment
 
 | Check | Expected |
 | --- | --- |
-| `https://<url>/api/health` | `{"status":"ok"}` |
+| `https://<url>/api/health` | `{"status":"ok","commit":"<first 12 chars of the deployed sha>"}` |
 | Home page | Loads; the chat shows "5 of 5 questions left" and the daily count |
 | Ask "What does Priyojit work on?" | Streams an answer with `[S1]` citations |
 | **Download resume** | PDF downloads (served from Neon storage) |
@@ -81,24 +86,99 @@ Then make the app and the uptime monitor use it:
 | `https://<url>/robots.txt` and `/sitemap.xml` | Show your URL, not `localhost` |
 | GitHub → Actions → **Keep Render awake** → Run workflow | Green, `HTTP 200` |
 
-## 5. Later deploys
+## 5. Set up continuous deployment (CD)
 
-Push to `main`. CI runs first; if it is green, the **CD** workflow calls the
-Render deploy hook for that commit and waits until `/api/health` reports the new
-commit. Both runs show in the GitHub **Actions** tab, and each deploy is listed
-under the repository's **Deployments** (environment `production`). Render's own
-auto-deploy is off, so nothing deploys twice.
+Deploys run from GitHub Actions through Render's **deploy hook**, a private URL
+that starts a deploy when called. This works however the Render service was
+created (Blueprint, connected GitHub or a public Git URL).
 
-One-time setup:
+### One-time setup
 
-1. Render → your service → **Settings → Deploy Hook** → copy the URL.
-2. GitHub → **Settings → Secrets and variables → Actions**:
-   - **Secrets** tab: `RENDER_DEPLOY_HOOK` = that URL (treat it like a password).
-   - **Variables** tab: `RENDER_URL` = your public URL (also used by keep-awake).
-3. Render → **Settings → Auto-Deploy** → **Off**.
+1. **Copy the deploy hook:** Render → your service → **Settings → Deploy Hook**
+   → copy the URL (`https://api.render.com/deploy/srv-…?key=…`). Anyone with it
+   can trigger deploys, so treat it like a password. If it leaks, click
+   **Regenerate** in Render and update the secret.
+2. **Add it to GitHub:** repo **Settings → Secrets and variables → Actions**:
 
-To redeploy without a push: **Actions → CD → Run workflow**. To change a
-setting, edit it under **Service → Environment** and save; Render redeploys.
+   | Tab | Name | Value |
+   | --- | --- | --- |
+   | Secrets | `RENDER_DEPLOY_HOOK` | The deploy hook URL |
+   | Variables | `RENDER_URL` | `https://priyojit-chakraborty-ai-engineer.onrender.com` (no trailing slash) |
+
+3. **Turn off Render's auto-deploy:** Render → **Settings → Auto-Deploy** →
+   **Off** (`render.yaml` already says `autoDeployTrigger: "off"`), so a push
+   is not deployed twice.
+4. **Test it:** GitHub → **Actions → CD → Run workflow** (branch `main`). The
+   run is green when the live `/api/health` reports the latest commit.
+
+### What happens on every push to `main`
+
+| Step | Where | Detail |
+| --- | --- | --- |
+| 1. CI | Actions → **CI** | Lint, security scan, tests (3.12 and 3.13), admin eval, Docker build + health check |
+| 2. Trigger | Actions → **CD** → *Trigger Render deploy* | Runs only if CI passed on a push to `main`; calls the hook with `ref=<sha>`, so Render builds exactly the tested commit |
+| 3. Build | Render → **Events / Logs** | Docker build and start, usually 3–6 minutes |
+| 4. Verify | Actions → **CD** → *Wait for the new commit to go live* | Polls `/api/health` every 15 s, up to 15 min, until `commit` matches; the run summary shows the deployed sha |
+| 5. Record | Repo home → **Deployments** | Each run is listed under the `production` environment |
+
+How the check works: Render sets `RENDER_GIT_COMMIT` in every deploy, and
+`/api/health` returns its first 12 characters. Old instances keep serving until
+the new one is healthy, so the site stays up during a deploy.
+
+### Everyday use
+
+- **Deploy:** merge a pull request into `main` (see section 6). Nothing else to do.
+- **Redeploy without a code change** (for example after editing an environment
+  variable): **Actions → CD → Run workflow**, or Render → **Manual Deploy**.
+- **Retry a failed deploy:** open the CD run → **Re-run all jobs**.
+- **Roll back:** `git revert` the bad commit on a branch and merge it as a pull
+  request; CD deploys the revert.
+  For an instant fix, Render → **Events** → an earlier deploy → **Rollback**.
+- **Change a setting:** edit it under **Service → Environment** and save;
+  Render redeploys on its own.
+
+## 6. Protect `main`: pull requests only
+
+Nobody, including the repository owner, can push to `main` directly. Every
+change arrives through a pull request that has passed CI. The rule lives in
+[`.github/rulesets/protect-main.json`](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/.github/rulesets/protect-main.json).
+
+| Rule | Effect |
+| --- | --- |
+| Require a pull request | `git push origin main` is rejected; changes merge through a PR |
+| Required status checks (strict) | All six CI checks must pass, on a branch up to date with `main` |
+| Resolve conversations | Open review comments block the merge |
+| Block force pushes | `main` history can't be rewritten |
+| Restrict deletions | `main` can't be deleted |
+| Approvals: 0 | A single maintainer can merge their own PR once checks pass |
+| Bypass list: empty | No exceptions, admins included |
+
+### Turn it on (once)
+
+1. Download [`protect-main.json`](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/.github/rulesets/protect-main.json).
+2. Repo **Settings → Rules → Rulesets → New ruleset → Import a ruleset** →
+   choose the file.
+3. Check that **Enforcement status** is **Active**, then click **Create**.
+4. Test it: `git push origin main` from a local commit should fail with
+   `GH013: Repository rule violations found`.
+
+### Day-to-day workflow
+
+```powershell
+git switch main; git pull
+git switch -c fix-header-spacing          # one branch per change
+# ...edit, then:
+git commit -am "Fix header spacing on mobile"
+git push -u origin fix-header-spacing
+```
+
+1. GitHub shows **Compare & pull request**. Open the PR.
+2. CI runs on the PR. Its checks appear at the bottom of the PR.
+3. When all are green, click **Squash and merge**, then delete the branch.
+4. The merge is a push to `main`: CI runs again, then CD deploys it.
+
+If the PR says **"This branch is out-of-date"**, click **Update branch** and
+wait for the checks to pass again.
 
 ## How the app fits Render's free plan
 
@@ -115,7 +195,12 @@ setting, edit it under **Service → Environment** and save; Render redeploys.
 | Symptom | Fix |
 | --- | --- |
 | Build fails | Open **Logs**. CI runs the same Docker build, so check the GitHub Actions run too |
-| Deploy waits forever | CI is red or still running (Render waits for green checks) |
+| Push did not deploy | Check **Actions → CD**. No CD run means CI failed or is still running; CD runs only after a green CI on `main` |
+| CD: "Secret RENDER_DEPLOY_HOOK is not set" | Add the secret (step 5), then **Re-run all jobs** |
+| CD: "Deploy hook call failed (HTTP 4xx)" | The hook was regenerated or mistyped; copy it again from Render into the secret |
+| CD: "was not live after 15 minutes" | Render build or health check failed; open Render **Events / Logs**. The site keeps serving the previous version |
+| CD warns "Set the RENDER_URL repository variable" | The deploy was triggered but not verified; add the variable |
+| Two deploys per push | Render's own auto-deploy is still on; set **Settings → Auto-Deploy → Off** |
 | "Health check failed" | Logs usually show a bad `DATABASE_URL`; use the direct Neon URL |
 | Chat says not configured | An OpenRouter key is missing in **Environment** |
 | PDF served by the app, not storage | Check the four storage variables; `auto` falls back to local serving |

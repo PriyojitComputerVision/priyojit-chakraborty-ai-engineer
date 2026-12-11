@@ -48,8 +48,9 @@ flowchart TD
     %% ---------- Delivery ----------
     subgraph DEV["Build and deploy"]
         direction LR
-        GIT["git push main"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
-        CI -- "green" --> RENDER_BUILD["Render builds Dockerfile"]
+        GIT["Pull request merged into main<br/>(direct pushes blocked)"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
+        CI -- "green" --> CD["GitHub Actions CD<br/>Render deploy hook (ref = sha)<br/>wait for /api/health commit"]
+        CD --> RENDER_BUILD["Render builds Dockerfile"]
     end
 
     %% ---------- Edge ----------
@@ -464,7 +465,27 @@ pull request. Each job is a separate GitHub check:
 | **docker (build + health check)** | Builds the image Render builds, starts it and waits for `/api/health`; runs only after all checks above pass |
 
 No secrets are needed: tests stub the model, database, S3 and memory probes.
-Render deploys `main` only when every check is green. The LLM golden evaluation
+The CD workflow deploys `main` only when every check is green.
+
+### Changes go through pull requests
+
+`main` is protected by the ruleset in
+[`.github/rulesets/protect-main.json`](./.github/rulesets/protect-main.json):
+no direct pushes, no force pushes, no deletion. Every change goes through a
+pull request, and it can merge only when all six checks above pass on a branch
+that is up to date with `main`. No reviewer approval is required (single
+maintainer), and nobody can bypass the rule.
+
+```powershell
+git switch -c my-change
+git commit -am "Describe the change"
+git push -u origin my-change   # then open the pull request on GitHub
+```
+
+Merging the pull request pushes to `main`, which runs CI and then CD.
+
+To apply the ruleset: repo **Settings → Rules → Rulesets → New ruleset →
+Import a ruleset** → choose `protect-main.json` → **Create**. The LLM golden evaluation
 is not part of CI, because it spends the daily model budget; run it by hand (see
 [Evaluation and drift](#evaluation-and-drift)).
 
