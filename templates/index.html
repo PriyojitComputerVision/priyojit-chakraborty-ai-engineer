@@ -411,6 +411,7 @@
               <button type="button" class="faq-button">What tech lead and team management experience does Priyojit have? <span>↗</span></button>
               <button type="button" class="faq-button">What does Priyojit bring beyond the resume? <span>↗</span></button>
               <button type="button" class="faq-button">What is Priyojit's notice period? <span>↗</span></button>
+              <button type="button" class="faq-button">Can I download Priyojit's resume? <span>↗</span></button>
             </div>
           </div>
           <div class="chat-card">
@@ -488,11 +489,15 @@
     </footer>
 
     <dialog class="login-dialog" id="admin-login-dialog" aria-labelledby="admin-login-title">
+      <div class="login-head">
+        <h2 id="admin-login-title">Admin sign in</h2>
+        <button type="button" class="login-close" id="admin-login-close" aria-label="Close sign in">×</button>
+      </div>
+      <div class="login-signed-in" id="admin-login-signed-in" hidden>
+        <p>You're already signed in as admin.</p>
+        <a class="button button-primary login-submit" href="/admin">Open admin panel <span>↗</span></a>
+      </div>
       <form class="login-form" id="admin-login-form" method="post" action="/admin/login" novalidate>
-        <div class="login-head">
-          <h2 id="admin-login-title">Admin sign in</h2>
-          <button type="button" class="login-close" id="admin-login-close" aria-label="Close sign in">×</button>
-        </div>
         <input type="hidden" name="csrf" id="admin-login-csrf">
         <label for="admin-login-username">Username</label>
         <input id="admin-login-username" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" required>

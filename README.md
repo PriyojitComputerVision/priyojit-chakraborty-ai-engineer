@@ -25,8 +25,18 @@ assistant questions that it answers with page-level citations.
   answers are also appended to the agent system prompt (generated from
   `app/faq.py`), so the model answers from them directly; notes Priyojit shared
   are cited with `[P#]` markers, which are replaced by a "not part of the resume" note.
-- **Admin login:** the lock icon in the header and "Admin login" in the footer both
-  open `/admin`.
+- **Admin login:** the lock icon in the header and "Admin login" in the footer open
+  a sign-in popup on the main page (`/admin` is the no-JavaScript fallback).
+- **Resume requests:** "Can I get his resume?" and similar get a download link to
+  the PDF plus the summary.
+- **Streaming:** stored answers, cache hits and refusals stream word by word like
+  the model's answers, with markdown rendered as it arrives.
+- **Updates reach every visitor:** asset links carry a content hash and pages are
+  revalidated (`Cache-Control: no-cache`). After a deploy, a returning visitor's
+  first page load clears the site's cache (`Clear-Site-Data: "cache"`) and
+  cookies (fresh chat session; the admin signs in again). Open tabs check
+  `/api/health` every 5 minutes and reload, or show a Refresh notice if a chat
+  or typing is in progress.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
   full-text search fused with reciprocal rank fusion).
 - **Admin panel:** read contact messages, replace the resume PDF (re-indexed

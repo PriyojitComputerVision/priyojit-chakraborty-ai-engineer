@@ -475,8 +475,11 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 /* Admin sign-in popup */
 .login-dialog { width: min(400px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--dark-card); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
 .login-dialog::backdrop { background: rgba(8, 12, 11, 0.72); backdrop-filter: blur(3px); }
-.login-form { display: grid; gap: 8px; padding: 22px 22px 24px; }
-.login-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.login-form { display: grid; gap: 8px; padding: 8px 22px 24px; }
+.login-signed-in { display: grid; gap: 14px; padding: 8px 22px 24px; color: #b6c0b9; }
+.login-signed-in p { margin: 0; }
+.login-form[hidden], .login-signed-in[hidden] { display: none; }
+.login-head { display: flex; align-items: center; justify-content: space-between; padding: 22px 22px 6px; }
 .login-head h2 { margin: 0; font-size: 18px; }
 .login-close { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
 .login-close:hover, .login-close:focus-visible { background: var(--accent); color: var(--dark); border-color: var(--accent); }
@@ -488,5 +491,10 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 .login-submit:disabled { opacity: 0.6; cursor: progress; }
 @media (max-width: 560px) {
   .login-dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; border-bottom: 0; }
-  .login-form { padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); }
+  .login-head { padding: 20px 18px 6px; }
+  .login-form, .login-signed-in { padding: 8px 18px calc(24px + env(safe-area-inset-bottom)); }
 }
+
+/* New-version notice (auto-update) */
+.update-notice { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 10px 12px 10px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--dark-card); color: var(--ink); font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); }
+.update-notice button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--dark); font: inherit; font-weight: 700; cursor: pointer; }

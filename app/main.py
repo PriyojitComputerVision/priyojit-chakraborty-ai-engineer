@@ -3,10 +3,11 @@ import functools
 import hashlib
 import logging
 import os
+import re
 import secrets
 import threading
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -48,6 +49,7 @@ from app.access_control import VISITOR, Principal
 from app.admin import resume_update_in_progress
 from app.admin import router as admin_router
 from app.agent import ResumeAgentContext, build_resume_agent
+from app.assets import version_asset_links
 from app.audit import record_audit_event
 from app.certificates import (
     ensure_certificates_table,
@@ -204,6 +206,21 @@ class ChatStreamQueued(BaseModel):
 class ChatStreamToken(BaseModel):
     type: Literal["token"] = "token"
     text: str = Field(min_length=1)
+
+
+_STREAM_PIECE = re.compile(r"\S+\s*")
+STREAM_WORDS_PER_CHUNK = 3
+STREAM_CHUNK_DELAY_SECONDS = 0.018
+
+
+async def _stream_text(emit: Callable[[dict[str, Any]], Awaitable[None]], text: str) -> None:
+    """Send an already-known answer (stored FAQ, cache hit, refusal) as token
+    events, a few words at a time, so it appears like the model's answers."""
+    words = _STREAM_PIECE.findall(text)
+    for start in range(0, len(words), STREAM_WORDS_PER_CHUNK):
+        piece = "".join(words[start : start + STREAM_WORDS_PER_CHUNK])
+        await emit(ChatStreamToken(text=piece).model_dump())
+        await asyncio.sleep(STREAM_CHUNK_DELAY_SECONDS)
 
 
 class SessionStatus(BaseModel):
@@ -432,7 +449,58 @@ async def apply_security_headers(request: Request, call_next):
     )
     if request.url.path.startswith(("/api/", "/admin")):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/") or request.url.path in {"/", "/privacy"}:
+        # Pages and their scripts/styles: always revalidate (cheap 304s via ETag),
+        # so a deploy never leaves a browser on an old app.js. Asset links also
+        # carry a content-hash ?v= (app.assets), which changes on every edit.
+        response.headers.setdefault("Cache-Control", "no-cache")
+    _reset_stale_visitor(request, response)
     return response
+
+
+SITE_VERSION_COOKIE = "site_version"
+# Cookies this site sets; reset when a visitor returns after a new deploy.
+SITE_COOKIES = ("resume_session", "admin_login_csrf")
+_PAGE_PATHS = {"/", "/privacy", "/admin"}
+
+
+def site_version() -> str:
+    """The deployed commit (Render sets RENDER_GIT_COMMIT); empty when local."""
+    return os.environ.get("RENDER_GIT_COMMIT", "")[:12]
+
+
+def _reset_stale_visitor(request: Request, response: Response) -> None:
+    """After a deploy, give returning visitors a clean start.
+
+    On a page load (not API calls, which would race each other) from a browser
+    whose site_version cookie is older than the deployed commit: clear this
+    site's HTTP cache (Clear-Site-Data) and its cookies (chat session, admin
+    sign-in), then record the new version. First-time visitors only get the
+    version cookie. Does nothing when no commit is known (local runs).
+    """
+    version = site_version()
+    if (
+        not version
+        or request.method != "GET"
+        or request.url.path not in _PAGE_PATHS
+        or request.cookies.get(SITE_VERSION_COOKIE) == version
+    ):
+        return
+    if request.cookies:  # returning visitor on an older version
+        response.headers["Clear-Site-Data"] = '"cache"'
+        already_set = " ".join(response.headers.getlist("set-cookie"))
+        for name in SITE_COOKIES:
+            if name in request.cookies and f"{name}=" not in already_set:
+                path = "/admin" if name == "admin_login_csrf" else "/"
+                response.delete_cookie(name, path=path)
+    response.set_cookie(
+        SITE_VERSION_COOKIE,
+        version,
+        max_age=60 * 60 * 24 * 365,
+        httponly=True,
+        samesite="lax",
+        secure=session_settings.session_cookie_secure,
+    )
 
 
 def get_settings() -> Settings:
@@ -710,7 +778,8 @@ def _audit_request(
 def _render_home(public_base_url: str, modified_ns: int) -> str:
     """index.html with the canonical/Open Graph/JSON-LD base URL filled in."""
     html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
-    return html.replace("__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/")))
+    html = html.replace("__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/")))
+    return version_asset_links(html)
 
 
 @app.get("/", include_in_schema=False)
@@ -736,7 +805,7 @@ def privacy_page() -> FileResponse:
 def health() -> dict[str, str]:
     # Render sets RENDER_GIT_COMMIT on every deploy; the CD workflow polls this
     # to confirm the new commit is the one serving traffic.
-    commit = os.environ.get("RENDER_GIT_COMMIT", "")[:12]
+    commit = site_version()
     return {"status": "ok", "commit": commit} if commit else {"status": "ok"}
 
 
@@ -1292,6 +1361,11 @@ async def chat_stream(websocket: WebSocket) -> None:
         cache_type: str | None = None,
         steps: list[AgentStep] | None = None,
     ) -> None:
+        # Show the thought process first, then stream the text, then the final
+        # event with citations, the same order as a live model answer.
+        for item in steps or []:
+            await websocket.send_json({"type": "step", **item.model_dump()})
+        await _stream_text(websocket.send_json, answer)
         event = ChatStreamComplete(
             answer=answer,
             sources=sources or [],
@@ -1513,6 +1587,7 @@ async def _run_chat_job(job: ChatJob) -> None:
     calls_remaining = job.calls_remaining
     safe_question = job.question
     steps: list[AgentStep] = []
+    model_streamed = False  # set once the model's own tokens have been sent
 
     async def step(stage: str, detail: str) -> None:
         item = AgentStep(stage=stage, detail=detail)
@@ -1525,6 +1600,8 @@ async def _run_chat_job(job: ChatJob) -> None:
         cached: bool = False,
         cache_type: str | None = None,
     ) -> None:
+        if not model_streamed:  # cache hits and refusals: stream them too
+            await _stream_text(job.reply.put, answer)
         await job.reply.put(
             ChatStreamComplete(
                 answer=answer,
@@ -1667,6 +1744,7 @@ async def _run_chat_job(job: ChatJob) -> None:
                 if not drafting_announced:
                     drafting_announced = True
                     await step("draft", "Writing the answer from what the resume says.")
+                model_streamed = True
                 await job.reply.put(ChatStreamToken(text=text).model_dump())
 
         state = await agent.aget_state(config)

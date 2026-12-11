@@ -201,3 +201,35 @@ def test_faq_prompt_section_lists_every_stored_answer() -> None:
     assert "60 days" in section
     assert "[S1]" not in section  # resume answers must still be cited from search
     assert load_resume_system_prompt().endswith(section)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Can I get his resume?",
+        "send me the CV",
+        "resume link",
+        "Can you share your resume?",
+        "I need a copy of the resume",
+        "resume",
+    ],
+)
+def test_resume_requests_get_the_download_link_and_summary(question: str) -> None:
+    from app.faq import RESUME_DOWNLOAD_FAQ, RESUME_SUMMARY_FAQ
+
+    answer = find_faq(question)
+
+    assert answer is RESUME_DOWNLOAD_FAQ
+    assert "](/api/resume/download)" in answer.answer
+    assert RESUME_SUMMARY_FAQ.answer in answer.answer
+    assert answer.answer.index("/api/resume/download") < answer.answer.index("Senior AI Engineer")
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Summarize the resume", "give me a summary of the resume", "Is the resume up to date?"],
+)
+def test_other_resume_questions_do_not_get_the_download_answer(question: str) -> None:
+    from app.faq import RESUME_DOWNLOAD_FAQ
+
+    assert find_faq(question) is not RESUME_DOWNLOAD_FAQ

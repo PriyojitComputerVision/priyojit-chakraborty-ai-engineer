@@ -269,7 +269,12 @@ def test_websocket_summarizes_prior_conversation(
         headers={"origin": "http://testserver"},
     ) as websocket:
         websocket.send_json({"question": "Can you recap our conversation?"})
+        tokens = []
         response = websocket.receive_json()
+        while response["type"] == "token":
+            tokens.append(response["text"])
+            response = websocket.receive_json()
+        assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
 
     assert response["type"] == "complete"
     assert response["cache_type"] == "summary"
@@ -386,7 +391,12 @@ def test_websocket_responds_to_greeting_and_updates_session_quota(
         headers={"origin": "http://testserver"},
     ) as websocket:
         websocket.send_json({"question": "Hi"})
+        tokens = []
         response = websocket.receive_json()
+        while response["type"] == "token":
+            tokens.append(response["text"])
+            response = websocket.receive_json()
+        assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
 
     assert response["type"] == "complete"
     assert response["cached"] is True
@@ -676,3 +686,27 @@ def test_salary_questions_point_visitors_to_priyojit(client: TestClient) -> None
     assert body["cache_type"] == "deferral"
     assert "connect with him directly" in body["answer"]
     assert "linkedin.com/in/priyojit-chakraborty-computer-vision" in body["answer"]
+
+
+def test_websocket_streams_stored_answers_word_by_word(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    client.get("/api/session")
+
+    with client.websocket_connect(
+        "/api/chat/stream",
+        headers={"origin": "http://testserver"},
+    ) as websocket:
+        websocket.send_json({"question": "What is his notice period?"})
+        events = []
+        while not events or events[-1]["type"] not in {"complete", "error"}:
+            events.append(websocket.receive_json())
+
+    types = [event["type"] for event in events]
+    tokens = [event["text"] for event in events if event["type"] == "token"]
+    assert types[0] == "step"  # thought process first
+    assert len(tokens) > 3  # several chunks, not one block
+    assert types[-1] == "complete"
+    assert "".join(tokens) == events[-1]["answer"]

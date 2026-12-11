@@ -338,3 +338,130 @@ def test_worker_thread_pool_is_capped() -> None:
             lambda: anyio.to_thread.current_default_thread_limiter().total_tokens
         )
     assert tokens == main_module.session_settings.worker_threads
+
+
+def test_static_assets_are_versioned_and_revalidated() -> None:
+    import re
+
+    client = TestClient(main_module.app)
+    home = client.get("/")
+    assert home.headers["cache-control"] == "no-cache"
+    script = re.search(r'src="(/static/app\.js\?v=[0-9a-f]{12})"', home.text)
+    style = re.search(r'href="(/static/styles\.css\?v=[0-9a-f]{12})"', home.text)
+    assert script and style
+    asset = client.get(script.group(1), headers={"sec-fetch-dest": "script"})
+    assert asset.status_code == 200
+    assert asset.headers["cache-control"] == "no-cache"
+    assert "admin-login-dialog" in asset.text
+
+
+def test_admin_pages_link_versioned_assets() -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        page = TestClient(main_module.app).get("/admin").text
+        assert "/static/admin.js?v=" in page and "/static/admin.css?v=" in page
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_login_popup_has_signed_in_state() -> None:
+    page = TestClient(main_module.app).get("/").text
+    assert 'id="admin-login-signed-in" hidden' in page
+    assert "Open admin panel" in page
+
+
+def test_popup_login_survives_session_cookie_being_overwritten() -> None:
+    """A slower request can rewrite the session cookie after /admin/session;
+    the popup's token lives in its own cookie, so sign-in must still work."""
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        client = TestClient(main_module.app)
+        token = client.get("/admin/session", headers={"sec-fetch-site": "same-origin"}).json()["csrf"]
+        client.cookies.delete("resume_session")  # simulate the overwrite race
+        response = client.post(
+            "/admin/login",
+            data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": token},
+            headers={"accept": "application/json"},
+        )
+        assert response.json() == {"ok": True, "redirect": "/admin"}
+        # Single use: the popup token cookie is cleared after a successful sign-in.
+        assert admin_module.LOGIN_CSRF_COOKIE not in client.cookies
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_popup_token_cookie_is_strict_and_http_only() -> None:
+    import app.admin as admin_module
+
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        response = TestClient(main_module.app).get(
+            "/admin/session", headers={"sec-fetch-site": "same-origin"}
+        )
+        cookie = response.headers["set-cookie"].lower()
+        assert "admin_login_csrf=" in cookie
+        assert "httponly" in cookie and "samesite=strict" in cookie and "path=/admin" in cookie
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_returning_visitor_after_deploy_gets_cache_and_cookies_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "oldcommit000")
+    client.cookies.set("resume_session", "stale-session")
+
+    response = client.get("/")
+
+    assert response.headers["clear-site-data"] == '"cache"'
+    cookies = " ".join(response.headers.get_list("set-cookie"))
+    assert "site_version=newcommit000" in cookies
+    assert 'resume_session=""' in cookies and "max-age=0" in cookies.lower()
+
+
+def test_up_to_date_and_first_time_visitors_are_not_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    first = TestClient(main_module.app).get("/")
+    assert "clear-site-data" not in first.headers
+    assert "site_version=newcommit000" in first.headers["set-cookie"]
+
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "newcommit000")
+    client.cookies.set("resume_session", "current")
+    current = client.get("/")
+    assert "clear-site-data" not in current.headers
+    assert "resume_session" not in " ".join(current.headers.get_list("set-cookie"))
+
+
+def test_api_calls_never_reset_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    client = TestClient(main_module.app)
+    client.cookies.set("site_version", "oldcommit000")
+    response = client.get("/api/health")
+    assert "clear-site-data" not in response.headers
+    assert response.json()["commit"] == "newcommit000"
+
+
+def test_no_reset_when_running_locally(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    client = TestClient(main_module.app)
+    client.cookies.set("resume_session", "local")
+    response = client.get("/")
+    assert "clear-site-data" not in response.headers
+    assert "site_version" not in response.headers.get("set-cookie", "")
+
+
+def test_page_script_checks_for_new_deploys() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'fetch("/api/health", { cache: "no-store" })' in script
+    assert "window.location.reload()" in script
+    assert ".user-message" in script  # never reloads mid-conversation

@@ -193,7 +193,11 @@ fetch("/api/models")
 const TRUSTED_LINK_HOSTS = new Set(["linkedin.com", "www.linkedin.com", "github.com", "www.github.com"]);
 const certificateHosts = new Set();
 
+// The only same-site path an answer may link to: the resume PDF download.
+const INTERNAL_LINKS = new Set(["/api/resume/download"]);
+
 function safeExternalUrl(raw) {
+  if (INTERNAL_LINKS.has(raw)) return raw;
   let parsed;
   try {
     parsed = new URL(raw);
@@ -214,7 +218,7 @@ function citationPath(source) {
 }
 
 function appendInlineMarkdown(container, text, sourceMap) {
-  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
+  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
@@ -415,8 +419,10 @@ async function askQuestion(question) {
           addThoughtStep(pending, payload);
           if (!streamedText) content.textContent = `${payload.detail}`;
         } else if (payload.type === "token") {
+          // Render as it streams (bold, bullets, links); citation markers become
+          // clickable when the final "complete" event brings the sources.
           streamedText += payload.text;
-          content.textContent = streamedText;
+          renderMarkdown(content, streamedText, []);
         } else if (payload.type === "complete") {
           updateCallUsage({ remaining: payload.calls_remaining, limit: 5 });
           if (!pending.querySelector(".thought-process") && payload.steps) {
@@ -647,32 +653,48 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     if (opener) opener.focus();
   };
 
+  const signedInPanel = document.querySelector("#admin-login-signed-in");
+  const loginTitle = document.querySelector("#admin-login-title");
+
+  // The popup always opens on this page; problems are shown inside it.
   const openLogin = async (event) => {
     event.preventDefault();
     opener = event.currentTarget;
     showLoginError("");
     loginForm.reset();
+    loginCsrf.value = "";
+    signedInPanel.hidden = true;
+    loginForm.hidden = false;
+    loginTitle.textContent = "Admin sign in";
+    loginSubmit.disabled = true;
+    if (!loginDialog.open) loginDialog.showModal();
+    loginUser.focus();
     try {
       const response = await fetch("/admin/session", {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });
       if (!response.ok) {
-        window.location.assign("/admin");
+        showLoginError(
+          response.status === 404
+            ? "Admin sign-in isn't set up on this site."
+            : "Sign in is unavailable right now. Please try again.",
+        );
         return;
       }
       const session = await response.json();
       if (session.signed_in) {
-        window.location.assign("/admin");
+        loginForm.hidden = true;
+        signedInPanel.hidden = false;
+        loginTitle.textContent = "Admin";
+        signedInPanel.querySelector("a").focus();
         return;
       }
       loginCsrf.value = session.csrf;
+      loginSubmit.disabled = false;
     } catch {
-      window.location.assign("/admin");
-      return;
+      showLoginError("Couldn't reach the server. Please try again.");
     }
-    loginDialog.showModal();
-    loginUser.focus();
   };
 
   document.querySelectorAll("[data-admin-login]").forEach((link) => {
@@ -712,3 +734,65 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     }
   });
 }
+
+// Auto-update: when a new version is deployed while this tab is open, reload so
+// the visitor gets the new site (the server then clears the old cache and
+// cookies). Checks every 5 minutes and whenever the tab becomes visible again.
+// It never reloads mid-conversation or while something is being typed; then it
+// shows a small "Refresh" notice instead.
+(() => {
+  const CHECK_EVERY_MS = 5 * 60 * 1000;
+  let loadedCommit = null;
+  let notified = false;
+
+  const fetchCommit = async () => {
+    try {
+      const response = await fetch("/api/health", { cache: "no-store" });
+      if (!response.ok) return null;
+      const body = await response.json();
+      return typeof body.commit === "string" && body.commit ? body.commit : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const isBusy = () => {
+    if (document.querySelector(".user-message")) return true; // chat in progress
+    if (document.querySelector("dialog[open]")) return true;
+    return [...document.querySelectorAll("input:not([type=hidden]), textarea")]
+      .some((field) => field.value.trim() !== "");
+  };
+
+  const showRefreshNotice = () => {
+    if (notified) return;
+    notified = true;
+    const notice = document.createElement("div");
+    notice.className = "update-notice";
+    notice.setAttribute("role", "status");
+    notice.append(document.createTextNode("This site was just updated. "));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Refresh";
+    button.addEventListener("click", () => window.location.reload());
+    notice.append(button);
+    document.body.append(notice);
+  };
+
+  const check = async () => {
+    const commit = await fetchCommit();
+    if (!commit) return;
+    if (loadedCommit === null) {
+      loadedCommit = commit;
+      return;
+    }
+    if (commit === loadedCommit) return;
+    if (isBusy()) showRefreshNotice();
+    else window.location.reload();
+  };
+
+  check();
+  setInterval(check, CHECK_EVERY_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") check();
+  });
+})();
