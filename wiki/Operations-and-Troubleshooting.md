@@ -5,7 +5,10 @@
 | Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
 | Chatbot asleep: "Today's LLM limit…" | 50 site calls used, or OpenRouter's free quota exhausted | Wait for the reset time shown in IST, or add OpenRouter credits (1,000/day) |
 | HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |
-| Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) |
+| Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) or `WORKER_THREADS`; keep `MALLOC_ARENA_MAX=2` in the Dockerfile |
+| Render restarts with no deploy | Free tier slept (no traffic for 15 min) | Check **Actions → Keep Render awake** runs every 5 min and `RENDER_URL` is set |
+| Admin popup doesn't open, goes to `/admin` | `/admin/session` refused (admin not configured, or not same-origin) | Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`; the `/admin` page still works |
+| Admin popup: "Too many failed attempts" | 5 wrong passwords in this browser session | Close the browser (new session) and try again |
 | PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |
 | `InvalidAccessKeyId` from storage | Neon keys sent to AWS | Set `AWS_ENDPOINT_URL_S3` to the Neon storage endpoint |
 | WebSocket fails on Render | App doesn't see https | `FORWARDED_ALLOW_IPS=*` and `PUBLIC_BASE_URL` set to the https URL |
