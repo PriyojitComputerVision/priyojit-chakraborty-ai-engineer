@@ -1343,12 +1343,14 @@ html.assistant-asleep:not(.chat-is-open) .chat-launcher-bouncer { display: block
 .awards-advert { margin: 0; padding: 8px 11px; border-radius: 4px 14px 14px 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--ink); font-size: 12.5px; line-height: 1.5; }
 .awards-advert b { color: #f4dc8a; }
 .awards-watch { justify-self: start; }
+.awards-watch[hidden] { display: none; } /* .button sets display, which would override [hidden] */
 .awards-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .awards-item { display: flex; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); }
 .awards-figure { position: relative; flex: 0 0 34px; height: 37px; }
 .awards-figure .cartoon { position: static; display: block; width: 100%; height: 100%; }
 .awards-text { display: grid; gap: 2px; min-width: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .awards-text strong { color: #f4dc8a; font-size: 12px; }
+.awards-next { color: #ffb3b3; font-size: 11px; font-style: normal; font-weight: 600; }
 
 .awards-show { width: min(560px, calc(100vw - 24px)); }
 .show-stage { position: relative; height: 210px; border-radius: 12px; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, #3b2a52 0%, #1b1426 60%, #120d1a 100%); box-shadow: inset 0 0 0 1px rgba(232,194,90,.25); }

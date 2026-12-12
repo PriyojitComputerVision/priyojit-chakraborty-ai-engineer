@@ -111,7 +111,7 @@ assistant questions that it answers with page-level citations.
   light), Stella the font stylist, Tilly the visitor counter (how many people have visited, counted since
   12 Dec 2026), Felix and Fern the feedback agents (a male and a female voice; they look after
   the thumbs up and down under every answer and ask what went wrong after a thumbs down), and Bruno the bouncer and security agent; each explains their job in their own
-  voice, one by one or all in turn. Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. With the chat open the door stands ajar; a
+  voice, one by one or all in turn. Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. A 🏆 sign by the door advertises the **Agent Awards** (see below), and winners wear a 🏅 badge with the award bonus on their pay. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
   the day's calls are used up the chat launcher becomes a locked door with the
@@ -127,6 +127,28 @@ assistant questions that it answers with page-level citations.
   talk tomorrow, after 5:30 AM IST?", pulls its bed in and sleeps next to an alarm
   clock set to the refill time; then Bruno the bouncer walks in: "Sorry, they're
   tired."
+- **The Agent Awards:** every night at 10 PM IST the Admin agent (the manager)
+  presents the employee of the day with a 1K-token bonus; on the last night of a
+  week (Sunday), month, quarter or year he also presents the employee of that
+  period, with a bigger bonus: 5K for the week, 20K for the month, 50K for the
+  quarter and 100K for the year. One award a minute: 10:00 PM the day,
+  10:01 the next, and so on (all five on 31 December, until 10:05). Winners take
+  fair turns: a date-based rotation through the 15 agents (Priyojit and the
+  manager never win), the same for every visitor, worked out in the browser.
+  - **Advert:** a 🏆 sign by the agent family door, and the Admin agent at the top
+    of the family tree: "Priyojit sir has helped us organise this, so we are doing
+    it. Please come at 10 PM IST for the full show", with today's awards and their
+    times ("Today's awards: the employee of the day at 10:00 PM IST and the
+    employee of the week at 10:01 PM IST."). Visitors outside India also see
+    their local time.
+  - **The show:** at 10 PM the Admin agent announces it from the door and the sign
+    turns red ("🎬 live now"). The stage has curtains, a spotlight sweeping
+    during the drumroll, the winner walking up to the podium, a trophy, confetti
+    and the bonus ("+1K tokens"); the Admin agent's lines are read in his voice when sound
+    is on. Each new minute brings the next award on stage.
+  - **Missed it:** after the last award's minute (10:01 PM on most nights), the
+    Admin agent says "Sorry, you missed today's awards. Please do visit tomorrow
+    at 10 PM IST!" The winners stay on the awards board and on their family cards.
 - **Cartoon agent:** a small animated person sits beside every message. The
   visitor asks; the assistant thinks (randomly: hand on chin, reading a book,
   pacing, or as Sherlock Holmes), gets an idea, talks, and smiles at the end. It is

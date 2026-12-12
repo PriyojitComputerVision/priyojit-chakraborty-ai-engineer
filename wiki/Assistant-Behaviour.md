@@ -201,7 +201,7 @@ and personal details never make it into the summary.
     agent), Max (zoom-in agent), Mini (zoom-out agent), Stella (font stylist),
     **Tilly (visitor counter)**, **Felix and Fern (the feedback agents, a male and a
     female voice)** and Bruno (bouncer and security agent), in a
-    three-column grid (two on phones). Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. Tilly holds a tally clicker and reports
+    three-column grid (two on phones). Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. A 🏆 sign by the door advertises the **Agent Awards** (see below), and winners wear a 🏅 badge with the award bonus on their pay. Tilly holds a tally clicker and reports
     how many people have visited the site, live from `/api/visitors` (counted
     since 12 Dec 2026). Felix and Fern hold a clipboard with a thumbs up and a
     thumbs down. Tap one to
@@ -245,3 +245,34 @@ use a session question.
 - Typing a complaint in the chat ("that answer was not helpful", "bad answer")
   gets an apology that points to the 👎 button.
 - On phones the buttons are larger and the form stacks under the answer.
+
+## The Agent Awards
+
+Every night at **10 PM IST** the Admin agent (the manager) presents awards in a
+short live show, one award a minute:
+
+| Award | Presented | Bonus |
+| --- | --- | --- |
+| Employee of the day | Every night, 10:00 PM IST | +1K tokens |
+| Employee of the week | Sundays, the next minute | +5K tokens |
+| Employee of the month | The last day of the month | +20K tokens |
+| Employee of the quarter | The last day of March, June, September and December | +50K tokens |
+| Employee of the year | 31 December (all five that night, 10:00 to 10:05 PM) | +100K tokens |
+
+- **Who wins:** fair turns, a date-based rotation through the 15 agents (Priyojit
+  and the manager, who presents, never win). Every visitor sees the same winners;
+  it runs in the browser, with no database reads.
+- **Before the show:** a 🏆 sign by the agent family door. In the family tree the
+  Admin agent says Priyojit sir has helped organise it, lists today's awards and
+  their times, and asks visitors to come at 10 PM IST (plus their local time
+  outside India). Tonight's awards are marked "presented tonight at 10:0N PM IST"
+  on the board.
+- **During the show:** the sign turns red ("🎬 live now") and the Admin agent
+  announces it from the door. The stage: curtains, a spotlight sweeping during the
+  drumroll, the winner walking up to the podium, a trophy, confetti and
+  the bonus ("+1K tokens" for the day), with the Admin agent's lines read aloud when sound is on. Each
+  new minute brings the next award on stage.
+- **After the last award:** "Sorry, you missed today's awards. Please do visit
+  tomorrow at 10 PM IST!" from the Admin agent. Winners keep a 🏅 badge on their
+  family card and the bonus on their pay line until the next award of that kind.
+- Reduced motion: no animation; the winner, trophy and bonus simply appear.

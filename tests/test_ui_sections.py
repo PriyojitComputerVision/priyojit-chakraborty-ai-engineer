@@ -286,7 +286,9 @@ def test_agent_awards_rotate_fairly_one_award_a_minute_from_10_pm_ist() -> None:
     from math import gcd
 
     awards = SCRIPT[SCRIPT.index("// ---- The Agent Awards") : SCRIPT.index("// ---- Agent team scenes")]
-    assert "const AWARD_BONUS_K = 10;" in awards
+    # Bonus grows with the award: 1K a day, 5K a week, 20K a month, 50K a quarter, 100K a year.
+    bonuses = dict(re.findall(r'id: "(day|week|month|quarter|year)".*?bonus: (\d+) }', awards))
+    assert bonuses == {"day": "1", "week": "5", "month": "20", "quarter": "50", "year": "100"}
     assert "const SHOW_START_MINUTE = 22 * 60;" in awards  # 10 PM IST
     # One award a minute: the show lasts as many minutes as tonight's awards.
     assert "SHOW_START_MINUTE + tonightsPeriods(clock).length" in awards

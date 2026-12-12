@@ -3800,7 +3800,8 @@ async function loadVisitorTally() {
 // The same role pays the same, whoever does it. Priyojit pays everyone.
 function payLine(member) {
   if (!member.pay) return "Pays everyone's salary";
-  const bonus = typeof awardsHeldBy === "function" ? awardsHeldBy(member.id).length * AWARD_BONUS_K : 0;
+  const bonus = typeof awardsHeldBy === "function"
+    ? awardsHeldBy(member.id).reduce((total, award) => total + award.bonus, 0) : 0;
   return `Paid ${member.pay}K tokens${bonus ? ` + ${bonus}K award bonus` : ""}`;
 }
 
@@ -4124,21 +4125,21 @@ if (agentDoor) {
 
 // ---- The Agent Awards: employee of the day, week, month, quarter and year ------------
 // Every night the Admin agent (the manager) names the employee of the day and pays a
-// 10K-token bonus; on the last night of a week, month, quarter or year he also names
+// 1K-token bonus; on the last night of a week, month, quarter or year he also names
 // the employee of that period. Winners take fair turns: a date-based rotation through
 // the 15 agents (everyone but Priyojit and the manager), the same for every visitor.
 // The show starts at 10 PM IST and gives each of tonight's awards its own minute
 // (10:00 the employee of the day, 10:01 the week's on a Sunday, and so on); once the
 // last award's minute is over, the Admin agent says sorry, you missed today's awards.
-const AWARD_BONUS_K = 10;
 const SHOW_START_MINUTE = 22 * 60; // 10:00 PM IST, in minutes after midnight
 const AWARD_STRIDE = 7; // coprime with 15: every agent gets a turn in each cycle
+// Bonus in thousands of tokens, growing with the award: 1K a day, 5K a week, and so on.
 const AWARD_PERIODS = [
-  { id: "day", label: "Employee of the day", offset: 0 },
-  { id: "week", label: "Employee of the week", offset: 3 },
-  { id: "month", label: "Employee of the month", offset: 6 },
-  { id: "quarter", label: "Employee of the quarter", offset: 9 },
-  { id: "year", label: "Employee of the year", offset: 12 },
+  { id: "day", label: "Employee of the day", offset: 0, bonus: 1 },
+  { id: "week", label: "Employee of the week", offset: 3, bonus: 5 },
+  { id: "month", label: "Employee of the month", offset: 6, bonus: 20 },
+  { id: "quarter", label: "Employee of the quarter", offset: 9, bonus: 50 },
+  { id: "year", label: "Employee of the year", offset: 12, bonus: 100 },
 ];
 const AWARD_REASONS = {
   cop: "keeping every question safe at the gate",
@@ -4218,14 +4219,20 @@ function currentAwards(now = Date.now()) {
   const clock = istClock(now);
   const nominees = awardNominees();
   const order = tonightsPeriods(clock).map((period) => period.id);
-  return AWARD_PERIODS.map((period) => {
+  // Settled from the year down to the day: an agent already holding a bigger award
+  // is skipped, so honours spread out and the longer awards never shift mid-period.
+  const held = new Set();
+  const awards = [...AWARD_PERIODS].reverse().map((period) => {
     const tonight = order.includes(period.id);
     // Given once its own minute of the show has started.
     const given = tonight && clock.minute >= SHOW_START_MINUTE + order.indexOf(period.id);
     const index = periodIndex(period.id, clock) - (given ? 0 : 1);
-    const slot = ((index * AWARD_STRIDE + period.offset) % nominees.length + nominees.length) % nominees.length;
+    let slot = ((index * AWARD_STRIDE + period.offset) % nominees.length + nominees.length) % nominees.length;
+    while (held.has(nominees[slot].id)) slot = (slot + 1) % nominees.length;
+    held.add(nominees[slot].id);
     return { ...period, winner: nominees[slot], tonight, given, minute: tonight ? order.indexOf(period.id) : -1 };
   });
+  return awards.reverse();
 }
 
 function awardsHeldBy(memberId, awards = currentAwards()) {
@@ -4271,8 +4278,9 @@ function awardsAdvert(now = Date.now()) {
     return `${ADMIN_MISSED_LINE.replace("tomorrow at 10 PM IST", `tomorrow at 10 PM IST${localNote}`)} ` +
       `The winners are on the board below.`;
   }
-  return "Every night I name the employee of the day, with a 10K-token bonus, and on the last night of " +
-    "each week, month, quarter and year, the employee of that period too. Priyojit sir has helped us " +
+  return "Every night I name the employee of the day, with a 1K-token bonus, and on the last night of " +
+    "each week, month, quarter and year, the employee of that period too (5K, 20K, 50K and 100K tokens). " +
+    "Priyojit sir has helped us " +
     `organise this, so we are doing it. Please come ${when} at 10 PM IST${localNote} for the full show, ` +
     `one award a minute! ${todaysAwardsLine(clock)}`;
 }
@@ -4305,8 +4313,13 @@ function renderAwards() {
     cartoon.classList.add("is-pinned");
     figure.append(cartoon);
     const text = el("span", "awards-text");
-    const status = award.tonight && !award.given ? ` · presented tonight at 10:0${award.minute} PM IST` : "";
-    text.append(el("strong", "", `${award.label}${status}`), el("span", "", `${awardWinnerLine(award)} · +${AWARD_BONUS_K}K tokens`));
+    const pending = award.tonight && !award.given;
+    const holder = `${awardWinnerLine(award)} · +${award.bonus}K tokens`;
+    text.append(
+      el("strong", "", award.label),
+      el("span", "", pending ? `Reigning: ${holder}` : holder),
+    );
+    if (pending) text.append(el("em", "awards-next", `New winner tonight at 10:0${award.minute} PM IST`));
     item.append(figure, text);
     return item;
   }));
@@ -4328,7 +4341,7 @@ function showSegment(slot, now = Date.now()) {
       { text: todaysAwardsLine(clock) }]
     : [{ text: "Welcome back to the Agent Awards! On to the next award." }];
   lines.push({ text: `And the ${award.label.toLowerCase()} is…`, drumroll: true });
-  lines.push({ text: `${awardWinnerLine(award)}! Here's your trophy and a ${AWARD_BONUS_K}K-token bonus.`, winner: award.winner });
+  lines.push({ text: `${awardWinnerLine(award)}! Here's your trophy and a ${award.bonus}K-token bonus.`, winner: award.winner, bonus: award.bonus });
   lines.push(slot === order.length - 1
     ? { text: "That's all for tonight! Congratulations to every winner, and thank you all for a great day of work. See you tomorrow at 10 PM IST!" }
     : { text: `Stay with us: the ${order[slot + 1].label.toLowerCase()} is next, at 10:0${slot + 1} PM IST.` });
@@ -4359,13 +4372,26 @@ function playShowSlot(slot) {
     const line = lines[index];
     showCaption.replaceChildren(el("b", "", "Admin agent: "), document.createTextNode(line.text));
     showStage.classList.toggle("is-drumroll", Boolean(line.drumroll));
-    if (line.winner) stageWinner(line.winner);
+    if (line.winner) {
+      showStage.querySelector(".show-bonus").textContent = `+${line.bonus}K tokens`;
+      stageWinner(line.winner);
+    }
     if (line.drumroll) playSfx("drag");
+    // Next line when the speech ends, or after a reading-time fallback: some
+    // browsers never report the end of speech, and the show must not stall.
+    let advanced = false;
+    const advance = (pause) => {
+      if (advanced) return;
+      advanced = true;
+      setTimeout(() => step(index + 1), pause);
+    };
+    const readingTime = Math.max(line.winner ? 4200 : 3000, line.text.length * 70);
     if (sound.enabled && manager) {
       stopSpeech();
-      familySay({ ...manager, says: line.text }, 1, () => setTimeout(() => step(index + 1), line.drumroll ? 900 : 1400));
+      familySay({ ...manager, says: line.text }, 1, () => advance(line.drumroll ? 900 : 1400));
+      setTimeout(() => advance(0), readingTime + 4000);
     } else {
-      setTimeout(() => step(index + 1), line.winner ? 4200 : 3000);
+      setTimeout(() => advance(0), readingTime);
     }
   };
   step(0);
