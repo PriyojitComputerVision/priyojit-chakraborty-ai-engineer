@@ -197,3 +197,95 @@ def test_unrelated_questions_are_not_contact_requests(question: str) -> None:
     from app.conversation import is_contact_request
 
     assert not is_contact_request(question)
+
+
+@pytest.mark.parametrize(
+    ("typed", "expanded"),
+    [
+        ("ph no?", "phone number?"),
+        ("his mob no", "his mobile number"),
+        ("wat r his skills", "what r his skills"),
+        ("tell me abt ur exp", "tell me about your experience"),
+        ("uni and grad yr", "university and graduation year"),
+        ("techs and langs", "technologies and languages"),
+        # Left alone: abbreviations with dots, names with hyphens, real words.
+        ("did he work in the U.S.?", "did he work in the U.S.?"),
+        ("has he used U-Net", "has he used U-Net"),
+        ("is he a PhD or Ph.D.", "is he a PhD or Ph.D."),
+        ("hw and fw experience", "hw and fw experience"),
+        ("yourself", "yourself"),
+    ],
+)
+def test_more_short_forms(typed: str, expanded: str) -> None:
+    from app.conversation import expand_short_forms
+
+    assert expand_short_forms(typed) == expanded
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "skills",
+        "exp",
+        "edu?",
+        "certs",
+        "his tech stack",
+        "projects?",
+        "current role",
+        "companies",
+        "which cloud",
+        "yoe",
+        "agentic ai exp",
+    ],
+)
+def test_short_keyword_questions_are_resume_questions(question: str) -> None:
+    from app.conversation import is_resume_topic_query
+
+    assert is_resume_topic_query(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "what is the weather today",
+        "tell me a joke",
+        "who won the cricket match",
+        # Long messages are left to the normal similarity and keyword check.
+        "write a long story about a dragon who wants to learn about python one day",
+    ],
+)
+def test_unrelated_or_long_messages_are_not_keyword_questions(question: str) -> None:
+    from app.conversation import is_resume_topic_query
+
+    assert not is_resume_topic_query(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "skils",
+        "experiance",
+        "his expirience",
+        "certifcations",
+        "educaton",
+        "projcts?",
+        "conatct details",
+        "linkdin",
+        "githb",
+        "sumary of his profle",
+        "tech stak",
+    ],
+)
+def test_misspelled_keyword_questions_are_resume_questions(question: str) -> None:
+    from app.conversation import is_resume_topic_query
+
+    assert is_resume_topic_query(question)
+
+
+@pytest.mark.parametrize(
+    "question", ["whats the weathr", "tell me a jok", "cricket scor today", "recipe for cake"]
+)
+def test_misspelled_unrelated_questions_stay_out_of_scope(question: str) -> None:
+    from app.conversation import is_resume_topic_query
+
+    assert not is_resume_topic_query(question)

@@ -73,9 +73,20 @@ and personal details never make it into the summary.
   `https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/`
   (`canonical_linkedin` in `app/guardrails.py`); the cited passage keeps the
   resume's own text so the highlight still matches.
-- **Short forms:** "exp", "yrs", "yoe", "edu", "certs", "proj", "mgmt", "pls"
-  and similar are spelled out before the scope check and the search, so
-  "summarize his exp" is answered as a resume summary.
+- **Short forms:** "exp", "yrs", "yoe", "edu", "certs", "proj", "mgmt", "ph no",
+  "mob no", "uni", "abt", "u", "ur", "pls" and similar are spelled out before
+  the scope check and the search, so "summarize his exp" is answered as a
+  resume summary. Abbreviations with dots ("U.S.", "Ph.D."), hyphenated names
+  ("U-Net") and "hw"/"fw" (hardware/firmware) are left alone.
+- **Keyword questions:** a message of up to 8 words that names a resume topic
+  ("skills", "edu?", "tech stack", "current role", "companies") always passes
+  the scope check and is answered as a full question. Misspelled topic words
+  count too ("skils", "experiance", "certifcations", "conatct", "linkdin"),
+  matched with the same closeness (0.8) as the stored answers.
+- **Spelling and grammar in the chat box:** the chat box and the contact
+  message use the browser's spell checker; spelling and grammar mistakes get a
+  red wavy underline (grammar where the browser checks it: Edge, or Chrome with
+  enhanced spell check).
 - **Answer cache version:** cached answers are stored under a versioned scope
   (`ANSWER_CACHE_SCOPE` in `app/retrieval.py`, now `resume_public:v2`). Bump it
   when the rules that shape answers change; answers cached under the old rules

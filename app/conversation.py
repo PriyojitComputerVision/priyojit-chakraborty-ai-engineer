@@ -1,3 +1,4 @@
+import difflib
 import re
 from collections.abc import Sequence
 from typing import Any
@@ -452,11 +453,58 @@ _SHORT_FORMS = {
     "abt": "about",
     "pls": "please",
     "plz": "please",
+    "ph": "phone",
+    "ph no": "phone number",
+    "mob": "mobile",
+    "mob no": "mobile number",
+    "tel": "telephone",
+    "mail id": "email id",
+    "info": "information",
+    "techs": "technologies",
+    "lang": "language",
+    "langs": "languages",
+    "uni": "university",
+    "univ": "university",
+    "grad": "graduation",
+    "achv": "achievements",
+    "acheivements": "achievements",
+    "wat": "what",
+    "wht": "what",
+    "u": "you",
+    "ur": "your",
 }
+# Whole words, any case. Not when followed by "." and a letter ("U.S.",
+# "Ph.D."), an apostrophe ("u'd") or a hyphen ("U-Net"); not after a hyphen.
 _SHORT_FORM_PATTERN = re.compile(
-    r"\b(" + "|".join(sorted(map(re.escape, _SHORT_FORMS), key=len, reverse=True)) + r")\b",
+    r"(?<![\w-])(" + "|".join(sorted(map(re.escape, _SHORT_FORMS), key=len, reverse=True)) + r")\b"
+    r"(?!\.\w|'|-)",
     re.IGNORECASE,
 )
+
+# Words that name a part of the resume. A short message (a keyword or a few
+# words, such as "skills", "tech stack?", "edu", "current role") that names one
+# is a resume question even when its words don't match the resume's text.
+_RESUME_TOPIC_WORDS = frozenset(
+    ["experience", "experiences", "exp", "work", "worked", "working", "job", "jobs", "role", "roles", "position", "designation", "title", "company", "companies", "employer", "employers", "organisation", "organization", "career", "skill", "skills", "skillset", "stack", "tools", "tool", "technologies", "technology", "tech", "languages", "language", "frameworks", "framework", "libraries", "projects", "project", "portfolio", "education", "degree", "degrees", "college", "university", "school", "qualification", "qualifications", "certification", "certifications", "certificate", "certificates", "certified", "achievements", "achievement", "awards", "award", "accomplishments", "summary", "overview", "profile", "resume", "cv", "background", "domain", "domains", "industry", "industries", "expertise", "specialization", "specialisation", "specialty", "strengths", "internship", "internships", "publications", "research", "leadership", "team", "teams", "agile", "clients", "client", "cloud", "aws", "azure", "gcp", "python", "ai", "ml", "llm", "llms", "genai", "rag", "graphrag", "agents", "agentic", "mcp", "langchain", "langgraph", "vision", "yolo", "contact", "contacts", "email", "phone", "mobile", "number", "linkedin", "github", "reach"]
+)
+_MAX_TOPIC_QUERY_WORDS = 8
+_TOPIC_SPELLING_CUTOFF = 0.8  # same closeness the stored-answer matching uses
+
+
+def _topic_word(word: str) -> bool:
+    """A resume-topic word, or a misspelling of one ("skils", "experiance")."""
+    if word in _RESUME_TOPIC_WORDS:
+        return True
+    return len(word) >= 4 and bool(
+        difflib.get_close_matches(word, _RESUME_TOPIC_WORDS, n=1, cutoff=_TOPIC_SPELLING_CUTOFF)
+    )
+
+
+def is_resume_topic_query(question: str) -> bool:
+    """A short message that names a resume topic ("skills", "his tech stack"),
+    even misspelled ("skils", "certifcations", "conatct")."""
+    words = normalize_question(expand_short_forms(question)).split()
+    return 0 < len(words) <= _MAX_TOPIC_QUERY_WORDS and any(_topic_word(word) for word in words)
 
 
 def expand_short_forms(question: str) -> str:

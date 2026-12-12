@@ -82,6 +82,7 @@ from app.conversation import (
     is_conversation_summary_request,
     is_resume_overview_request,
     is_resume_summary_request,
+    is_resume_topic_query,
     personal_topic_response,
     prepare_conversational_message,
     reframe_opinion,
@@ -821,6 +822,7 @@ def assess_relevance(
         retriever.is_resume_related(results)
         or is_resume_overview_request(question)
         or is_contact_request(question)
+        or is_resume_topic_query(question)
     ):
         return RelevanceDecision(related=True, max_similarity=similarity)
     if previous_question:
