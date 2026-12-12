@@ -513,7 +513,7 @@ async def apply_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
     response.headers["X-Robots-Tag"] = robots_tag(path, session_settings.allow_search_indexing)
     if request.url.path in PDF_ROUTES:
         # The page CSP (object-src 'none') and COEP block the browser's built-in

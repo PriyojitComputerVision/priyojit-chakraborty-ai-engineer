@@ -92,9 +92,10 @@ assistant questions that it answers with page-level citations.
   least 10 px, nothing scrolls sideways, and the hover highlight is off on touch.
 - **Agent family door:** a small door at the bottom left. With the chat closed it
   opens on the whole team lined up, headed by Priyojit himself (photo, crown,
-  "Head of the family"), then the traffic police, the postman, a brother and a
+  "Head of the family"), then the traffic police, Echo the news reporter, the postman, a brother and a
   sister agent, Cody the coder agent, Tessa the tester agent, Vera the certificate
-  agent, and Bruno the bouncer and security agent; each explains their job in their own
+  agent, Max the zoom-in agent (magnifying glass), Mini the zoom-out agent (shrink
+  light), Stella the font stylist, and Bruno the bouncer and security agent; each explains their job in their own
   voice, one by one or all in turn. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When

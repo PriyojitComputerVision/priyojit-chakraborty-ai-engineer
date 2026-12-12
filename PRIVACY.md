@@ -16,7 +16,10 @@ what the code collects, so the two can be kept in step.
 
 **Processors:** OpenRouter and its model provider receive the redacted question;
 free endpoints may log prompts. Neon (US) stores data. Render (US) hosts the
-site. An email provider is used only if SMTP is configured.
+site. An email provider is used only if SMTP is configured. Voice input uses the
+browser's own speech recognition (Chrome and Edge send the audio to Google's or
+Microsoft's speech service, Safari to Apple's or the device); the site never
+receives audio, only the text the visitor sends.
 
 **Redaction:** card numbers are removed before a question is embedded, sent to
 the model, or cached. Email addresses and phone numbers are kept as typed (in

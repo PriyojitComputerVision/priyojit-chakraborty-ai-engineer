@@ -79,3 +79,11 @@ input[type="file"] { width: 100%; }
   .chat-log .first-q { white-space: normal; flex-basis: 100%; }
   .chat-log summary { gap: 6px 10px; }
 }
+
+/* The visitor's font style from the home page (Stella), via static/text-prefs.js. */
+html[data-font="classic"] body { font-family: Georgia, "Times New Roman", serif; }
+html[data-font="readable"] body { font-family: Verdana, Tahoma, "Segoe UI", sans-serif; }
+html[data-font="friendly"] body { font-family: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; }
+html[data-font="typewriter"] body { font-family: "Courier New", Courier, monospace; }
+/* ...and the page size (Max and Mini) on the privacy page. */
+.privacy { zoom: var(--page-zoom, 1); }

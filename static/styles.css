@@ -278,6 +278,19 @@ h1 em, h2 em { font-family: var(--serif); font-weight: 500; color: var(--accent)
 .chat-form input::placeholder { color: #78877f; }
 .chat-form button { width: 30px; height: 30px; border: 0; background: var(--accent); color: #1b2926; font-size: 16px; cursor: pointer; }
 .chat-form button:disabled { cursor: wait; opacity: .55; }
+/* Voice input: the mic sits between the box and Send (it follows Send in the
+   markup so the page's Send-button lookups stay unchanged). */
+.chat-form button[type="submit"] { order: 2; }
+.chat-form .chat-mic { order: 1; display: grid; place-items: center; background: transparent; color: var(--accent); border: 1px solid rgba(196,210,141,.35); }
+.chat-form .chat-mic[hidden] { display: none; }
+.chat-form .chat-mic svg { pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.chat-form .chat-mic:hover:not(:disabled), .chat-form .chat-mic:focus-visible { border-color: var(--accent); outline: none; }
+.chat-form .chat-mic:disabled { cursor: not-allowed; }
+.chat-form .chat-mic.is-listening { background: #d9534f; border-color: #d9534f; color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
+.chat-form input.is-dictating { font-style: italic; }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,83,79,.55); } 50% { box-shadow: 0 0 0 6px rgba(217,83,79,0); } }
+@media (prefers-reduced-motion: reduce) { .chat-form .chat-mic.is-listening { animation: none; } }
+.chat-voice-note { margin: 0; padding: 6px 14px 0; color: #74837b; font-size: 8px; line-height: 1.5; }
 .chat-caption { margin: 0; padding: 0 14px 12px; color: #74837b; font-size: 8px; }
 .chat-caption a { color: #acbc82; }
 .chat-notice { margin: 0; padding: 0 14px 12px; color: #74837b; font-size: 8px; line-height: 1.5; }
@@ -1541,3 +1554,215 @@ html.chat-is-open .back-to-top { opacity: 0; visibility: hidden; }
   .back-to-top { right: calc(max(16px, env(safe-area-inset-right)) + 5px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); }
 }
 @media print { .back-to-top { display: none; } }
+
+/* ---- Echo, the news reporter (voice input) ---------------------------------------- */
+.cartoon-listener .cartoon-shirt { fill: #c0703a; }
+.cartoon-listener .cartoon-collar { fill: #f4e3c3; }
+.cartoon-listener .cartoon-hair { fill: #3b2a22; }
+.cartoon-listener .gesture-arm { stroke: #c0703a; }
+.reporter-brim, .reporter-crown { fill: #6b5a48; }
+.reporter-band { fill: #2b2420; }
+.reporter-press { fill: #fbf4d6; stroke: #2b2420; stroke-width: .4; }
+.reporter-press-text { stroke: #c0392b; stroke-width: 1.4; stroke-dasharray: 1 .6; }
+.reporter-pencil { stroke: #f2c94c; stroke-width: 1.6; stroke-linecap: round; }
+.reporter-mic-handle { stroke: #2a2f36; stroke-width: 2.2; stroke-linecap: round; }
+.reporter-mic-flag { fill: #c0392b; }
+.reporter-mic-head { fill: #9aa3ab; stroke: #5d656c; stroke-width: .7; }
+.reporter-mic { transform-box: view-box; transform-origin: 36px 51px; transition: transform .4s ease; }
+.listener-pad { fill: #fbf4d6; stroke: #b9a45f; stroke-width: .6; }
+.listener-lines { stroke: #8fa7c4; stroke-width: .7; stroke-linecap: round; }
+.listener-spiral { stroke: #5d656c; stroke-width: 1; stroke-dasharray: .8 1; }
+.listener-waves path { fill: none; stroke: var(--accent); stroke-width: 1.1; stroke-linecap: round; opacity: 0; }
+.listener-muted { opacity: 0; }
+.muted-badge { fill: #d9534f; }
+.muted-mic { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; }
+.muted-slash { stroke: #fff; stroke-width: 1.4; stroke-linecap: round; }
+.listener-notes { transform-box: view-box; transition: transform .6s ease, opacity .6s ease; }
+
+/* In the chat: smiling while he listens, writing while he notes, a frown when deaf. */
+.listener-message { border-style: dashed; }
+.listener-message .listener-name { display: block; margin-bottom: 2px; color: var(--accent); font: 8px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.listener-message .mouth-smile { opacity: 1; }
+.listener-message.is-listening .listener-waves path, .listener-message.is-noting .listener-waves path { animation: listener-wave 1.2s ease-in-out infinite; }
+.listener-message.is-listening .listener-waves path + path, .listener-message.is-noting .listener-waves path + path { animation-delay: .3s; }
+.listener-message.is-noting .mouth-smile { opacity: 0; }
+.listener-message.is-noting .mouth-hmm { opacity: 1; }
+.listener-message.is-noting .listener-lines { stroke-dasharray: 8 8; animation: listener-write .9s linear infinite; }
+.listener-message.is-listening .reporter-mic, .listener-message.is-noting .reporter-mic { transform: rotate(-6deg); }
+.listener-message.is-handed .listener-notes { transform: translateX(14px); opacity: 0; }
+.listener-message.is-deaf, .listener-message.is-missed { border-color: rgba(217,83,79,.55); }
+.listener-message.is-deaf .mouth-smile, .listener-message.is-missed .mouth-smile { opacity: 0; }
+.listener-message.is-deaf .mouth-frown, .listener-message.is-missed .mouth-hmm { opacity: 1; }
+.listener-message.is-deaf .listener-muted { opacity: 1; animation: listener-shake .5s ease-in-out 2; transform-box: fill-box; transform-origin: center; }
+.family-listener .listener-waves path { opacity: .8; }
+@keyframes listener-wave { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
+@keyframes listener-write { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes listener-shake { 0%, 100% { transform: none; } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .listener-message .listener-waves path, .listener-message .listener-lines, .reporter-mic, .listener-message .listener-muted, .listener-notes { animation: none !important; transition: none; }
+}
+
+/* No microphone permission: the mic looks switched off (still clickable, so
+   Echo can explain how to allow it). */
+.chat-form .chat-mic.is-blocked { opacity: .5; border-style: dashed; color: #d9534f; position: relative; }
+.chat-form .chat-mic.is-blocked::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
+
+/* Ten in the family: the last one sits in the middle of the bottom row. */
+.family-member:last-child:nth-child(3n + 1) { grid-column: 2; }
+@media (max-width: 560px) {
+  .family-member:last-child:nth-child(3n + 1) { grid-column: auto; }
+}
+
+/* Echo's press camera: hidden until he snaps his arrival photo. */
+.reporter-camera { opacity: 0; transition: opacity .2s ease; }
+.camera-body { fill: #2a2f36; stroke: #11151a; stroke-width: .5; }
+.camera-flash-unit { fill: #c9ced3; }
+.camera-lens { fill: #3d4550; stroke: #9aa3ab; stroke-width: .8; }
+.camera-glass { fill: #7fb2c8; }
+.camera-flash { fill: #fffbe6; opacity: 0; }
+.camera-flash-rays { stroke: #fff3a8; stroke-width: 1.2; stroke-linecap: round; opacity: 0; }
+.listener-message.is-snapping .reporter-camera { opacity: 1; }
+.listener-message.is-snapping .reporter-mic, .listener-message.is-snapping .listener-notes { opacity: 0; }
+.listener-message.is-snapping .camera-flash, .listener-message.is-snapping .camera-flash-rays { animation: camera-flash .55s ease-out .35s both; }
+.listener-message.is-snapping { animation: bubble-flash .6s ease-out .35s; }
+@keyframes camera-flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes bubble-flash { 0% { box-shadow: none; } 15% { box-shadow: 0 0 0 2px #fffbe6, 0 0 26px 6px rgba(255,251,230,.55); } 100% { box-shadow: none; } }
+
+/* While the visitor speaks he writes: the pencil leaves his ear for the notebook. */
+.listener-pencil { stroke: #f2c94c; stroke-width: 1.6; stroke-linecap: round; opacity: 0; transform-box: fill-box; transform-origin: 0% 100%; }
+.listener-message.is-noting .listener-pencil { opacity: 1; animation: pencil-scribble .28s ease-in-out infinite alternate; }
+.listener-message.is-noting .reporter-pencil { opacity: 0; }
+@keyframes pencil-scribble { from { transform: rotate(-10deg) translateX(-1px); } to { transform: rotate(8deg) translateX(1.5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .listener-message.is-snapping, .listener-message .camera-flash, .listener-message .camera-flash-rays, .listener-message .listener-pencil { animation: none !important; }
+}
+
+/* ---- Zoom: page (header control) and chat text (control under the chat box) ------- */
+/* The header stays its size so the controls are always within reach. */
+main, .site-footer { zoom: var(--page-zoom, 1); }
+#chat-messages { zoom: var(--chat-zoom, 1); }
+.zoom-control { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.zoom-control button { min-width: 30px; height: 28px; padding: 0 7px; border: 0; background: transparent; color: #b6c0b9; font: 600 11px var(--sans); cursor: pointer; transition: color 160ms ease, background-color 160ms ease; }
+.zoom-control button + button { border-left: 1px solid var(--line); }
+.zoom-control .zoom-level { min-width: 42px; font: 9px var(--mono); }
+.zoom-control button:hover:not(:disabled), .zoom-control button:focus-visible { color: var(--accent); background: rgba(196,210,141,.08); outline: none; }
+.zoom-control button:disabled { opacity: .35; cursor: not-allowed; }
+.zoom-control-chat { margin-left: auto; flex-shrink: 0; }
+.zoom-control-chat button { height: 22px; min-width: 26px; font-size: 10px; }
+.zoom-control-chat .zoom-level { min-width: 36px; font-size: 8px; }
+.zoom-control-chat + .chat-save-pdf { margin-left: 0; }
+@media (max-width: 560px) {
+  .zoom-control-chat button { height: 32px; min-width: 34px; font-size: 11px; }
+  .zoom-control-chat .zoom-level { min-width: 40px; font-size: 9px; }
+}
+
+/* The agent who does the zooming pops up beside the button. */
+.zoom-cameo { position: fixed; z-index: 1000; display: flex; align-items: center; gap: 8px; max-width: min(300px, calc(100vw - 16px)); padding: 6px 12px 6px 6px; border: 1px solid rgba(196,210,141,.45); border-radius: 16px; background: #192522; color: var(--ink); font: 12px var(--sans); box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; animation: cameo-in .35s cubic-bezier(.3,1.5,.5,1) both; }
+.zoom-cameo.is-leaving { animation: cameo-out .35s ease-in both; }
+.zoom-cameo-figure { display: block; flex: 0 0 auto; width: 52px; height: 56px; }
+.zoom-cameo-figure .cartoon { position: static; display: block; width: 100%; height: 100%; }
+.zoom-cameo-figure .mouth-talk { opacity: 1; }
+.zoom-cameo-line { line-height: 1.4; }
+@keyframes cameo-in { from { opacity: 0; transform: translateY(-6px) scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes cameo-out { to { opacity: 0; transform: translateY(-4px) scale(.9); } }
+
+/* Max: the magnifying glass swells and the eye behind it grows. */
+.cartoon-zoomer .cartoon-shirt { fill: #2f7fa8; }
+.cartoon-zoomer .cartoon-collar { fill: #f2c94c; }
+.cartoon-zoomer .gesture-arm { stroke: #2f7fa8; }
+.zoomer-cap { fill: #d9534f; }
+.zoomer-peak { fill: #a93c39; }
+.zoomer-handle { stroke: #6b4f2a; stroke-width: 2.4; stroke-linecap: round; }
+.zoomer-lens { fill: rgba(190,230,255,.35); stroke: #c9a227; stroke-width: 1.8; }
+.zoomer-eye { fill: #2b211d; }
+.zoomer-glint { fill: #fff; }
+.zoomer-shine { fill: none; stroke: rgba(255,255,255,.8); stroke-width: .9; stroke-linecap: round; }
+.zoom-sparkles path { fill: #f2c94c; opacity: 0; }
+.zoomer-glass { transform-box: view-box; transform-origin: 44.4px 28.6px; }
+.zoom-cameo-zoomer .zoomer-glass { animation: glass-zoom 1.1s cubic-bezier(.3,1.6,.5,1) .1s both; }
+.zoom-cameo-zoomer .zoom-sparkles path { animation: sparkle 1s ease-out .35s both; }
+@keyframes glass-zoom { 0% { transform: scale(.6); } 55% { transform: scale(1.45); } 100% { transform: scale(1.15); } }
+@keyframes sparkle { 0% { opacity: 0; transform: scale(.4); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1.3); } }
+
+/* Mini: the shrink light charges, fires a beam, and everything gets smaller. */
+.cartoon-shrinker .cartoon-shirt { fill: #7b4fa6; }
+.cartoon-shrinker .cartoon-collar { fill: #4fd1c5; }
+.cartoon-shrinker .cartoon-hair { fill: #4a2c1d; }
+.cartoon-shrinker .gesture-arm { stroke: #7b4fa6; }
+.shrinker-strap { fill: #2a2f36; }
+.shrinker-goggle { fill: #4fd1c5; stroke: #2a2f36; stroke-width: .8; }
+.ray-body { fill: #c9ced3; stroke: #5d656c; stroke-width: .6; }
+.ray-grip { stroke: #5d656c; stroke-width: 2; stroke-linecap: round; }
+.ray-dish { fill: #4fd1c5; stroke: #2a8f86; stroke-width: .6; }
+.ray-light { fill: #ff6b6b; }
+.shrinker-beam { fill: rgba(79,209,197,.45); stroke: rgba(79,209,197,.9); stroke-width: .5; opacity: 0; transform-box: fill-box; transform-origin: 0% 50%; }
+.zoom-cameo-shrinker .shrinker-beam { animation: beam-fire 1s ease-out .3s both; }
+.zoom-cameo-shrinker .ray-light { animation: ray-charge .3s ease-in-out 3 alternate; }
+.zoom-cameo-shrinker .zoom-cameo-line { animation: line-shrink .9s ease-out .45s both; }
+@keyframes beam-fire { 0% { opacity: 0; transform: scaleX(.1); } 25% { opacity: 1; transform: scaleX(1); } 70% { opacity: .9; } 100% { opacity: 0; transform: scaleX(1); } }
+@keyframes ray-charge { from { fill: #ff6b6b; } to { fill: #fff3a8; } }
+@keyframes line-shrink { 0% { transform: scale(1.15); } 100% { transform: none; } }
+.family-zoomer .zoomer-glass { transform: scale(1.1); }
+.family-shrinker .shrinker-beam { opacity: .6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zoom-cameo, .zoom-cameo.is-leaving, .zoom-cameo *, .zoom-cameo .cartoon svg { animation: none !important; }
+  .zoom-cameo-zoomer .zoomer-glass { transform: scale(1.15); }
+  .zoom-cameo-shrinker .shrinker-beam { opacity: .7; }
+}
+
+/* ---- Font styles (Stella): one attribute on <html> restyles every area ------------- */
+html[data-font="classic"] { --sans: Georgia, "Times New Roman", serif; --serif: Georgia, "Times New Roman", serif; }
+html[data-font="readable"] { --sans: Verdana, Tahoma, "Segoe UI", sans-serif; --serif: Verdana, Tahoma, "Segoe UI", sans-serif; }
+html[data-font="friendly"] { --sans: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; --serif: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; }
+html[data-font="typewriter"] { --sans: "Courier New", Courier, monospace; --serif: "Courier New", Courier, monospace; --mono: "Courier New", Courier, monospace; }
+/* Controls that set their own font family follow the chosen style too. */
+:where(html[data-font]) :where(input, textarea, button, select) { font-family: var(--sans); }
+
+/* The header's Aa: a small panel with the page size and the font styles. */
+.text-settings { position: relative; }
+.text-settings-toggle { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: #b6c0b9; font: 600 11px var(--serif); cursor: pointer; transition: color 160ms ease, border-color 160ms ease; }
+.text-settings-toggle:hover, .text-settings-toggle:focus-visible, .text-settings-toggle[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); outline: none; }
+.text-settings-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; display: grid; gap: 8px; width: 230px; padding: 12px; border: 1px solid rgba(196,210,141,.35); border-radius: 14px; background: #16211e; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+.text-settings-panel[hidden] { display: none; }
+.text-settings-label { display: flex; justify-content: space-between; margin: 0; color: var(--ink); font: 600 11px var(--sans); }
+.text-settings-label small { color: var(--accent); font: 8px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.text-settings-panel .zoom-control { justify-content: space-between; }
+.text-settings-panel .zoom-control button { flex: 1; height: 32px; }
+.font-choices { display: grid; gap: 4px; }
+.font-choice { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4cec7; font-size: 12px; text-align: left; cursor: pointer; }
+.font-choice:hover, .font-choice:focus-visible { border-color: rgba(196,210,141,.5); outline: none; }
+.font-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(196,210,141,.08); }
+.font-choice[aria-pressed="true"]::after { content: " ✓"; }
+.zoom-control-chat .font-cycle { font-family: var(--serif); }
+@media (max-width: 700px) {
+  .text-settings-toggle { width: 28px; height: 28px; }
+  .text-settings-panel { position: fixed; left: 50%; right: auto; top: 76px; transform: translateX(-50%); width: min(300px, calc(100vw - 24px)); }
+  .font-choice { padding: 10px 12px; font-size: 13px; }
+}
+
+/* Stella: brush flourish, and the type card swapping to the new style. */
+.cartoon-stylist .cartoon-shirt { fill: #d14d72; }
+.cartoon-stylist .cartoon-collar { fill: #fbe3ea; }
+.cartoon-stylist .cartoon-hair { fill: #2b1a14; }
+.cartoon-stylist .gesture-arm { stroke: #d14d72; }
+.stylist-beret { fill: #1f2a44; }
+.stylist-stalk { stroke: #1f2a44; stroke-width: 1.4; stroke-linecap: round; }
+.stylist-sheet { fill: #fbf4d6; stroke: #b9a45f; stroke-width: .6; }
+.stylist-glyph { fill: #1f2a44; font: 700 8px var(--serif); }
+.brush-handle { stroke: #8b5a2b; stroke-width: 1.8; stroke-linecap: round; }
+.brush-tip { fill: #f2c94c; stroke: #c9a227; stroke-width: .4; }
+.stylist-swirl { fill: none; stroke: #f2c94c; stroke-width: 1.2; stroke-linecap: round; opacity: 0; }
+.stylist-brush { transform-box: view-box; transform-origin: 36px 50px; }
+.stylist-card { transform-box: fill-box; transform-origin: center; }
+.zoom-cameo-stylist .stylist-brush { animation: brush-flourish .5s ease-in-out .1s 2 alternate; }
+.zoom-cameo-stylist .stylist-card { animation: card-flip .7s ease-in-out .2s both; }
+.zoom-cameo-stylist .stylist-swirl { animation: sparkle .9s ease-out .3s both; }
+.zoom-cameo-stylist .zoom-cameo-line { animation: line-restyle .6s ease-out .3s both; }
+.family-stylist .stylist-swirl { opacity: .8; }
+@keyframes brush-flourish { from { transform: rotate(0deg); } to { transform: rotate(-16deg); } }
+@keyframes card-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes line-restyle { from { opacity: .3; letter-spacing: .12em; } to { opacity: 1; letter-spacing: normal; } }
+@media (prefers-reduced-motion: reduce) {
+  .zoom-cameo-stylist .stylist-swirl { opacity: .8; }
+}

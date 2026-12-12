@@ -265,6 +265,122 @@ function cartoonFigure(kind) {
       svgPart("circle", { cx: "45.6", cy: "27.4", r: "4.4" }, "lens-glass"),
     );
     parts.push(lens);
+  } else if (kind === "listener") {
+    // Echo, the news reporter: a fedora with a PRESS card, a pencil behind his
+    // ear, his reporter's notebook, and a hand-held microphone held out to the
+    // visitor. A crossed-out microphone shows when the browser won't let him listen.
+    parts.push(
+      svgPart("path", { d: "M8.5 15.2 C14 12.6 34 12.6 39.5 15.2 C36 16.8 12 16.8 8.5 15.2 Z" }, "reporter-brim"),
+      svgPart("path", { d: "M14.5 14 C14 7 17 4 24 4 C31 4 34 7 33.5 14 C28 12.8 20 12.8 14.5 14 Z" }, "reporter-crown"),
+      svgPart("path", { d: "M14.6 12.4 C20 11.2 28 11.2 33.4 12.4 L33.5 14 C28 12.8 20 12.8 14.5 14 Z" }, "reporter-band"),
+      svgPart("rect", { x: "16.2", y: "8.4", width: "7.6", height: "4", rx: ".5" }, "reporter-press"),
+      svgPart("path", { d: "M17.4 10.4 L22.6 10.4" }, "reporter-press-text"),
+      svgPart("path", { d: "M34.2 16.4 L39.4 21.8" }, "reporter-pencil"),
+    );
+    const notes = svgPart("g", {}, "listener-notes");
+    notes.append(
+      svgPart("rect", { x: "5.6", y: "38.4", width: "12.4", height: "13.6", rx: "1.2" }, "listener-pad"),
+      svgPart("path", { d: "M5.6 39.6 L18 39.6" }, "listener-spiral"),
+      svgPart("path", { d: "M8 43 L15.8 43 M8 46 L14.4 46 M8 49 L15.4 49" }, "listener-lines"),
+      svgPart("path", { d: "M17.4 43.6 L22.6 37.4" }, "listener-pencil"),
+      svgPart("circle", { cx: "16.6", cy: "44.4", r: "2.3" }, "cartoon-skin"),
+    );
+    // His press camera: raised to his face for a snapshot when he arrives.
+    const camera = svgPart("g", {}, "reporter-camera");
+    camera.append(
+      svgPart("rect", { x: "15.5", y: "16.6", width: "17", height: "10.4", rx: "1.6" }, "camera-body"),
+      svgPart("rect", { x: "17.4", y: "14.4", width: "4.6", height: "2.6", rx: ".5" }, "camera-flash-unit"),
+      svgPart("circle", { cx: "24.8", cy: "21.8", r: "3.6" }, "camera-lens"),
+      svgPart("circle", { cx: "24.8", cy: "21.8", r: "1.6" }, "camera-glass"),
+      svgPart("circle", { cx: "14.4", cy: "24.6", r: "2.4" }, "cartoon-skin"),
+      svgPart("circle", { cx: "33.6", cy: "24.6", r: "2.4" }, "cartoon-skin"),
+      svgPart("path", { d: "M19.7 6 L19.7 1.6 M14.6 9.6 L11.4 6.6 M24.8 9.6 L28 6.6 M13 15.6 L8.6 15.6" }, "camera-flash-rays"),
+      svgPart("circle", { cx: "19.7", cy: "15.6", r: "5.4" }, "camera-flash"),
+    );
+    const mic = svgPart("g", {}, "reporter-mic");
+    mic.append(
+      svgPart("path", { d: "M35.6 51 C39 47 40 41.5 39.2 37" }, "gesture-arm"),
+      svgPart("path", { d: "M39.6 35.6 L43.4 30.2" }, "reporter-mic-handle"),
+      svgPart("rect", { x: "40.4", y: "30.2", width: "4.4", height: "3.2", rx: ".5", transform: "rotate(-35 42.6 31.8)" }, "reporter-mic-flag"),
+      svgPart("circle", { cx: "44.6", cy: "28", r: "2.8" }, "reporter-mic-head"),
+      svgPart("circle", { cx: "39.2", cy: "36.4", r: "2.5" }, "gesture-hand"),
+    );
+    const waves = svgPart("g", {}, "listener-waves");
+    waves.append(
+      svgPart("path", { d: "M48.6 24.4 q1.8 3.6 0 7.2" }),
+      svgPart("path", { d: "M51.2 22.2 q3 5.8 0 11.6" }),
+    );
+    const muted = svgPart("g", {}, "listener-muted");
+    muted.append(
+      svgPart("circle", { cx: "44", cy: "5", r: "6.2" }, "muted-badge"),
+      svgPart("path", { d: "M44 1.4 a1.6 1.6 0 0 1 1.6 1.6 v2.6 a1.6 1.6 0 0 1 -3.2 0 v-2.6 a1.6 1.6 0 0 1 1.6 -1.6 Z M41.4 5.4 a2.6 2.6 0 0 0 5.2 0 M44 8 v1.4" }, "muted-mic"),
+      svgPart("path", { d: "M39.8 0.8 L48.2 9.2" }, "muted-slash"),
+    );
+    parts.push(notes, mic, waves, muted, camera);
+  } else if (kind === "zoomer") {
+    // Max, the zoom-in agent: a backwards cap, and always his big magnifying
+    // glass, with a magnified eye looking through it. The lens swells as he zooms.
+    parts.push(
+      svgPart("path", { d: "M13 15.5 C13 7 35 7 35 15.5 Z" }, "zoomer-cap"),
+      svgPart("path", { d: "M10 15 L15 13.6 L15.4 16 L10.6 17 Z" }, "zoomer-peak"),
+    );
+    const glass = svgPart("g", {}, "zoomer-glass");
+    glass.append(
+      svgPart("path", { d: "M35.4 51 C38.4 47.4 39 43 38 39.4" }, "gesture-arm"),
+      svgPart("path", { d: "M38.6 37.6 L41.4 33.6" }, "zoomer-handle"),
+      svgPart("circle", { cx: "44.4", cy: "28.6", r: "6.2" }, "zoomer-lens"),
+      svgPart("circle", { cx: "44.4", cy: "28.6", r: "2.4" }, "zoomer-eye"),
+      svgPart("circle", { cx: "45.2", cy: "27.8", r: ".8" }, "zoomer-glint"),
+      svgPart("path", { d: "M40.6 25.4 a5 5 0 0 1 3 -2" }, "zoomer-shine"),
+      svgPart("circle", { cx: "38.2", cy: "38.8", r: "2.5" }, "gesture-hand"),
+    );
+    const sparkles = svgPart("g", {}, "zoom-sparkles");
+    sparkles.append(svgPart("path", { d: "M50 18 l1.4 3 3 1.4 -3 1.4 -1.4 3 -1.4 -3 -3 -1.4 3 -1.4 Z M36 17 l.8 1.6 1.6 .8 -1.6 .8 -.8 1.6 -.8 -1.6 -1.6 -.8 1.6 -.8 Z" }));
+    parts.push(glass, sparkles);
+  } else if (kind === "shrinker") {
+    // Mini, the zoom-out agent: a ponytail, goggles up on her forehead, and her
+    // shrink light, whose beam shows when she fires it.
+    parts.push(
+      svgPart("path", { d: "M33.6 12 C40 11 42 17 40.6 25 C39.6 21 38 17.6 34.6 16.4 Z" }, "cartoon-hair shrinker-tail"),
+      svgPart("rect", { x: "15.6", y: "11.8", width: "16.8", height: "4.4", rx: "2.2" }, "shrinker-strap"),
+      svgPart("circle", { cx: "20.4", cy: "14", r: "2.6" }, "shrinker-goggle"),
+      svgPart("circle", { cx: "27.6", cy: "14", r: "2.6" }, "shrinker-goggle"),
+    );
+    const ray = svgPart("g", {}, "shrinker-ray");
+    ray.append(
+      svgPart("path", { d: "M35.4 51 C38.4 47.4 39.4 43 38.4 39" }, "gesture-arm"),
+      svgPart("rect", { x: "36.4", y: "34", width: "9", height: "4.6", rx: "1.6" }, "ray-body"),
+      svgPart("path", { d: "M39 38.4 L38.4 42" }, "ray-grip"),
+      svgPart("path", { d: "M45.4 33 L48.6 31.4 L48.6 41.2 L45.4 39.6 Z" }, "ray-dish"),
+      svgPart("circle", { cx: "40.8", cy: "36.3", r: ".9" }, "ray-light"),
+      svgPart("circle", { cx: "38.6", cy: "39.2", r: "2.4" }, "gesture-hand"),
+    );
+    const beam = svgPart("path", { d: "M48.6 33 L60 28 L60 44.6 L48.6 39.6 Z" }, "shrinker-beam");
+    parts.push(ray, beam);
+  } else if (kind === "stylist") {
+    // Stella, the font stylist: a beret, a paintbrush, and a type card whose
+    // "Aa" is drawn in the site's current font, so it changes with every style.
+    parts.push(
+      svgPart("path", { d: "M12.4 15 C11 8 20 5.2 27 5.6 C34 6 38.4 9.6 36 14.6 C30 12.4 19 12.4 12.4 15 Z" }, "stylist-beret"),
+      svgPart("path", { d: "M25 5.8 L25.6 3" }, "stylist-stalk"),
+    );
+    const card = svgPart("g", {}, "stylist-card");
+    const glyph = svgPart("text", { x: "12", y: "48.6", "text-anchor": "middle" }, "stylist-glyph");
+    glyph.textContent = "Aa";
+    card.append(
+      svgPart("rect", { x: "3.6", y: "38.6", width: "16.8", height: "13", rx: "1.6" }, "stylist-sheet"),
+      glyph,
+      svgPart("circle", { cx: "19.4", cy: "44.6", r: "2.3" }, "cartoon-skin"),
+    );
+    const brush = svgPart("g", {}, "stylist-brush");
+    brush.append(
+      svgPart("path", { d: "M35.4 51 C38.4 47.4 39.2 43 38.2 39.2" }, "gesture-arm"),
+      svgPart("path", { d: "M39 37.6 L44.8 29.4" }, "brush-handle"),
+      svgPart("path", { d: "M44.4 30 L46.6 26.2 C47.6 24.6 49.2 25.6 48.4 27.2 L46 31.2 Z" }, "brush-tip"),
+      svgPart("circle", { cx: "38.2", cy: "38.8", r: "2.4" }, "gesture-hand"),
+    );
+    const swirl = svgPart("path", { d: "M47.6 21 q4 -3 6.4 1 q1.6 3.4 -2.4 4.4" }, "stylist-swirl");
+    parts.push(card, brush, swirl);
   } else {
     // A raised hand: the visitor is asking.
     parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
@@ -732,7 +848,7 @@ const chatExportButton = document.querySelector("#chat-export");
 
 function chatTranscript() {
   return [...chatMessages.querySelectorAll(".chat-message.user-message, .chat-message.assistant-message")]
-    .filter((message) => !message.classList.contains("is-error"))
+    .filter((message) => !message.classList.contains("is-error") && !message.classList.contains("listener-message"))
     .map((message) => {
       const role = message.classList.contains("user-message") ? "user" : "assistant";
       const saved = transcriptData.get(message);
@@ -870,7 +986,7 @@ function setChatbotAvailable(available, message) {
     "Today's LLM limit for this assistant has been exceeded. Please contact Priyojit directly for any details.";
   chatInput.disabled = true;
   chatInput.placeholder = `Sleeping until ${ist}${local ? ` (${local} your time)` : ""}`;
-  chatForm.querySelector("button").disabled = true;
+  chatForm.querySelector('button[type="submit"]').disabled = true;
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   document.documentElement.classList.add("assistant-asleep");
   if (typeof lockChatDoor === "function") lockChatDoor();
@@ -1465,7 +1581,7 @@ function showOverloaded(pending, content, question, message, seconds) {
   const countdown = document.createElement("p");
   countdown.className = "retry-countdown";
   content.after(countdown);
-  const sendButton = chatForm.querySelector("button");
+  const sendButton = chatForm.querySelector('button[type="submit"]');
   chatInput.value = question;
   chatInput.disabled = false;
   sendButton.disabled = true;
@@ -1495,7 +1611,7 @@ async function askQuestion(question) {
   startThinking(pending);
   postmanDelivers(pending); // every question is carried over by the postman
   const content = pending.querySelector(".message-content");
-  const sendButton = chatForm.querySelector("button");
+  const sendButton = chatForm.querySelector('button[type="submit"]');
   sendButton.disabled = true;
   chatInput.disabled = true;
   chatState.busy = true;
@@ -1772,7 +1888,7 @@ function updateInputMeter() {
     "": "",
   };
   inputHint.textContent = hints[problem];
-  chatForm.querySelector("button").disabled = Boolean(problem) || chatInput.disabled;
+  chatForm.querySelector('button[type="submit"]').disabled = Boolean(problem) || chatInput.disabled;
 }
 
 chatInput.addEventListener("input", updateInputMeter);
@@ -1789,6 +1905,545 @@ chatForm.addEventListener("submit", (event) => {
   chatState.lastActivity = Date.now();
   askQuestion(question);
 });
+
+// ---- Voice input (English only) ---------------------------------------------------
+// The browser's own speech recognition (Chrome, Edge, Safari; Firefox has none).
+// Words appear in the box as they are heard; it stops after a pause, tidies the
+// text, and never sends on its own, so the visitor can check it first.
+const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micButton = document.querySelector("#chat-mic");
+const voiceNote = document.querySelector("#chat-voice-note");
+const IS_SAFARI = /^((?!chrome|chromium|android|crios|edg).)*safari/i.test(navigator.userAgent);
+const VOICE_SILENCE_MS = 2200; // pause after speech before it stops
+const VOICE_NO_SPEECH_MS = 8000; // nothing heard at all
+const ENGLISH_REGIONS = new Set(["US", "GB", "IN", "AU", "CA", "NZ", "IE", "ZA", "SG", "PH", "NG", "KE", "PK", "LK", "BD", "MY", "HK"]);
+
+// Predict which English to listen for: the visitor's own English locale first
+// (en-GB, en-US...), else English for their region (hi-IN -> en-IN), else
+// Indian English, the site's main audience. The accent model matters for accuracy.
+function voiceLocale() {
+  const languages = navigator.languages?.length ? navigator.languages : [navigator.language || ""];
+  const english = languages.find((tag) => /^en-[A-Z]{2}$/i.test(tag));
+  if (english) return `en-${english.slice(3).toUpperCase()}`;
+  for (const tag of languages) {
+    const region = (tag.split("-")[1] || "").toUpperCase();
+    if (ENGLISH_REGIONS.has(region)) return `en-${region}`;
+  }
+  return "en-IN";
+}
+
+// Resume words that speech engines tend to split or mishear.
+const VOICE_TERMS = [
+  [/\blang\s*chain\b/gi, "LangChain"], [/\blang\s*graph\b/gi, "LangGraph"],
+  [/\blang\s*smith\b/gi, "LangSmith"], [/\bgraph\s*rag\b/gi, "GraphRAG"],
+  [/\b(?:rag|r a g|rack)\b(?=\s+(?:pipeline|system|systems|project|projects|application|applications|based)\b)/gi, "RAG"],
+  [/\brag\b/g, "RAG"], [/\be\s*pam\b/gi, "EPAM"], [/\bfast\s*api\b/gi, "FastAPI"],
+  [/\bpie?\s*torch\b/gi, "PyTorch"], [/\btensor\s*flow\b/gi, "TensorFlow"],
+  [/\bopen\s*cv\b/gi, "OpenCV"], [/\bgen\s*a\.?\s*i\b/gi, "GenAI"],
+  [/\bl\s*l\s*m(s?)\b/gi, "LLM$1"], [/\bm\s*c\s*p\b/gi, "MCP"], [/\ba\s*2\s*a\b/gi, "A2A"],
+  [/\ba\s*w\s*s\b/gi, "AWS"], [/\bg\s*c\s*p\b/gi, "GCP"], [/\bazure\b/gi, "Azure"],
+  [/\byolo\b/gi, "YOLO"], [/\bkubernetes\b/gi, "Kubernetes"], [/\bdocker\b/gi, "Docker"],
+  [/\bpython\b/gi, "Python"], [/\baccenture\b/gi, "Accenture"],
+  [/\b(?:priyo\s*jit|priya\s*jit|preo\s*jit|priyajeet|priyojeet|priyajit)\b/gi, "Priyojit"],
+  [/\bc\s*v\b/gi, "CV"], [/\bresum(?:e|ay)\b/gi, "resume"],
+];
+const QUESTION_START = /^(what|which|who|whom|whose|where|when|why|how|is|are|was|were|do|does|did|can|could|has|have|had|will|would|should|may)\b/i;
+
+function tidyTranscript(text) {
+  let tidy = ` ${text} `
+    .replace(/\s+question mark\b/gi, "?")
+    .replace(/\s+exclamation (?:mark|point)\b/gi, "!")
+    .replace(/\s+full stop\b/gi, ".")
+    .replace(/\s+comma\b/gi, ",");
+  for (const [pattern, replacement] of VOICE_TERMS) tidy = tidy.replace(pattern, replacement);
+  tidy = tidy
+    .replace(/\s+([?!.,])/g, "$1")
+    .replace(/\bi\b/g, "I")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!tidy) return "";
+  tidy = tidy[0].toUpperCase() + tidy.slice(1);
+  if (!/[?!.]$/.test(tidy)) tidy += QUESTION_START.test(tidy) ? "?" : "";
+  return tidy;
+}
+
+// Several alternatives come back for each phrase; take the engine's best unless
+// another, nearly as confident, names more resume terms (e.g. "LangChain").
+function bestAlternative(result) {
+  const termHits = (text) => VOICE_TERMS.reduce((hits, [pattern]) => hits + ((text.match(pattern) || []).length), 0);
+  let best = result[0];
+  for (let index = 1; index < result.length; index += 1) {
+    const option = result[index];
+    const closeEnough = (best.confidence || 0) - (option.confidence || 0) < 0.08;
+    if (closeEnough && termHits(option.transcript) > termHits(best.transcript)) best = option;
+  }
+  return best.transcript;
+}
+
+const voice = { recognition: null, listening: false, before: "", heard: "", silenceTimer: 0, startedAt: 0, locale: voiceLocale(), retriedLocale: false, blocked: false };
+
+function setVoiceHint(text) {
+  if (inputHint) inputHint.textContent = text;
+}
+
+// Echo, the listener agent, comes into the chat while the visitor speaks: he
+// listens, writes the words on his notepad, and hands the note to Percy the
+// postman when it's sent. Without microphone permission he can't hear, and says so.
+const ECHO_STATES = ["listening", "noting", "noted", "handed", "missed", "deaf", "ready"];
+const echo = { message: null };
+const ECHO_DEAF = "I can't hear you, so I can't take your question down: this site doesn't have permission to use your microphone. To ask by voice, allow the microphone for this site (the 🔒 or 🎤 icon in the address bar, or your browser's site settings), then press the mic again. Or simply type your question.";
+const ECHO_DEAF_SAFARI = " In Safari, Dictation must also be turned on in your device's keyboard settings.";
+
+function echoSays(text, state) {
+  let message = echo.message;
+  if (!message || !message.isConnected) {
+    message = document.createElement("div");
+    message.className = "chat-message assistant-message listener-message has-figure";
+    message.setAttribute("role", "status");
+    const name = document.createElement("strong");
+    name.className = "listener-name";
+    name.textContent = "Echo · news reporter";
+    const content = document.createElement("div");
+    content.className = "message-content";
+    message.append(cartoonFigure("listener"), name, content);
+    chatMessages.append(message);
+    echo.message = message;
+  }
+  ECHO_STATES.forEach((name) => message.classList.toggle(`is-${name}`, name === state));
+  message.querySelector(".message-content").textContent = text;
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return message;
+}
+
+// A new dictation gets a fresh Echo; one whose note was never sent steps aside.
+function echoArrives() {
+  if (echo.message && !echo.message.classList.contains("is-handed")) echo.message.remove();
+  echo.message = null;
+  playSfx("step");
+}
+
+// He arrives and snaps a photo with his own (cartoon) press camera: a flash and
+// a shutter click. The visitor's camera is never used.
+function echoSnaps() {
+  const message = echo.message;
+  if (!message) return;
+  message.classList.add("is-snapping");
+  setTimeout(() => playSfx("shutter"), 350);
+  setTimeout(() => message.classList.remove("is-snapping"), 1200);
+}
+
+// The visitor started talking: the camera goes down and the pencil comes out.
+function echoStartsWriting() {
+  if (!voice.listening || !echo.message?.classList.contains("is-listening")) return;
+  echo.message.classList.remove("is-snapping");
+  echoSays("Taking it down…", "noting");
+}
+
+function echoLeaves() {
+  echo.message?.remove();
+  echo.message = null;
+}
+
+function echoCantHear(error) {
+  if (echo.message?.classList.contains("is-handed")) echo.message = null;
+  echoSays(ECHO_DEAF + (IS_SAFARI && error === "service-not-allowed" ? ECHO_DEAF_SAFARI : ""), "deaf");
+  setMood(echo.message, "sorry");
+}
+
+function setMicBlocked(blocked) {
+  voice.blocked = blocked;
+  micButton.classList.toggle("is-blocked", blocked);
+  micButton.setAttribute("aria-disabled", String(blocked));
+  const label = blocked ? "Voice input needs microphone permission" : "Ask by voice (English only)";
+  micButton.title = label;
+  micButton.setAttribute("aria-label", label);
+}
+
+async function micPermission() {
+  try {
+    return (await navigator.permissions.query({ name: "microphone" })).state;
+  } catch {
+    return "unknown"; // no Permissions API for the microphone (older Safari)
+  }
+}
+
+// Blocked on arrival: the mic is shown disabled. Allowed later in the browser's
+// settings: it comes back on, and Echo (if he was waiting) says so.
+async function watchMicPermission() {
+  try {
+    const status = await navigator.permissions.query({ name: "microphone" });
+    setMicBlocked(status.state === "denied");
+    status.addEventListener("change", () => {
+      setMicBlocked(status.state === "denied");
+      if (status.state !== "denied" && echo.message?.classList.contains("is-deaf")) {
+        echoSays("Thanks, my microphone's live now. Press the mic whenever you're ready.", "ready");
+      }
+    });
+  } catch { /* not supported: a refused start tells us instead */ }
+}
+
+function showVoiceText(interim = "") {
+  const spoken = [voice.heard, interim].filter(Boolean).join(" ");
+  const shown = interim ? spoken : tidyTranscript(spoken);
+  chatInput.value = [voice.before, shown].filter(Boolean).join(" ");
+  chatInput.scrollLeft = chatInput.scrollWidth;
+  if (voice.listening && shown) {
+    echo.message?.classList.remove("is-snapping");
+    echoSays(`Taking it down: “${shown}…”`, "noting");
+  }
+}
+
+function armSilenceTimer() {
+  clearTimeout(voice.silenceTimer);
+  const quiet = voice.heard ? VOICE_SILENCE_MS : VOICE_NO_SPEECH_MS;
+  voice.silenceTimer = setTimeout(() => stopListening(), quiet);
+}
+
+function stopListening({ cancel = false, quiet = false } = {}) {
+  if (!voice.listening) return;
+  voice.listening = false;
+  clearTimeout(voice.silenceTimer);
+  try { voice.recognition?.stop(); } catch { /* already stopped */ }
+  micButton.classList.remove("is-listening");
+  micButton.setAttribute("aria-pressed", "false");
+  chatInput.classList.remove("is-dictating");
+  if (cancel) chatInput.value = voice.before;
+  else showVoiceText();
+  updateInputMeter();
+  if (cancel) {
+    if (!quiet) echoLeaves();
+  } else if (!quiet) {
+    const noted = tidyTranscript(voice.heard);
+    if (noted) {
+      echoSays(`Got the story: “${noted}” Check it in the box, then press Send and I'll hand it to Percy the postman.`, "noted");
+    } else {
+      echoSays("No story yet: I couldn't hear anything. Try again a little closer to the microphone, in English.", "missed");
+    }
+  }
+  chatInput.focus();
+}
+
+const VOICE_ERRORS = {
+  "audio-capture": "I can't find a microphone. Check that one is connected and switched on, then try again.",
+  network: "I lost the connection: the browser's speech service is online, so voice input needs the internet. Please try again or type your question.",
+};
+
+function startListening({ retry = false } = {}) {
+  if (voice.listening || chatInput.disabled || voice.blocked) return;
+  stopSpeech(); // don't transcribe the assistant reading an answer aloud
+  if (activeSpeechButton) activeSpeechButton.textContent = "▶ Listen";
+  const recognition = new SpeechRecognitionApi();
+  recognition.lang = voice.locale;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 3;
+  // Safari's continuous mode is unreliable; one utterance per press there.
+  recognition.continuous = !IS_SAFARI;
+  voice.recognition = recognition;
+  voice.listening = true;
+  voice.before = chatInput.value.trim();
+  voice.heard = "";
+  voice.startedAt = Date.now();
+  micButton.classList.add("is-listening");
+  micButton.setAttribute("aria-pressed", "true");
+  chatInput.classList.add("is-dictating");
+  setVoiceHint("Listening… pause to finish, Esc to cancel.");
+  if (!retry) echoArrives(); // the accent fallback keeps the same Echo
+  echoSays("Echo here, reporting live! I'm listening: ask your question in English, and pause when you're done.", "listening");
+  if (!retry) echoSnaps();
+
+  // Writing starts the moment speech is heard, before the first words arrive.
+  recognition.onspeechstart = () => { if (recognition === voice.recognition) echoStartsWriting(); };
+
+  recognition.onresult = (event) => {
+    if (recognition !== voice.recognition) return;
+    let interim = "";
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (result.isFinal) voice.heard = [voice.heard, bestAlternative(result).trim()].filter(Boolean).join(" ");
+      else interim += result[0].transcript;
+    }
+    showVoiceText(interim.trim());
+    armSilenceTimer();
+  };
+  recognition.onerror = async (event) => {
+    if (recognition !== voice.recognition) return;
+    if (event.error === "language-not-supported" && !voice.retriedLocale) {
+      voice.retriedLocale = true; // this engine lacks that English: use US English
+      voice.locale = "en-US";
+      voice.listening = false;
+      startListening({ retry: true });
+      return;
+    }
+    if (event.error === "no-speech" || event.error === "aborted") return;
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      // No permission: the mic is disabled until the browser allows it.
+      stopListening({ cancel: true, quiet: true });
+      setVoiceHint("");
+      setMicBlocked(true);
+      echoCantHear(event.error);
+      return;
+    }
+    stopListening({ quiet: true });
+    setVoiceHint("");
+    echoSays(VOICE_ERRORS[event.error] || "Something interrupted me. Please try again, or type your question.", "missed");
+  };
+  recognition.onend = () => {
+    if (recognition !== voice.recognition || !voice.listening) return;
+    // Chrome ends a session on its own now and then: carry on while the visitor
+    // is still talking, unless it has been running for over a minute.
+    if (!IS_SAFARI && Date.now() - voice.startedAt < 60000) {
+      try {
+        recognition.start();
+        return;
+      } catch { /* fall through and finish */ }
+    }
+    stopListening();
+  };
+  try {
+    recognition.start();
+    armSilenceTimer();
+  } catch {
+    stopListening({ quiet: true });
+    echoSays("I couldn't start listening. Please try again.", "missed");
+  }
+}
+
+if (micButton && SpeechRecognitionApi && window.isSecureContext) {
+  micButton.hidden = false;
+  watchMicPermission();
+  micButton.addEventListener("click", async () => {
+    if (voice.listening) {
+      stopListening();
+      return;
+    }
+    if (voice.blocked) {
+      // Still refused: Echo explains. Allowed since (or only dismissed): try again.
+      if ((await micPermission()) === "denied") {
+        echoCantHear();
+        return;
+      }
+      setMicBlocked(false);
+    }
+    startListening();
+  });
+  chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && voice.listening) {
+      event.preventDefault();
+      stopListening({ cancel: true });
+    }
+  });
+  // Typing takes over from the microphone.
+  chatInput.addEventListener("beforeinput", () => { if (voice.listening) stopListening(); });
+  // Runs before the send handler: finish listening, then Echo hands his note
+  // to Percy the postman, who carries the question to the agents as usual.
+  chatForm.addEventListener("submit", () => {
+    stopListening();
+    const question = chatInput.value.trim();
+    const sending = question && !chatInput.disabled && !questionProblem(question).problem;
+    if (sending && echo.message?.classList.contains("is-noted")) {
+      echoSays("Story filed! I've handed my notes to Percy the postman, and he's taking them to the agents. 📮", "handed");
+      echo.message = null;
+    }
+  }, true);
+  // The box is disabled while an answer is written or the chat is offline.
+  new MutationObserver(() => {
+    if (chatInput.disabled) stopListening({ quiet: true });
+    micButton.disabled = chatInput.disabled;
+  }).observe(chatInput, { attributes: true, attributeFilter: ["disabled"] });
+  micButton.disabled = chatInput.disabled;
+} else if (voiceNote) {
+  voiceNote.textContent = "🎤 Voice input isn't available in this browser: it understands English only and works in Chrome, Edge and Safari. Questions must be in English too.";
+}
+
+// ---- Zoom: the page and the chat text, each on its own ------------------------------
+// A+ / A− / reset (the percentage) in the site header zoom the page; the same trio
+// under the chat box sizes the chat text. Each click brings in the agent who does
+// it: Max raises his magnifying glass to zoom in, Mini fires her shrink light to
+// zoom out. Sizes are remembered on this device.
+const ZOOM_LEVELS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6];
+const ZOOM_TARGET = { page: "--page-zoom", chat: "--chat-zoom" };
+const zoomState = { page: 1, chat: 1 };
+
+function savedZoom(scope) {
+  try {
+    const value = Number(localStorage.getItem(`zoom.${scope}`));
+    return ZOOM_LEVELS.includes(value) ? value : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function applyZoom(scope, level) {
+  zoomState[scope] = level;
+  document.documentElement.style.setProperty(ZOOM_TARGET[scope], String(level));
+  try { localStorage.setItem(`zoom.${scope}`, String(level)); } catch { /* private mode */ }
+  const percent = `${Math.round(level * 100)}%`;
+  document.querySelectorAll(`.zoom-control[data-zoom-scope="${scope}"]`).forEach((control) => {
+    const label = control.querySelector('[data-zoom="reset"]');
+    label.textContent = percent;
+    label.setAttribute("aria-label", `${scope === "page" ? "Page zoom" : "Chat text"} ${percent}: reset to 100%`);
+    control.querySelector('[data-zoom="out"]').disabled = level === ZOOM_LEVELS[0];
+    control.querySelector('[data-zoom="in"]').disabled = level === ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+  });
+}
+
+// The agent's cameo beside the button: his or her prop in action and one line.
+let zoomCameoTimer = 0;
+function zoomCameo(action, button, level, scope) {
+  const zoomingIn = action === "in" || (action === "reset" && level >= 1 && zoomState[scope] < 1);
+  const kind = zoomingIn ? "zoomer" : "shrinker";
+  const what = scope === "page" ? "the page" : "the chat text";
+  const percent = `${Math.round(level * 100)}%`;
+  const line = action === "reset"
+    ? `${zoomingIn ? "Max" : "Mini"}: ${what} is back to normal, 100%.`
+    : zoomingIn
+      ? `Max: zooming ${what} in to ${percent}!`
+      : `Mini: shrinking ${what} to ${percent}!`;
+  agentCameo(kind, line, button, zoomingIn ? "zoomIn" : "zoomOut");
+}
+
+function agentCameo(kind, line, button, sound) {
+  document.querySelector(".zoom-cameo")?.remove();
+  clearTimeout(zoomCameoTimer);
+  const cameo = document.createElement("div");
+  cameo.className = `zoom-cameo zoom-cameo-${kind}`;
+  cameo.setAttribute("role", "status");
+  const stage = document.createElement("span");
+  stage.className = "zoom-cameo-figure";
+  stage.append(cartoonFigure(kind));
+  const bubble = document.createElement("span");
+  bubble.className = "zoom-cameo-line";
+  bubble.textContent = line;
+  cameo.append(stage, bubble);
+  document.body.append(cameo);
+  // Next to the button that was pressed: below it in the header, above it by the chat box.
+  const spot = button.getBoundingClientRect();
+  const box = cameo.getBoundingClientRect();
+  const left = Math.min(Math.max(8, spot.left + spot.width / 2 - box.width / 2), window.innerWidth - box.width - 8);
+  const below = spot.bottom + 8 + box.height < window.innerHeight;
+  cameo.style.left = `${Math.round(left)}px`;
+  cameo.style.top = `${Math.round(below ? spot.bottom + 8 : spot.top - box.height - 8)}px`;
+  playSfx(sound);
+  zoomCameoTimer = setTimeout(() => {
+    cameo.classList.add("is-leaving");
+    setTimeout(() => cameo.remove(), 400);
+  }, 2000);
+}
+
+function zoom(scope, action, button) {
+  const index = ZOOM_LEVELS.indexOf(zoomState[scope]);
+  let level = zoomState[scope];
+  if (action === "in") level = ZOOM_LEVELS[Math.min(index + 1, ZOOM_LEVELS.length - 1)];
+  else if (action === "out") level = ZOOM_LEVELS[Math.max(index - 1, 0)];
+  else level = 1;
+  if (level === zoomState[scope]) return;
+  zoomCameo(action, button, level, scope);
+  applyZoom(scope, level);
+  if (scope === "chat") chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+Object.keys(ZOOM_TARGET).forEach((scope) => applyZoom(scope, savedZoom(scope)));
+document.querySelectorAll(".zoom-control").forEach((control) => {
+  control.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-zoom]");
+    if (button && !button.disabled) zoom(control.dataset.zoomScope, button.dataset.zoom, button);
+  });
+});
+
+// ---- Font styles: Stella dresses the whole site ---------------------------------------
+// Every font on the site comes from --sans, --serif and --mono, so one attribute on
+// <html> restyles all of it: the page, the chat, the family, the agents' cameos.
+const FONT_STYLES = [
+  { id: "original", name: "Original" },
+  { id: "classic", name: "Classic serif" },
+  { id: "readable", name: "Easy reading" },
+  { id: "friendly", name: "Friendly" },
+  { id: "typewriter", name: "Typewriter" },
+];
+const FONT_SAMPLES = {
+  original: '"DM Sans", "Segoe UI", sans-serif',
+  classic: 'Georgia, "Times New Roman", serif',
+  readable: 'Verdana, Tahoma, "Segoe UI", sans-serif',
+  friendly: '"Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive',
+  typewriter: '"Courier New", Courier, monospace',
+};
+const fontChoices = document.querySelector("[data-font-choices]");
+
+function savedFont() {
+  try {
+    const value = localStorage.getItem("font.style");
+    return FONT_STYLES.some((style) => style.id === value) ? value : "original";
+  } catch {
+    return "original";
+  }
+}
+
+function applyFont(id) {
+  if (id === "original") delete document.documentElement.dataset.font;
+  else document.documentElement.dataset.font = id;
+  try { localStorage.setItem("font.style", id); } catch { /* private mode */ }
+  document.querySelectorAll("[data-font-choice]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.fontChoice === id));
+  });
+  const name = FONT_STYLES.find((style) => style.id === id).name;
+  document.querySelectorAll("[data-font-cycle]").forEach((button) => {
+    button.setAttribute("aria-label", `Font style: ${name}. Change it`);
+    button.title = `Font style: ${name} (Stella)`;
+  });
+}
+
+function restyle(id, button) {
+  const current = document.documentElement.dataset.font || "original";
+  if (id === current) return;
+  applyFont(id);
+  const name = FONT_STYLES.find((style) => style.id === id).name;
+  const line = id === "original"
+    ? "Stella: back to the Original look, everywhere."
+    : `Stella: the whole site now wears ${name}!`;
+  agentCameo("stylist", line, button, "restyle");
+}
+
+if (fontChoices) {
+  FONT_STYLES.forEach((style) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "font-choice";
+    button.dataset.fontChoice = style.id;
+    button.textContent = style.name;
+    button.style.fontFamily = FONT_SAMPLES[style.id]; // each name shown in its own font
+    button.addEventListener("click", () => restyle(style.id, button));
+    fontChoices.append(button);
+  });
+}
+// In the chat: Aa moves on to the next style.
+document.querySelectorAll("[data-font-cycle]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const current = document.documentElement.dataset.font || "original";
+    const index = FONT_STYLES.findIndex((style) => style.id === current);
+    restyle(FONT_STYLES[(index + 1) % FONT_STYLES.length].id, button);
+  });
+});
+applyFont(savedFont());
+
+// The header's Aa opens the text settings: page size and font style.
+const textToggle = document.querySelector("#text-settings-toggle");
+const textPanel = document.querySelector("#text-settings-panel");
+function setTextPanel(open) {
+  textPanel.hidden = !open;
+  textToggle.setAttribute("aria-expanded", String(open));
+}
+if (textToggle && textPanel) {
+  textToggle.addEventListener("click", () => setTextPanel(textPanel.hidden));
+  document.addEventListener("click", (event) => {
+    if (!textPanel.hidden && !event.target.closest(".text-settings")) setTextPanel(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !textPanel.hidden) {
+      setTextPanel(false);
+      textToggle.focus();
+    }
+  });
+}
 
 // The chat lives in a floating widget: a launcher button at the bottom right
 // expands it (full screen on phones). Header links and suggested questions
@@ -2708,6 +3363,13 @@ function hiss(output, { start = 0, length = 0.3, from = 800, to = 3000, gain = 0
 const SFX = {
   send: (o) => { tone(o, { freq: 520, to: 880, length: 0.12, gain: 0.18 }); },
   step: (o) => { tone(o, { freq: 1250, length: 0.06, type: "triangle", gain: 0.08 }); },
+  // Max's magnifying glass swelling, Mini's shrink light powering down.
+  zoomIn: (o) => { tone(o, { freq: 420, to: 980, length: 0.22, type: "sine", gain: 0.1 }); },
+  zoomOut: (o) => { tone(o, { freq: 980, to: 360, length: 0.24, type: "sawtooth", gain: 0.05 }); },
+  // Stella's brush: a quick flourish.
+  restyle: (o) => { tone(o, { freq: 660, length: 0.09, type: "triangle", gain: 0.09 }); tone(o, { freq: 880, start: 0.08, length: 0.09, type: "triangle", gain: 0.09 }); tone(o, { freq: 1320, start: 0.16, length: 0.16, type: "triangle", gain: 0.08 }); },
+  // Echo's camera: the shutter's quick double click.
+  shutter: (o) => { tone(o, { freq: 2200, length: 0.025, type: "square", gain: 0.05 }); tone(o, { freq: 900, start: 0.06, length: 0.04, type: "square", gain: 0.05 }); },
   chin: (o) => { tone(o, { freq: 196, to: 220, length: 0.5, type: "triangle", gain: 0.12, attack: 0.08 }); },
   book: (o) => { hiss(o, { length: 0.25, from: 1800, to: 5000, gain: 0.12 }); hiss(o, { start: 0.3, length: 0.2, from: 2200, to: 5200, gain: 0.08 }); },
   walk: (o) => { [0, 0.32, 0.64, 0.96].forEach((start) => tone(o, { freq: 110, to: 60, start, length: 0.09, gain: 0.3 })); },
@@ -2826,6 +3488,11 @@ function agentFamily() {
       says: "I'm Officer Signal, the traffic police. I check every question at the gate: too long, off topic, or trying a trick, and I wave it away. Green light means it goes through.",
     },
     {
+      id: "listener", kind: "listener", name: "Echo", role: "News reporter",
+      voice: { kind: "male", pitch: 1.0, rate: 1.04 },
+      says: "Echo here, the family's news reporter, live from the chat! Press the microphone and I'll snap a quick photo for the front page, hold my microphone out, listen carefully, in English only, and write your question down in my notebook as you speak. When you send it, I hand the story to Percy the postman. I report from Chrome, Edge and Safari, and if your browser hasn't given me permission to use the microphone, I can't hear you, so I'll tell you how to allow it.",
+    },
+    {
       id: "postman", kind: "postman", name: "Percy", role: "Postman",
       voice: { kind: "male", pitch: 1.2, rate: 1.12 },
       says: "Hi, I'm Percy the postman. Questions wait in line, first come, first served, and I carry each one to the agents. If a letter can't be delivered, I put it in the dead letter box and tell you.",
@@ -2854,6 +3521,21 @@ function agentFamily() {
       id: "certifier", kind: "certifier", name: "Vera", role: "Certificate agent",
       voice: { kind: "female", pitch: 1.05, rate: 0.98 },
       says: "Hello, I'm Vera, the certificate agent. I read the certifications in Priyojit's resume and send each new one to him for review. Only the certificates he approves appear on the site, each linking to the issuer so you can check it yourself.",
+    },
+    {
+      id: "zoomer", kind: "zoomer", name: "Max", role: "Zoom-in agent",
+      voice: { kind: "male", pitch: 1.1, rate: 1.05 },
+      says: "Hi, I'm Max, the zoom-in agent, and I never go anywhere without my magnifying glass. Press A plus at the top of the page, or in the chat, and I hold it up so everything grows bigger and easier to read. Your size is remembered for next time.",
+    },
+    {
+      id: "shrinker", kind: "shrinker", name: "Mini", role: "Zoom-out agent",
+      voice: { kind: "female", pitch: 1.25, rate: 1.08 },
+      says: "And I'm Mini, the zoom-out agent. Press A minus and I fire my shrink light, so more fits on your screen. Press the percentage in between and everything goes back to normal size.",
+    },
+    {
+      id: "stylist", kind: "stylist", name: "Stella", role: "Font stylist",
+      voice: { kind: "female", pitch: 1.12, rate: 1.0 },
+      says: "Bonjour, I'm Stella, the font stylist. Press Aa and I dress the whole site in a new font style: the page, the chat, even this family. Choose Classic serif, Easy reading, Friendly or Typewriter, or come back to the Original. I'll remember your favourite.",
     },
     {
       id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent",
