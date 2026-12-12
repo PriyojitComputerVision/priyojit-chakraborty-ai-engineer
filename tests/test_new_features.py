@@ -280,7 +280,7 @@ def test_no_question_at_all_once_the_days_calls_are_counted_out(monkeypatch: pyt
 
 
 def test_at_the_daily_refill_a_sleeping_visitor_gets_a_fresh_full_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from app.usage import DailyUsage
 
@@ -291,14 +291,14 @@ def test_at_the_daily_refill_a_sleeping_visitor_gets_a_fresh_full_session(monkey
         )
 
     reset_provider_exhausted()
-    day = [datetime(2026, 12, 14, tzinfo=timezone.utc)]
+    day = [datetime(2026, 12, 14, tzinfo=UTC)]
     monkeypatch.setattr(main_module, "current_reset", lambda: day[0])
     monkeypatch.setattr(main_module, "daily_usage", lambda _settings: usage(False))
     client = TestClient(main_module.app)
     asleep = client.get("/api/session").json()
     assert (asleep["limit"], asleep["used"]) == (0, 0)
     # 5:30 AM IST: the calls refill and the next day begins: 0/10, a new session.
-    day[0] = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    day[0] = datetime(2026, 12, 15, tzinfo=UTC)
     monkeypatch.setattr(main_module, "daily_usage", lambda _settings: usage(True))
     awake = client.get("/api/session").json()
     assert (awake["limit"], awake["used"], awake["remaining"]) == (10, 0, 10)
