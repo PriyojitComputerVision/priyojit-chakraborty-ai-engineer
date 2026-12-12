@@ -111,3 +111,20 @@ def test_chat_and_contact_fields_check_spelling_with_a_red_underline() -> None:
         assert 'spellcheck="true"' in tag and 'lang="en"' in tag
     assert "#chat-input::spelling-error" in css and "#chat-input::grammar-error" in css
     assert "underline wavy #e5484d" in css
+
+
+def test_header_stays_on_screen_while_scrolling() -> None:
+    # The header is sticky and never slides away, so its links work from anywhere.
+    assert "position: sticky;" in STYLES
+    assert ".site-header.is-collapsed" not in STYLES
+    assert 'siteHeader.classList.add("is-collapsed")' not in SCRIPT
+    assert 'siteHeader.classList.toggle("is-scrolled", y > 24)' in SCRIPT
+
+
+def test_back_to_top_button_shows_after_scrolling_and_hides_with_the_chat() -> None:
+    tag = HTML[HTML.index('id="back-to-top"') - 40 : HTML.index(">", HTML.index('id="back-to-top"'))]
+    assert 'href="#home"' in tag and 'aria-label="Back to top"' in tag
+    assert 'backToTop.classList.toggle("is-visible"' in SCRIPT
+    assert 'window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })' in SCRIPT
+    assert ".back-to-top.is-visible" in STYLES
+    assert "html.chat-is-open .back-to-top" in STYLES
