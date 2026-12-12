@@ -19,6 +19,7 @@ uploader, which never raises into the request; its log noise is capped.
 
 import logging
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -37,33 +38,83 @@ _available: bool | None = None  # None = not checked yet (traces are attempted)
 
 
 def export_tracing_environment(env_file: Path = PROJECT_ROOT / ".env") -> list[str]:
-    """Copy LANGSMITH_* settings from .env into os.environ (real env vars win)."""
-    if not env_file.is_file():
-        return []
+    """Copy LANGSMITH_* settings from .env into os.environ (real env vars win),
+    then tidy them and pick the project, before LangSmith reads (and caches) them."""
     exported = []
-    for name, value in dotenv_values(env_file).items():
-        if name.startswith(TRACING_PREFIX) and value and name not in os.environ:
-            os.environ[name] = value
-            exported.append(name)
+    if env_file.is_file():
+        for name, value in dotenv_values(env_file).items():
+            if name.startswith(TRACING_PREFIX) and value and name not in os.environ:
+                os.environ[name] = value
+                exported.append(name)
+    normalize_tracing_environment()
     return exported
 
 
-def default_project() -> str | None:
-    """The LangSmith project, when LANGSMITH_PROJECT is not set: "<agent id>-<environment>".
+def _clean(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
 
-    The projects are named after the agent and where it runs (resume-production,
-    resume-staging, resume-development, resume-local). Without a project, runs
-    would go to LangSmith's "default" project instead.
+
+def normalize_tracing_environment() -> None:
+    """Trim spaces, newlines and wrapping quotes from LANGSMITH_* values.
+
+    A key pasted into a dashboard with a trailing space or quotes passed the
+    startup check (which trimmed it) while the LangSmith client sent it as is,
+    so every upload was rejected. Both now use the same, clean value.
+
+    The destination is settled here too, before the client reads (and caches)
+    it: see :func:`resolve_destination`.
     """
-    if os.environ.get("LANGSMITH_PROJECT", "").strip():
-        return None
+    for name in [key for key in os.environ if key.startswith(TRACING_PREFIX)]:
+        cleaned = _clean(os.environ[name])
+        if cleaned != os.environ[name]:
+            os.environ[name] = cleaned
+    endpoint = os.environ.get("LANGSMITH_ENDPOINT", "")
+    if endpoint.endswith("/"):
+        os.environ["LANGSMITH_ENDPOINT"] = endpoint.rstrip("/")
+    resolve_destination()
+    _clear_langsmith_cache()
+
+
+def _clear_langsmith_cache() -> None:
+    try:
+        from langsmith import utils as langsmith_utils
+
+        langsmith_utils.get_env_var.cache_clear()
+    except (ImportError, AttributeError):  # older/newer client: env change is enough
+        pass
+
+
+def _agent_address() -> tuple[str, str] | None:
     agent = os.environ.get("LANGSMITH_AGENT_ID", "").strip()
     environment = os.environ.get("LANGSMITH_AGENT_ENVIRONMENT", "").strip()
-    if not agent or not environment:
-        return None
-    project = f"{agent}-{environment}"
-    os.environ["LANGSMITH_PROJECT"] = project
-    return project
+    return (agent, environment) if agent and environment else None
+
+
+def resolve_destination() -> str:
+    """Make sure the LangSmith client has exactly one destination.
+
+    With LANGSMITH_AGENT_ID and LANGSMITH_AGENT_ENVIRONMENT set, the client
+    addresses runs to that agent environment, and LangSmith files them in its
+    project ("resume-production" for resume / production). If LANGSMITH_PROJECT
+    is set as well, the client refuses to choose and traces nothing
+    (EnvAddressError: "neither outranks the other"). That is what kept the live
+    site untraced, so the agent address wins and LANGSMITH_PROJECT is removed,
+    with one warning. Without an address, LANGSMITH_PROJECT is used as before.
+
+    Returns "address", "project" or "default".
+    """
+    if _agent_address() is not None:
+        if os.environ.pop("LANGSMITH_PROJECT", "").strip():
+            logger.warning(
+                "LANGSMITH_PROJECT is ignored: LANGSMITH_AGENT_ID and "
+                "LANGSMITH_AGENT_ENVIRONMENT already choose where traces go. Remove it."
+            )
+        os.environ.pop("LANGCHAIN_PROJECT", None)
+        return "address"
+    return "project" if os.environ.get("LANGSMITH_PROJECT", "").strip() else "default"
 
 
 def tracing_status() -> str:
@@ -77,7 +128,63 @@ def tracing_status() -> str:
 
 
 def tracing_project() -> str:
+    """Where traces land: the agent environment's project ("<agent>-<environment>",
+    e.g. resume-production) when the agent address is set, else LANGSMITH_PROJECT."""
+    if address := _agent_address():
+        return f"{address[0]}-{address[1]}"
     return os.environ.get("LANGSMITH_PROJECT", "").strip() or "default"
+
+
+class _UploadErrors(logging.Handler):
+    """Counts the LangSmith client's own upload failures (it logs them at ERROR
+    and never raises), keeping only a short reason such as "HTTP 403"."""
+
+    REASON = re.compile(r"\b(4\d\d|5\d\d)\b")
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.ERROR)
+        self.count = 0
+        self.last = ""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            text = record.getMessage()
+        except Exception:  # noqa: BLE001 - a bad log record must never break tracing
+            text = ""
+        match = self.REASON.search(text)
+        if match:
+            reason = f"HTTP {match.group(1)}"
+        elif "connect" in text.lower() or "timeout" in text.lower():
+            reason = "connection error"
+        else:
+            reason = "upload error"
+        with _lock:
+            self.count += 1
+            self.last = reason
+
+
+UPLOAD_ERRORS = _UploadErrors()
+
+
+def tracing_details() -> dict[str, object]:
+    """What the LangSmith client itself will do, for /api/health (never the key):
+    whether it traces, the project it sends to, and upload failures so far."""
+    details: dict[str, object] = {}
+    try:
+        from langsmith import utils as langsmith_utils
+
+        details["tracing_client"] = "on" if langsmith_utils.tracing_is_enabled() else "off"
+        if address := _agent_address():
+            details["tracing_destination"] = f"agent {address[0]} / {address[1]}"
+        else:
+            details["tracing_destination"] = f"project {langsmith_utils.get_tracer_project()}"
+    except Exception:  # noqa: BLE001 - health must answer even if the client changes
+        details["tracing_client"] = "unknown"
+    with _lock:
+        details["tracing_upload_errors"] = UPLOAD_ERRORS.count
+        if UPLOAD_ERRORS.last:
+            details["tracing_last_error"] = UPLOAD_ERRORS.last
+    return details
 
 
 def tracing_enabled() -> bool:
@@ -126,12 +233,7 @@ def check_tracing_connection(timeout: float = 5.0) -> bool:
 def disable_tracing() -> None:
     """Switch tracing off process-wide (LangSmith caches its env lookups)."""
     os.environ["LANGSMITH_TRACING"] = "false"
-    try:
-        from langsmith import utils as langsmith_utils
-
-        langsmith_utils.get_env_var.cache_clear()
-    except (ImportError, AttributeError):  # older/newer client: env change is enough
-        pass
+    _clear_langsmith_cache()
 
 
 def start_tracing_check() -> None:
@@ -139,9 +241,13 @@ def start_tracing_check() -> None:
         if os.environ.get("LANGSMITH_TRACING", "").strip().lower() == "true":
             logger.warning("LANGSMITH_TRACING is true but LANGSMITH_API_KEY is empty: no traces are sent.")
         return
-    default_project()
-    # The uploader retries on its own; keep its per-batch warnings out of the log.
-    logging.getLogger("langsmith.client").setLevel(logging.ERROR)
+    normalize_tracing_environment()
+    # The uploader retries on its own; keep its per-batch warnings out of the
+    # log, but count its failures (shown in /api/health).
+    client_logger = logging.getLogger("langsmith.client")
+    client_logger.setLevel(logging.ERROR)
+    if UPLOAD_ERRORS not in client_logger.handlers:
+        client_logger.addHandler(UPLOAD_ERRORS)
     threading.Thread(target=check_tracing_connection, name="langsmith-check", daemon=True).start()
 
 

@@ -227,7 +227,8 @@ assistant questions that it answers with page-level citations.
   conversation into one thread (`LANGSMITH_*`, optional; tracing switches itself
   off if LangSmith is unreachable). Traces go to the project
   `<LANGSMITH_AGENT_ID>-<LANGSMITH_AGENT_ENVIRONMENT>` (`resume-production` on Render)
-  unless `LANGSMITH_PROJECT` is set, and `/api/health` reports `"tracing"`
+  (the agent address picks the project; a `LANGSMITH_PROJECT` beside it would make
+  LangSmith trace nothing, so the app drops it with a warning), and `/api/health` reports `"tracing"`
   (`on`, `off`, `checking` or `not configured`) and `"tracing_project"`, never the key.
 - **Input rules:** at least 3 characters (spaces don't count), real words (not
   only numbers, symbols or links), at most 100 words; links are stripped and SQL
