@@ -225,6 +225,9 @@ def test_tracing_settings_are_exported_from_the_env_file(tmp_path, monkeypatch) 
     env_file.write_text("LANGSMITH_PROJECT=demo\nOTHER_SECRET=x\n", encoding="utf-8")
     monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
     monkeypatch.delenv("OTHER_SECRET", raising=False)
+    # No agent address here: with one, LANGSMITH_PROJECT is dropped (test_tracing_live).
+    monkeypatch.delenv("LANGSMITH_AGENT_ID", raising=False)
+    monkeypatch.delenv("LANGSMITH_AGENT_ENVIRONMENT", raising=False)
     assert export_tracing_environment(env_file) == ["LANGSMITH_PROJECT"]
     import os
 

@@ -177,6 +177,7 @@ from app.storage import (
 from app.tracing import (
     export_tracing_environment,
     start_tracing_check,
+    tracing_details,
     tracing_project,
     tracing_status,
 )
@@ -1132,7 +1133,7 @@ def privacy_page() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
     # Render sets RENDER_GIT_COMMIT on every deploy; the CD workflow polls this
     # to confirm the new commit is the one serving traffic.
     commit = site_version()
@@ -1142,6 +1143,8 @@ def health() -> dict[str, str]:
     body["tracing"] = tracing_status()
     if body["tracing"] != "not configured":
         body["tracing_project"] = tracing_project()
+        # The LangSmith client's own view, and upload failures (short reason only).
+        body.update(tracing_details())
     return body
 
 
