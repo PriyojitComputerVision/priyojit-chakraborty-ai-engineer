@@ -60,6 +60,8 @@ Every statement is parsed with sqlglot before it runs:
   tells the two apart.
 - `Cross-Origin-Resource-Policy: same-origin` stops other sites from embedding
   the scripts, styles or images.
+- The chat's mic icon and every cartoon agent are inline SVG in the page, not
+  image files, so there is nothing separate to download or crawl.
 - Social-preview bots (LinkedIn, X, Slack...) send no `Sec-Fetch` headers, so
   they can still fetch the `og:image` banner for link previews.
 - Limits: any file a page uses must reach the visitor's browser, so it can still
@@ -101,6 +103,13 @@ logs.
 
 - CORS is same-origin by default. Extra origins must be exact `https` origins,
   allowed `GET` only, with no credentials.
+- `Permissions-Policy: camera=(), microphone=(self), geolocation=()`: only this
+  site's own page may ask for the microphone (voice input); the camera and
+  location stay blocked. Voice input uses the browser's speech recognition:
+  Chrome and Edge send the audio to Google's or Microsoft's speech service,
+  Safari to Apple's or the device. The app never receives or stores audio, only
+  the text the visitor sends. Echo's "photo" is a cartoon flash; nothing ever
+  calls `getUserMedia` (a test checks it).
 - Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`. No
   `server` header (uvicorn runs with `server_header=False`, so Render shows no
   `x-render-origin-server`). `server: cloudflare`, `cf-ray` and `rndr-id` are

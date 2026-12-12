@@ -32,8 +32,17 @@ citations.
 - **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
   reads answers aloud, splits multi-part questions, and is started by a traffic
   policeman "agent harness". A postman delivers queued questions, a fever shows
-  failures, and an "agent family" door introduces the whole team, with a bouncer
-  guarding it while the chat is busy or closed for the day.
+  failures, and an "agent family" door introduces the whole team (13 members),
+  with a bouncer guarding it while the chat is busy or closed for the day.
+- **Voice input:** a mic button in the chat (English only; Chrome, Edge and
+  Safari) using the browser's own speech recognition. Echo, the news reporter,
+  snaps an arrival photo, writes the question down as the visitor speaks and
+  hands it to the postman; without microphone permission the mic is switched
+  off and Echo explains how to allow it.
+- **Text settings:** "Aa" in the header sets the page size and the font style;
+  the chat has its own text size and Aa. Max (magnifying glass) and Mini
+  (shrink light) act out every zoom, Stella the font stylist every style change.
+  See [Assistant behaviour](Assistant-Behaviour).
 
 The [README](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer#readme) is the
 full reference. This wiki explains how the parts fit together.
