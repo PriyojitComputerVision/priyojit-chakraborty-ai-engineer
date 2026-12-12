@@ -551,8 +551,8 @@ def test_certificate_sync_skips_when_the_pdf_is_missing(tmp_path: Path) -> None:
 def test_contacts_in_answers_are_clickable() -> None:
     script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert "function appendTextWithContacts(" in script
-    assert "return `mailto:${email[1]}`;" in script
-    assert 'return `tel:${phone[1].replace(/[ -]/g, "")}`;' in script
+    assert "return address ? `mailto:${address}` : null;" in script
+    assert "return number ? `tel:${number}` : null;" in script
     # Plain text, bold text and the text after the last match all get contact links.
     assert script.count("appendTextWithContacts(") >= 4
 
