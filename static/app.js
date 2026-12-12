@@ -1061,6 +1061,7 @@ function setChatbotAvailable(available, message) {
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   document.documentElement.classList.add("assistant-asleep");
   if (typeof lockChatDoor === "function") lockChatDoor();
+  if (typeof settleDoorAsleep === "function") settleDoorAsleep();
   if (bedtimeShown) return;
   bedtimeShown = true;
   if (typeof wakeNudge === "function") wakeNudge();
@@ -3799,7 +3800,10 @@ async function loadVisitorTally() {
 // do the real model work come next, and the helpers are paid by responsibility.
 // The same role pays the same, whoever does it. Priyojit pays everyone.
 function payLine(member) {
-  return member.pay ? `Paid ${member.pay}K tokens` : "Pays everyone's salary";
+  if (!member.pay) return "Pays everyone's salary";
+  const bonus = typeof awardsHeldBy === "function"
+    ? awardsHeldBy(member.id).reduce((total, award) => total + award.bonus, 0) : 0;
+  return `Paid ${member.pay}K tokens${bonus ? ` + ${bonus}K award bonus` : ""}`;
 }
 
 function paySpoken(member) {
@@ -3970,6 +3974,9 @@ function renderFamily() {
     stage.append(figure);
     button.append(stage, el("strong", "family-name", member.name), el("span", "family-role", member.role),
       el("span", `family-pay${member.pay ? "" : " is-payer"}`, `💰 ${payLine(member)}`));
+    awardsHeldBy(member.id).forEach((award) => {
+      button.append(el("span", "family-award", `🏅 ${award.label}`));
+    });
     const words = el("p", "family-says", member.says);
     item.append(button, words);
     button.addEventListener("click", () => {
@@ -4080,7 +4087,45 @@ function syncAgentDoor(chatOpen) {
   if (!chatOpen) agentDoor.classList.remove("is-peeking", "has-dnd", "is-shut", "is-guarded", "is-nudged");
   agentDoorButton.setAttribute(
     "aria-label",
-    chatOpen ? "Agent family: knock on the door (they're working on your chat)" : "Agent family: open the door and meet the team",
+    teamAsleep() ? `Agent family: the team is asleep until ${wakeTimes().ist}`
+      : chatOpen ? "Agent family: knock on the door (they're working on your chat)" : "Agent family: open the door and meet the team",
+  );
+}
+
+// The day's calls are used up: the team has gone to bed (the bedtime scene).
+function teamAsleep() {
+  return document.documentElement.classList.contains("assistant-asleep");
+}
+
+// Asleep, nobody is "busy working on your chat": a peep still playing is cancelled
+// and the door settles shut with Bruno on guard.
+function settleDoorAsleep() {
+  if (!agentDoor) return;
+  clearDoorTimers();
+  agentDoor.classList.remove("is-peeking", "has-dnd");
+  if (agentDoorBubble.dataset.speaker === "brother" || agentDoorBubble.dataset.speaker === "sister") {
+    agentDoorBubble.hidden = true;
+    stopSpeech();
+  }
+  if (agentDoor.classList.contains("is-ajar")) agentDoor.classList.add("is-shut", "is-guarded");
+  syncDoorLabel();
+}
+
+function syncDoorLabel() {
+  agentDoorButton?.setAttribute(
+    "aria-label",
+    teamAsleep() ? `Agent family: the team is asleep until ${wakeTimes().ist}` : "Agent family: open the door and meet the team",
+  );
+}
+
+// A knock while they sleep: Bruno answers, never a peeping agent.
+function doorAsleep() {
+  const { ist, local } = wakeTimes();
+  agentDoor.classList.add("is-shut", "is-guarded", "is-nudged");
+  doorLater(600, () => agentDoor.classList.remove("is-nudged"));
+  doorSays(
+    `Shh… sorry, they're tired and fast asleep: their work is over for today. Please come back after ${ist}${local ? ` (${local} your time)` : ""}.`,
+    "bouncer",
   );
 }
 
@@ -4110,12 +4155,342 @@ if (agentDoor) {
   const launcherBouncer = document.querySelector(".chat-launcher-bouncer");
   if (launcherBouncer) launcherBouncer.append(cartoonFigure("bouncer"));
   agentDoorButton.addEventListener("click", () => {
-    if (document.documentElement.classList.contains("chat-is-open")) peepAndGuard();
-    else openFamily();
+    if (!document.documentElement.classList.contains("chat-is-open")) openFamily();
+    else if (teamAsleep()) doorAsleep();
+    else peepAndGuard();
   });
   syncAgentDoor(!chatWidget.hidden);
   if (document.documentElement.classList.contains("assistant-asleep")) lockChatDoor();
 }
+
+// ---- The Agent Awards: employee of the day, week, month, quarter and year ------------
+// Every night the Admin agent (the manager) names the employee of the day and pays a
+// 1K-token bonus; on the last night of a week, month, quarter or year he also names
+// the employee of that period. Winners take fair turns: a date-based rotation through
+// the 15 agents (everyone but Priyojit and the manager), the same for every visitor.
+// The show starts at 10 PM IST and gives each of tonight's awards its own minute
+// (10:00 the employee of the day, 10:01 the week's on a Sunday, and so on); once the
+// last award's minute is over, the Admin agent says sorry, you missed today's awards.
+const SHOW_START_MINUTE = 22 * 60; // 10:00 PM IST, in minutes after midnight
+const AWARD_STRIDE = 7; // coprime with 15: every agent gets a turn in each cycle
+// Bonus in thousands of tokens, growing with the award: 1K a day, 5K a week, and so on.
+const AWARD_PERIODS = [
+  { id: "day", label: "Employee of the day", offset: 0, bonus: 1 },
+  { id: "week", label: "Employee of the week", offset: 3, bonus: 5 },
+  { id: "month", label: "Employee of the month", offset: 6, bonus: 20 },
+  { id: "quarter", label: "Employee of the quarter", offset: 9, bonus: 50 },
+  { id: "year", label: "Employee of the year", offset: 12, bonus: 100 },
+];
+const AWARD_REASONS = {
+  cop: "keeping every question safe at the gate",
+  listener: "writing down every spoken question, word for word",
+  postman: "delivering every question on time",
+  brother: "answering visitors from Priyojit's resume, with sources",
+  sister: "answering visitors from Priyojit's resume, with sources",
+  coder: "building and fixing the site",
+  tester: "catching bugs before any visitor did",
+  certifier: "keeping every certificate in order",
+  zoomer: "making the small print easy to read",
+  shrinker: "fitting everything back on the screen",
+  stylist: "keeping every page easy on the eyes",
+  counter: "counting every single visitor",
+  "feedback-he": "listening to every thumbs up and thumbs down",
+  "feedback-she": "listening to every thumbs up and thumbs down",
+  bouncer: "guarding the door, always politely",
+};
+
+// IST clock: a Date shifted by +5:30, read with the getUTC* methods.
+function istClock(now = Date.now()) {
+  const shifted = new Date(now + 330 * 60000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth();
+  const date = shifted.getUTCDate();
+  const tomorrow = new Date(Date.UTC(year, month, date + 1));
+  return {
+    year,
+    month,
+    date,
+    weekday: shifted.getUTCDay(), // 0 = Sunday
+    dayIndex: Math.floor(shifted.getTime() / 86400000),
+    minute: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+    lastOfMonth: tomorrow.getUTCMonth() !== month,
+  };
+}
+
+function periodIndex(periodId, clock) {
+  if (periodId === "day") return clock.dayIndex;
+  if (periodId === "week") return Math.floor((clock.dayIndex + 3) / 7); // weeks start on Monday
+  if (periodId === "month") return clock.year * 12 + clock.month;
+  if (periodId === "quarter") return clock.year * 4 + Math.floor(clock.month / 3);
+  return clock.year;
+}
+
+// Is tonight the last night of this period (so its award is presented tonight)?
+function presentedTonight(periodId, clock) {
+  if (periodId === "day") return true;
+  if (periodId === "week") return clock.weekday === 0;
+  if (periodId === "month") return clock.lastOfMonth;
+  if (periodId === "quarter") return clock.lastOfMonth && clock.month % 3 === 2;
+  return clock.lastOfMonth && clock.month === 11;
+}
+
+// Tonight's awards in presentation order: one minute each from 10 PM IST.
+function tonightsPeriods(clock) {
+  return AWARD_PERIODS.filter((period) => presentedTonight(period.id, clock));
+}
+
+function showPhase(clock) {
+  if (clock.minute < SHOW_START_MINUTE) return "before";
+  if (clock.minute < SHOW_START_MINUTE + tonightsPeriods(clock).length) return "live";
+  return "after";
+}
+
+// Live: which of tonight's awards is on stage this minute (0, 1, ...); else -1.
+function liveSlot(clock) {
+  return showPhase(clock) === "live" ? clock.minute - SHOW_START_MINUTE : -1;
+}
+
+function awardNominees() {
+  return agentFamily().filter((member) => member.id !== "head" && member.id !== "manager");
+}
+
+// The holder of each award right now, and which ones tonight's show presents.
+function currentAwards(now = Date.now()) {
+  const clock = istClock(now);
+  const nominees = awardNominees();
+  const order = tonightsPeriods(clock).map((period) => period.id);
+  // Settled from the year down to the day: an agent already holding a bigger award
+  // is skipped, so honours spread out and the longer awards never shift mid-period.
+  const held = new Set();
+  const awards = [...AWARD_PERIODS].reverse().map((period) => {
+    const tonight = order.includes(period.id);
+    // Given once its own minute of the show has started.
+    const given = tonight && clock.minute >= SHOW_START_MINUTE + order.indexOf(period.id);
+    const index = periodIndex(period.id, clock) - (given ? 0 : 1);
+    let slot = ((index * AWARD_STRIDE + period.offset) % nominees.length + nominees.length) % nominees.length;
+    while (held.has(nominees[slot].id)) slot = (slot + 1) % nominees.length;
+    held.add(nominees[slot].id);
+    return { ...period, winner: nominees[slot], tonight, given, minute: tonight ? order.indexOf(period.id) : -1 };
+  });
+  return awards.reverse();
+}
+
+function awardsHeldBy(memberId, awards = currentAwards()) {
+  return awards.filter((award) => award.winner.id === memberId);
+}
+
+function nextShowTimes(now = Date.now()) {
+  const clock = istClock(now);
+  const daysAhead = clock.minute < SHOW_START_MINUTE ? 0 : 1;
+  const start = new Date(Date.UTC(clock.year, clock.month, clock.date + daysAhead, 16, 30)); // 10 PM IST
+  const local = visitorIsInIndia ? "" : formatLocalReset(start.toISOString());
+  return { start, local, when: daysAhead ? "tomorrow" : "tonight" };
+}
+
+// "Today's awards: the employee of the day at 10:00 PM IST and the employee of the
+// week at 10:01 PM IST." The Admin agent says it in the advert and opening the show.
+function todaysAwardsLine(clock) {
+  const parts = tonightsPeriods(clock).map((period, minute) => `the ${period.label.toLowerCase()} at 10:0${minute} PM IST`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `Today's awards: ${list}.`;
+}
+
+function awardWinnerLine(award) {
+  const member = award.winner;
+  return `${member.name}, the ${member.role.toLowerCase()}, for ${AWARD_REASONS[member.id] || "outstanding work"}`;
+}
+
+const ADMIN_MISSED_LINE = "Sorry, you missed today's awards. Please do visit tomorrow at 10 PM IST!";
+
+function awardsAdvert(now = Date.now()) {
+  const clock = istClock(now);
+  const phase = showPhase(clock);
+  const { local, when } = nextShowTimes(now);
+  const localNote = local ? ` (${local} your time)` : "";
+  if (phase === "live") {
+    const onStage = tonightsPeriods(clock)[liveSlot(clock)];
+    const left = tonightsPeriods(clock).length - liveSlot(clock);
+    return `We're live! Presenting the ${onStage.label.toLowerCase()} right now, ` +
+      `${left > 1 ? `${left} awards to go, one a minute` : "the last award of the night"}. ` +
+      `Priyojit sir has helped us organise this, so we are doing it. ${todaysAwardsLine(clock)} Come and watch!`;
+  }
+  if (phase === "after") {
+    return `${ADMIN_MISSED_LINE.replace("tomorrow at 10 PM IST", `tomorrow at 10 PM IST${localNote}`)} ` +
+      `The winners are on the board below.`;
+  }
+  return "Every night I name the employee of the day, with a 1K-token bonus, and on the last night of " +
+    "each week, month, quarter and year, the employee of that period too (5K, 20K, 50K and 100K tokens). " +
+    "Priyojit sir has helped us " +
+    `organise this, so we are doing it. Please come ${when} at 10 PM IST${localNote} for the full show, ` +
+    `one award a minute! ${todaysAwardsLine(clock)}`;
+}
+
+const awardsSign = document.querySelector("#awards-sign");
+const awardsAdvertText = document.querySelector("#awards-advert");
+const awardsBoard = document.querySelector("#awards-board");
+const awardsWatch = document.querySelector("#awards-watch");
+const awardsShow = document.querySelector("#awards-show");
+const showStage = document.querySelector("#show-stage");
+const showCaption = document.querySelector("#show-caption");
+let lastShowPhase = "";
+
+function renderAwards() {
+  const now = Date.now();
+  const phase = showPhase(istClock(now));
+  if (awardsSign) {
+    awardsSign.textContent = phase === "live" ? "🎬 Agent Awards: live now!"
+      : phase === "after" ? "🏆 Agent Awards · tomorrow 10 PM IST" : "🏆 Agent Awards · 10 PM IST";
+    awardsSign.classList.toggle("is-live", phase === "live");
+  }
+  if (!awardsBoard) return;
+  awardsAdvertText.replaceChildren(el("b", "", "Admin agent: "), document.createTextNode(awardsAdvert(now)));
+  awardsWatch.hidden = phase !== "live";
+  awardsBoard.replaceChildren(...currentAwards(now).map((award) => {
+    const item = el("li", `awards-item awards-${award.id}`);
+    const figure = el("span", "awards-figure");
+    const cartoon = cartoonFigure(award.winner.kind);
+    if (award.winner.kind === "agent" || award.winner.kind === "feedback") cartoon.classList.toggle("is-female", award.winner.female);
+    cartoon.classList.add("is-pinned");
+    figure.append(cartoon);
+    const text = el("span", "awards-text");
+    const pending = award.tonight && !award.given;
+    const holder = `${awardWinnerLine(award)} · +${award.bonus}K tokens`;
+    text.append(
+      el("strong", "", award.label),
+      el("span", "", pending ? `Reigning: ${holder}` : holder),
+    );
+    if (pending) text.append(el("em", "awards-next", `New winner tonight at 10:0${award.minute} PM IST`));
+    item.append(figure, text);
+    return item;
+  }));
+}
+
+// The show: the Admin agent hosts, and each minute one winner steps up to the podium
+// for a trophy and the bonus. Captions are read in the manager's voice when sound is
+// on. Opened mid-show, it starts with the award of the current minute.
+let showRun = 0;
+let showSlotPlayed = -1;
+
+function showSegment(slot, now = Date.now()) {
+  const clock = istClock(now);
+  const order = tonightsPeriods(clock);
+  const award = currentAwards(now).find((item) => item.id === order[slot]?.id);
+  if (!award) return [];
+  const lines = slot === 0
+    ? [{ text: "Good evening, everyone, and welcome to the Agent Awards! Priyojit sir has helped us organise this, so we are doing it." },
+      { text: todaysAwardsLine(clock) }]
+    : [{ text: "Welcome back to the Agent Awards! On to the next award." }];
+  lines.push({ text: `And the ${award.label.toLowerCase()} is…`, drumroll: true });
+  lines.push({ text: `${awardWinnerLine(award)}! Here's your trophy and a ${award.bonus}K-token bonus.`, winner: award.winner, bonus: award.bonus });
+  lines.push(slot === order.length - 1
+    ? { text: "That's all for tonight! Congratulations to every winner, and thank you all for a great day of work. See you tomorrow at 10 PM IST!" }
+    : { text: `Stay with us: the ${order[slot + 1].label.toLowerCase()} is next, at 10:0${slot + 1} PM IST.` });
+  return lines;
+}
+
+function stageWinner(member) {
+  const slot = showStage.querySelector(".show-winner");
+  if (!member) { slot.replaceChildren(); showStage.classList.remove("has-winner"); return; }
+  const cartoon = cartoonFigure(member.kind);
+  if (member.kind === "agent" || member.kind === "feedback") cartoon.classList.toggle("is-female", member.female);
+  cartoon.classList.add("is-pinned");
+  slot.replaceChildren(cartoon);
+  showStage.classList.remove("has-winner");
+  void showStage.offsetWidth; // restart the walk-in and confetti
+  showStage.classList.add("has-winner");
+}
+
+function playShowSlot(slot) {
+  showRun += 1;
+  const run = showRun;
+  showSlotPlayed = slot;
+  const lines = showSegment(slot);
+  const manager = agentFamily().find((member) => member.id === "manager");
+  stageWinner(null);
+  const step = (index) => {
+    if (run !== showRun || !awardsShow.open || index >= lines.length) return;
+    const line = lines[index];
+    showCaption.replaceChildren(el("b", "", "Admin agent: "), document.createTextNode(line.text));
+    showStage.classList.toggle("is-drumroll", Boolean(line.drumroll));
+    if (line.winner) {
+      showStage.querySelector(".show-bonus").textContent = `+${line.bonus}K tokens`;
+      stageWinner(line.winner);
+    }
+    if (line.drumroll) playSfx("drag");
+    // Next line when the speech ends, or after a reading-time fallback: some
+    // browsers never report the end of speech, and the show must not stall.
+    let advanced = false;
+    const advance = (pause) => {
+      if (advanced) return;
+      advanced = true;
+      setTimeout(() => step(index + 1), pause);
+    };
+    const readingTime = Math.max(line.winner ? 4200 : 3000, line.text.length * 70);
+    if (sound.enabled && manager) {
+      stopSpeech();
+      familySay({ ...manager, says: line.text }, 1, () => advance(line.drumroll ? 900 : 1400));
+      setTimeout(() => advance(0), readingTime + 4000);
+    } else {
+      setTimeout(() => advance(0), readingTime);
+    }
+  };
+  step(0);
+}
+
+function playAwardsShow() {
+  if (!awardsShow) return;
+  const slot = liveSlot(istClock());
+  if (slot < 0) { openAwards(); return; }
+  const host = showStage.querySelector(".show-host");
+  if (!host.firstChild) host.append(cartoonFigure("manager"));
+  if (typeof awardsShow.showModal === "function") awardsShow.showModal();
+  else awardsShow.setAttribute("open", "");
+  playShowSlot(slot);
+}
+
+function closeAwardsShow() {
+  showRun += 1;
+  stopSpeech();
+  if (awardsShow?.open) awardsShow.close();
+}
+
+function openAwards() {
+  const phase = showPhase(istClock());
+  if (phase === "live") { playAwardsShow(); return; }
+  openFamily();
+  document.querySelector("#agent-awards")?.scrollIntoView({ block: "start" });
+  if (phase === "after") doorSays(ADMIN_MISSED_LINE, "manager");
+}
+
+awardsSign?.addEventListener("click", openAwards);
+awardsWatch?.addEventListener("click", playAwardsShow);
+document.querySelector("#awards-show-close")?.addEventListener("click", closeAwardsShow);
+awardsShow?.addEventListener("close", () => { showRun += 1; stopSpeech(); });
+awardsShow?.addEventListener("click", (event) => { if (event.target === awardsShow) closeAwardsShow(); });
+document.querySelector(".awards-host-figure")?.append(cartoonFigure("manager"));
+
+// Keep the sign and the board in step with the clock; at 10 PM IST the Admin agent
+// announces the show from the door, and at 10:01 PM IST the show is over.
+function tickAwards() {
+  const clock = istClock();
+  const phase = showPhase(clock);
+  // A new minute of the show: the next award comes on stage.
+  const slot = liveSlot(clock);
+  if (awardsShow?.open && slot >= 0 && slot !== showSlotPlayed) playShowSlot(slot);
+  if (awardsShow?.open && phase === "after" && showSlotPlayed >= 0) showSlotPlayed = -1; // let the last award finish
+  if (phase !== lastShowPhase || slot >= 0) {
+    if (lastShowPhase === "before" && phase === "live") {
+      doorSays("The Agent Awards are starting now! Tap the 🎬 sign to watch the show.", "manager");
+    }
+    if (lastShowPhase === "live" && phase === "after" && familyDialog.open) doorSays(ADMIN_MISSED_LINE, "manager");
+    lastShowPhase = phase;
+    renderAwards();
+    if (familyDialog.open) renderFamily();
+  }
+}
+renderAwards();
+lastShowPhase = showPhase(istClock());
+setInterval(tickAwards, 5000);
 
 // ---- Agent team scenes: the coder at the laptop, the tester checking, Bruno on guard --
 document.querySelectorAll("[data-agent-figure]").forEach((slot) => {

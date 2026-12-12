@@ -280,3 +280,48 @@ def test_every_family_member_has_a_fair_salary() -> None:
     assert pay["brother"] == pay["sister"] and pay["feedback-he"] == pay["feedback-she"]
     assert pay["zoomer"] == pay["shrinker"]
     assert "Paid ${member.pay}K tokens" in SCRIPT and "family-pay" in SCRIPT
+
+
+def test_agent_awards_rotate_fairly_one_award_a_minute_from_10_pm_ist() -> None:
+    from math import gcd
+
+    awards = SCRIPT[SCRIPT.index("// ---- The Agent Awards") : SCRIPT.index("// ---- Agent team scenes")]
+    # Bonus grows with the award: 1K a day, 5K a week, 20K a month, 50K a quarter, 100K a year.
+    bonuses = dict(re.findall(r'id: "(day|week|month|quarter|year)".*?bonus: (\d+) }', awards))
+    assert bonuses == {"day": "1", "week": "5", "month": "20", "quarter": "50", "year": "100"}
+    assert "const SHOW_START_MINUTE = 22 * 60;" in awards  # 10 PM IST
+    # One award a minute: the show lasts as many minutes as tonight's awards.
+    assert "SHOW_START_MINUTE + tonightsPeriods(clock).length" in awards
+    for label in ("day", "week", "month", "quarter", "year"):
+        assert f'"Employee of the {label}"' in awards
+    # Fair rotation through the 15 agents: Priyojit and the manager (who presents) never win.
+    assert 'member.id !== "head" && member.id !== "manager"' in awards
+    stride = int(re.search(r"const AWARD_STRIDE = (\d+);", awards).group(1))
+    assert gcd(stride, 15) == 1  # every agent gets a turn in each cycle
+    # The Admin agent's lines: the advert, today's awards, and the missed show.
+    assert "Priyojit sir has helped us organise this, so we are doing it." in awards
+    assert "Today's awards: ${list}." in awards
+    assert "Sorry, you missed today's awards. Please do visit tomorrow at 10 PM IST!" in awards
+    assert 'doorSays(ADMIN_MISSED_LINE, "manager")' in awards
+    # Winners get the bonus on their pay line and a badge on their card.
+    assert "award bonus" in SCRIPT and "family-award" in SCRIPT
+    assert "innerHTML" not in awards
+
+
+def test_awards_markup_and_mobile_styles() -> None:
+    page = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+    for anchor in ('id="awards-sign"', 'id="agent-awards"', 'id="awards-board"', 'id="awards-show"', 'id="show-caption"'):
+        assert anchor in page
+    assert 'role="status" aria-live="polite"' in page[page.index('id="awards-show"') :]
+    assert ".awards-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));" in STYLES
+    assert "@media (prefers-reduced-motion: reduce)" in STYLES[STYLES.index(".awards-sign {") :]
+
+
+def test_the_door_never_says_they_are_working_while_the_team_is_asleep() -> None:
+    door = SCRIPT[SCRIPT.index("function syncAgentDoor(") : SCRIPT.index("// ---- The Agent Awards")]
+    # A knock with the chat open: Bruno while asleep, the working peep only when awake.
+    assert "else if (teamAsleep()) doorAsleep();\n    else peepAndGuard();" in door
+    assert "they're tired and fast asleep" in door
+    # Falling asleep cancels a working peep still on screen and fixes the label.
+    assert "settleDoorAsleep();" in SCRIPT[SCRIPT.index("function setChatbotAvailable(") :]
+    assert "the team is asleep until" in door

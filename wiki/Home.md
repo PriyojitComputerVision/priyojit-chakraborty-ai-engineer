@@ -32,7 +32,8 @@ citations.
 - **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
   reads answers aloud, splits multi-part questions, and is started by a traffic
   policeman "agent harness". A postman delivers queued questions, a fever shows
-  failures, and an "agent family" door introduces the whole team (17 members: Priyojit,
+  failures, and an "agent family" door (with a nightly 🏆 Agent Awards show at 10 PM IST, see
+  [Assistant behaviour](Assistant-Behaviour#the-agent-awards)) introduces the whole team (17 members: Priyojit,
   the Admin agent as manager below him, then the rest, including Tilly the
   visitor counter, who reports how many people have visited; the same count is
   shown under the hero and in the footer; and Felix and Fern, the feedback agents),
