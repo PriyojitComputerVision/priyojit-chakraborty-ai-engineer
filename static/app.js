@@ -1061,6 +1061,7 @@ function setChatbotAvailable(available, message) {
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   document.documentElement.classList.add("assistant-asleep");
   if (typeof lockChatDoor === "function") lockChatDoor();
+  if (typeof settleDoorAsleep === "function") settleDoorAsleep();
   if (bedtimeShown) return;
   bedtimeShown = true;
   if (typeof wakeNudge === "function") wakeNudge();
@@ -4086,7 +4087,45 @@ function syncAgentDoor(chatOpen) {
   if (!chatOpen) agentDoor.classList.remove("is-peeking", "has-dnd", "is-shut", "is-guarded", "is-nudged");
   agentDoorButton.setAttribute(
     "aria-label",
-    chatOpen ? "Agent family: knock on the door (they're working on your chat)" : "Agent family: open the door and meet the team",
+    teamAsleep() ? `Agent family: the team is asleep until ${wakeTimes().ist}`
+      : chatOpen ? "Agent family: knock on the door (they're working on your chat)" : "Agent family: open the door and meet the team",
+  );
+}
+
+// The day's calls are used up: the team has gone to bed (the bedtime scene).
+function teamAsleep() {
+  return document.documentElement.classList.contains("assistant-asleep");
+}
+
+// Asleep, nobody is "busy working on your chat": a peep still playing is cancelled
+// and the door settles shut with Bruno on guard.
+function settleDoorAsleep() {
+  if (!agentDoor) return;
+  clearDoorTimers();
+  agentDoor.classList.remove("is-peeking", "has-dnd");
+  if (agentDoorBubble.dataset.speaker === "brother" || agentDoorBubble.dataset.speaker === "sister") {
+    agentDoorBubble.hidden = true;
+    stopSpeech();
+  }
+  if (agentDoor.classList.contains("is-ajar")) agentDoor.classList.add("is-shut", "is-guarded");
+  syncDoorLabel();
+}
+
+function syncDoorLabel() {
+  agentDoorButton?.setAttribute(
+    "aria-label",
+    teamAsleep() ? `Agent family: the team is asleep until ${wakeTimes().ist}` : "Agent family: open the door and meet the team",
+  );
+}
+
+// A knock while they sleep: Bruno answers, never a peeping agent.
+function doorAsleep() {
+  const { ist, local } = wakeTimes();
+  agentDoor.classList.add("is-shut", "is-guarded", "is-nudged");
+  doorLater(600, () => agentDoor.classList.remove("is-nudged"));
+  doorSays(
+    `Shh… sorry, they're tired and fast asleep: their work is over for today. Please come back after ${ist}${local ? ` (${local} your time)` : ""}.`,
+    "bouncer",
   );
 }
 
@@ -4116,8 +4155,9 @@ if (agentDoor) {
   const launcherBouncer = document.querySelector(".chat-launcher-bouncer");
   if (launcherBouncer) launcherBouncer.append(cartoonFigure("bouncer"));
   agentDoorButton.addEventListener("click", () => {
-    if (document.documentElement.classList.contains("chat-is-open")) peepAndGuard();
-    else openFamily();
+    if (!document.documentElement.classList.contains("chat-is-open")) openFamily();
+    else if (teamAsleep()) doorAsleep();
+    else peepAndGuard();
   });
   syncAgentDoor(!chatWidget.hidden);
   if (document.documentElement.classList.contains("assistant-asleep")) lockChatDoor();

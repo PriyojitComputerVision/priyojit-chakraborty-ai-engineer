@@ -315,3 +315,13 @@ def test_awards_markup_and_mobile_styles() -> None:
     assert 'role="status" aria-live="polite"' in page[page.index('id="awards-show"') :]
     assert ".awards-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));" in STYLES
     assert "@media (prefers-reduced-motion: reduce)" in STYLES[STYLES.index(".awards-sign {") :]
+
+
+def test_the_door_never_says_they_are_working_while_the_team_is_asleep() -> None:
+    door = SCRIPT[SCRIPT.index("function syncAgentDoor(") : SCRIPT.index("// ---- The Agent Awards")]
+    # A knock with the chat open: Bruno while asleep, the working peep only when awake.
+    assert "else if (teamAsleep()) doorAsleep();\n    else peepAndGuard();" in door
+    assert "they're tired and fast asleep" in door
+    # Falling asleep cancels a working peep still on screen and fixes the label.
+    assert "settleDoorAsleep();" in SCRIPT[SCRIPT.index("function setChatbotAvailable(") :]
+    assert "the team is asleep until" in door
