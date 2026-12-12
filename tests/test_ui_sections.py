@@ -128,3 +128,12 @@ def test_back_to_top_button_shows_after_scrolling_and_hides_with_the_chat() -> N
     assert 'window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })' in SCRIPT
     assert ".back-to-top.is-visible" in STYLES
     assert "html.chat-is-open .back-to-top" in STYLES
+
+
+def test_footer_shows_the_photo_instead_of_the_pc_wordmark() -> None:
+    footer = HTML[HTML.index('<footer class="site-footer'):HTML.index("</footer>")]
+    assert 'class="wordmark wordmark-photo"' in footer
+    assert 'src="/static/photo-192.jpg"' in footer and 'alt=""' in footer
+    assert "aria-label=" in footer
+    assert "PC<span>.</span>" not in HTML
+    assert ".site-footer .wordmark-photo img" in STYLES
