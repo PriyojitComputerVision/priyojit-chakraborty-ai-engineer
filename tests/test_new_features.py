@@ -546,3 +546,20 @@ def test_certificate_sync_skips_when_the_pdf_is_missing(tmp_path: Path) -> None:
     from app.certificates import sync_extracted_certificates
 
     assert sync_extracted_certificates(Settings(resume_pdf_path=tmp_path / "absent.pdf")) == 0
+
+
+def test_contacts_in_answers_are_clickable() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "function appendTextWithContacts(" in script
+    assert "return `mailto:${email[1]}`;" in script
+    assert 'return `tel:${phone[1].replace(/[ -]/g, "")}`;' in script
+    # Plain text, bold text and the text after the last match all get contact links.
+    assert script.count("appendTextWithContacts(") >= 4
+
+
+def test_voice_never_says_a_link_and_keeps_pauses() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert ', "a link")' not in script  # web addresses were replaced by the words "a link"
+    assert "speak(spokenText(content), speechButton)" in script
+    assert "function spokenText(content)" in script
+    assert ".replace(SPEECH_PHONE," in script and ".replace(SPEECH_EMAIL," in script

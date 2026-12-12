@@ -66,7 +66,14 @@ and personal details never make it into the summary.
   overlapping ones joined into one highlight), scrolled to the one clicked.
   `[S1][S2]` back to back is one link.
 - **Contact details:** emails and phone numbers are never redacted; asked how to
-  reach Priyojit, the assistant gives the details on his resume in full.
+  reach Priyojit, the assistant gives the details on his resume in full. In the
+  chat, the copied answer and the PDF they are links: an email opens the mail
+  app (`mailto:`), a phone number dials (`tel:`), and a LinkedIn or GitHub
+  address opens the profile. Citation ↗ links stay in the chat.
+- **Voice:** the Listen button reads the answer's text with its line breaks, so
+  each paragraph and bullet gets a pause. Web addresses are never read out (a
+  LinkedIn or GitHub address is said as "LinkedIn" / "GitHub"), emails are read
+  as "name at gmail dot com", and phone numbers digit by digit.
 - **Evaluation metrics:** questions about MRR, Precision@K, Recall@K, context
   relevancy, faithfulness and groundedness are answered from a stored note (`[P6]`).
 - **Voice choice:** the device's own voices (free, no service). Natural voices are

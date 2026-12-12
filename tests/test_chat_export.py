@@ -145,3 +145,25 @@ def test_export_is_same_origin_only() -> None:
         headers={"Sec-Fetch-Site": "cross-site"},
     )
     assert response.status_code == 403
+
+
+def test_contact_details_are_clickable_in_the_pdf() -> None:
+    text = (
+        "- **Email:** jane.doe@example.com [S1]\n"
+        "- **Phone:** +91 98765 43210 [S1]\n"
+        "- **LinkedIn:** linkedin.com/in/jane-doe [S1]\n"
+        "- **Mail me:** [write](mailto:jane.doe@example.com), [call](tel:+91 98765 43210)."
+    )
+    data = build_chat_pdf(_export(text, [{"id": "S1", "page": 1}]), BASE)
+    links = _links(data)
+    assert "mailto:jane.doe@example.com" in links
+    assert "tel:+919876543210" in links
+    assert "https://linkedin.com/in/jane-doe" in links
+    page = PdfReader(io.BytesIO(data)).pages[0].extract_text()
+    assert "jane.doe@example.com" in page and "+91 98765 43210" in page
+
+
+def test_years_and_short_numbers_are_not_phone_links() -> None:
+    text = "Worked 2019-2021 and Feb 2024 - Oct 2026, 5.5 years, 10,000 users, id v1234567890."
+    links = _links(build_chat_pdf(_export(text), BASE))
+    assert not any(link.startswith("tel:") for link in links)

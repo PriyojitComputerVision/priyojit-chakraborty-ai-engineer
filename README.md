@@ -157,6 +157,10 @@ assistant questions that it answers with page-level citations.
   and "AI can make mistakes" in the footer. Citations are left out (their viewer
   links expire); a note asks the reader to look at the resume and links to it.
   **Copy** on an answer does the same: no citations, the note and the resume link.
+- **Clickable contacts and natural voice:** emails (`mailto:`), phone numbers
+  (`tel:`) and LinkedIn/GitHub addresses in answers are links in the chat, the
+  copied text and the PDF. The voice reads emails and phone numbers naturally,
+  pauses between bullets, and never reads out web addresses.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.

@@ -109,10 +109,43 @@ _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)$")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
 
+# Contact details become links in the PDF too: mailto: for an email, tel: for
+# a phone number (10-15 digits), https for a bare web address.
+_CONTACT = re.compile(
+    r"(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
+    r"|(?<![\w.])(?P<phone>\+?\d(?:[ -]?\d){9,14})(?!\d)"
+    r"|(?P<url>(?:https://|www\.)[^\s<>()\]]+|(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)/[^\s<>()\]]*)",
+    re.IGNORECASE,
+)
+
+
+def _autolink(text: str) -> str:
+    """Plain answer text (already escaped) with contact details as links."""
+
+    def link(match: re.Match[str]) -> str:
+        value = match.group(0)
+        trailing = re.search(r"[.,;:!?]+$", value)
+        tail = trailing.group(0) if trailing else ""
+        value = value[: len(value) - len(tail)]
+        if match.group("email"):
+            href = f"mailto:{value}"
+        elif match.group("phone"):
+            href = "tel:" + re.sub(r"[ -]", "", value)
+        else:
+            href = value if value.lower().startswith("https://") else f"https://{value}"
+        return f"[{value}]({href}){tail}"
+
+    return _CONTACT.sub(link, text)
+
+
 def _safe_link(url: str, base_url: str) -> str | None:
-    """Absolute https links and links on this site only."""
+    """Absolute https links, links on this site, and mailto:/tel: contacts only."""
     if url.startswith("/") and not url.startswith("//"):
         return f"{base_url}{url}"
+    if re.fullmatch(r"mailto:[\w.+-]+@[\w-]+(?:\.[\w-]+)+", url, re.IGNORECASE):
+        return url
+    if re.fullmatch(r"tel:\+?[\d -]{10,20}", url, re.IGNORECASE):
+        return "tel:" + re.sub(r"[ -]", "", url[4:])
     parsed = urlparse(url)
     if parsed.scheme == "https" and parsed.netloc:
         return url
@@ -134,12 +167,12 @@ def _line_markdown(line: str, base_url: str) -> str:
     pieces: list[str] = []
     position = 0
     for match in _MARKDOWN_LINK.finditer(line):
-        pieces.append(_escape(line[position : match.start()]))
+        pieces.append(_autolink(_escape(line[position : match.start()])))
         label, url = match.group(1), _safe_link(match.group(2), base_url)
         label = _escape(label.replace("[", "(").replace("]", ")"))
         pieces.append(f"[{label}]({url})" if url else label)
         position = match.end()
-    pieces.append(_escape(line[position:]))
+    pieces.append(_autolink(_escape(line[position:])))
     return "".join(pieces)
 
 
