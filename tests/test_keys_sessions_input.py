@@ -177,7 +177,7 @@ def test_daily_usage_counts_pool_requests_and_resets_at_utc_midnight(
 # --- dynamic session allowance and session ids --------------------------------
 
 
-@pytest.mark.parametrize(("remaining", "allowance"), [(150, 10), (12, 6), (4, 2), (1, 1), (0, 1)])
+@pytest.mark.parametrize(("remaining", "allowance"), [(150, 10), (12, 6), (4, 2), (1, 1), (0, 0)])
 def test_new_session_allowance_follows_the_days_remaining_requests(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, remaining: int, allowance: int
 ) -> None:
