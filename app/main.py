@@ -122,6 +122,7 @@ PROFILE_FAQ_STEP = (
 )
 from app.guardrails import (
     BLOCKED_INPUT_ANSWER,  # noqa: F401  (re-exported for tests)
+    MAX_QUOTE,
     NO_LETTERS_MESSAGE,
     PROFILE_NOTE_FOOTER,
     TOOL_SOURCE_PATTERN,
@@ -225,11 +226,12 @@ class ChatRequest(BaseModel):
 
 
 class CitationSource(BaseModel):
-    id: str = Field(pattern=r"^S[1-5]$")
+    # S1..S99: a multi-part question gets TOP_K + (parts - 1) passages.
+    id: str = Field(pattern=r"^S[1-9]\d?$")
     page: int = Field(ge=1)
     url: str = Field(pattern=r"^/api/resume/page/[1-9]\d*$")
     # The cited resume passage, so the viewer can find and highlight it.
-    quote: str = Field(default="", max_length=600)
+    quote: str = Field(default="", max_length=MAX_QUOTE)
 
 
 class AgentStep(BaseModel):

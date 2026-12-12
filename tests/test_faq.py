@@ -422,3 +422,37 @@ def test_project_and_other_questions_are_not_taken_by_domains(question: str) -> 
     from app.faq import DOMAINS_FAQ
 
     assert find_faq(question) is not DOMAINS_FAQ
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What is MRR?",
+        "does he know mean reciprocal rank",
+        "explain precision@k and recall@k",
+        "precision at k",
+        "what is context relevancy",
+        "what is faithfulness in RAG",
+        "how do you measure groundedness",
+        "how does he evaluate RAG systems",
+        "rag evaluation metrics",
+        "faithfulnes",  # misspelled
+        "groundednes",
+    ],
+)
+def test_evaluation_metric_questions_get_the_metrics_note(question: str) -> None:
+    from app.faq import EVALUATION_METRICS_FAQ
+
+    assert find_faq(question) is EVALUATION_METRICS_FAQ
+
+
+def test_metrics_note_explains_every_metric_and_is_in_the_prompt() -> None:
+    from app.agent import load_resume_system_prompt
+    from app.faq import EVALUATION_METRICS_FAQ, PROFILE_NOTE_IDS
+
+    assert not EVALUATION_METRICS_FAQ.from_resume
+    for metric in ("Precision@K", "Recall@K", "MRR", "Context relevancy", "Faithfulness", "Groundedness"):
+        assert metric in EVALUATION_METRICS_FAQ.answer
+    note_id = next(key for key, item in PROFILE_NOTE_IDS.items() if item is EVALUATION_METRICS_FAQ)
+    assert note_id == "P6"  # added last: earlier note ids are unchanged
+    assert f"[{note_id}] Q: {EVALUATION_METRICS_FAQ.question}" in load_resume_system_prompt()

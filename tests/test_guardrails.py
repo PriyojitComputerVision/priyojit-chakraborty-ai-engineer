@@ -5,17 +5,37 @@ from app.guardrails import (
 )
 
 
-def test_sensitive_input_is_redacted_before_embedding_or_agent_memory() -> None:
+def test_card_numbers_are_redacted_but_emails_and_phone_numbers_are_kept() -> None:
     text = "Email alex@example.com, card 4111 1111 1111 1111, phone +91 9674247828"
 
     redacted = redact_sensitive_text(text)
 
-    assert "alex@example.com" not in redacted
     assert "4111 1111 1111 1111" not in redacted
-    assert "9674247828" not in redacted
-    assert "[REDACTED EMAIL]" in redacted
     assert "[REDACTED CREDIT CARD]" in redacted
-    assert "[REDACTED PHONE]" in redacted
+    assert "alex@example.com" in redacted
+    assert "+91 9674247828" in redacted
+    assert "REDACTED EMAIL" not in redacted and "REDACTED PHONE" not in redacted
+
+
+def test_long_phone_numbers_are_not_mistaken_for_cards() -> None:
+    # 13-15 digits with a country code, or failing the Luhn check, are kept.
+    for phone in ("+91 033 2456 7890", "+1-212-555-0199-12", "0091 98765 43210 9"):
+        assert redact_sensitive_text(f"Call {phone}") == f"Call {phone}"
+
+
+def test_contact_details_in_answers_and_quotes_are_kept() -> None:
+    answer, sources = enforce_resume_citations(
+        "Reach him at alex@example.com or +91 9674247828 [S1].",
+        [
+            (
+                "[S1] [Resume page 1]\n<resume_passage>\nalex@example.com | +91 9674247828"
+                "\n</resume_passage>"
+            )
+        ],
+    )
+
+    assert "alex@example.com" in answer and "+91 9674247828" in answer
+    assert sources[0]["quote"] == "alex@example.com | +91 9674247828"
 
 
 def test_citations_must_map_to_retrieved_source_ids() -> None:

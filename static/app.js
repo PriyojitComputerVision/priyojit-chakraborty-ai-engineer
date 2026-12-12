@@ -700,8 +700,9 @@ function chatTranscript() {
       const saved = transcriptData.get(message);
       const content = message.querySelector(".message-content, p");
       const text = (saved ? saved.text : content ? content.textContent : "").trim().slice(0, 6000);
-      const sources = saved ? saved.sources.map(({ id, page, quote }) => ({ id, page, quote: (quote || "").slice(0, 600) })) : [];
-      return { role, text, sources };
+      // No sources: the PDF leaves citations out (their links expire) and
+      // points to the resume instead.
+      return { role, text };
     })
     .filter((message) => message.text)
     .slice(-80);
@@ -1013,40 +1014,65 @@ function safeExternalUrl(raw) {
 
 // Citation links always point at this site's own page route, rebuilt from the
 // page number instead of trusting a URL from the response.
-// Citations open the built-in PDF viewer at the cited page; `q` is the text to
-// find and highlight there: the retrieved passage when the server sent one,
-// otherwise the sentence the citation is attached to (matched fuzzily).
-function citationPath(source, claim = "") {
+// Citations open the built-in PDF viewer at the cited page and highlight the
+// cited text: the whole retrieved passage when the server sent one, otherwise
+// the sentence the citation is attached to (matched fuzzily). It is one
+// document, so every link highlights all the passages the answer cites at once,
+// on whichever pages they are, and opens at the one clicked ("[S1][S2]" back to
+// back is one link). The passages go in the URL fragment (#p=..&q=..), which is
+// never sent to the server, so long passages cannot make the request too large.
+const MAX_QUOTE_CHARS = 2000;
+
+const validPage = (source) => {
   const page = Number(source.page);
-  if (!(Number.isInteger(page) && page >= 1 && page <= 999)) return null;
-  const params = new URLSearchParams({ page: String(page) });
-  const quote = typeof source.quote === "string" && source.quote.trim() ? source.quote : claim;
-  const text = quote.replace(/[*`_#>]/g, " ").replace(/\[S\d+\]/g, " ").replace(/\s+/g, " ").trim();
-  if (text) params.set("q", text.slice(0, 400));
-  return `/resume/viewer?${params}`;
+  return Number.isInteger(page) && page >= 1 && page <= 999;
+};
+
+function citationPath(clicked, claim = "", others = []) {
+  const first = clicked.filter(validPage);
+  if (!first.length) return null;
+  const clean = (value) => value.replace(/[*`_#>]/g, " ").replace(/\[[SP]\d+\]/g, " ").replace(/\s+/g, " ").trim();
+  const hash = new URLSearchParams();
+  const seen = new Set();
+  const add = (source, fallback) => {
+    const quote = typeof source.quote === "string" && source.quote.trim() ? source.quote : fallback;
+    const text = clean(quote).slice(0, MAX_QUOTE_CHARS);
+    if (!text || seen.has(`${source.page}|${text}`)) return;
+    seen.add(`${source.page}|${text}`);
+    hash.append("p", String(source.page));
+    hash.append("q", text);
+  };
+  first.forEach((source) => add(source, claim)); // the clicked passages come first
+  others.filter(validPage).forEach((source) => add(source, "")); // the rest of the answer's
+  const query = new URLSearchParams({ page: String(first[0].page) });
+  return `/resume/viewer?${query}${hash.toString() ? `#${hash}` : ""}`;
 }
 
 function appendInlineMarkdown(container, text, sourceMap) {
-  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
+  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download)\))|((?:\[S\d+\])+)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
   let claimStart = 0; // the claim a citation backs: text since the previous citation
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
     container.append(document.createTextNode(text.slice(cursor, index)));
     if (match[4]) {
-      const sourceId = match[4].slice(1, -1);
-      const source = sourceMap.get(sourceId);
+      // "[S1][S2]": one link, all cited passages highlighted together.
+      const ids = [...new Set(match[4].match(/S\d+/g))];
+      const cited = ids.map((id) => sourceMap.get(id)).filter(Boolean);
       const claim = text.slice(claimStart, index);
       claimStart = index + match[0].length;
-      const path = source ? citationPath(source, claim) : null;
+      const others = [...sourceMap.values()].filter((source) => !ids.includes(source.id));
+      const path = cited.length ? citationPath(cited, claim, others) : null;
       if (path) {
+        const pages = [...new Set(cited.map((source) => source.page))];
+        const pageLabel = `${pages.length > 1 ? "pages" : "page"} ${pages.join(", ")}`;
         const link = document.createElement("a");
         link.className = "citation-link";
         link.href = path;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.title = `${sourceId} · Resume page ${source.page}`;
-        link.setAttribute("aria-label", `Open citation ${sourceId} on resume page ${source.page} in the resume viewer (new tab)`);
+        link.title = `${cited.map((source) => source.id).join(", ")} · Resume ${pageLabel}`;
+        link.setAttribute("aria-label", `Open ${cited.length > 1 ? "citations" : "citation"} ${cited.map((source) => source.id).join(", ")} on resume ${pageLabel} in the resume viewer (new tab)`);
         link.textContent = "↗";
         container.append(link);
       } else {
@@ -1108,9 +1134,14 @@ function normalizeCitations(text) {
 // What each answer said (Markdown + sources), for the chat PDF export.
 const transcriptData = new WeakMap();
 
-// The answer as the chat shows it: HTML (headings, lists, bold, links; citations
-// become "p. N" links to the resume viewer) and plain text with line breaks,
-// "•" bullets and links written out.
+// Copied answers (like the chat PDF) leave citations out: their viewer links
+// expire, so a note points to the resume instead.
+const COPY_SOURCES_NOTE =
+  "Source citations are not included, since their links will expire. For ease, please look at the resume for the details:";
+
+// The answer as the chat shows it: HTML (headings, lists, bold, links) and plain
+// text with line breaks, "•" bullets and links written out. Citations are
+// dropped and the note with the resume link is added at the end.
 function clipboardFormats(content) {
   const escapeHtml = (value) => value.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const inline = (node) => {
@@ -1125,10 +1156,9 @@ function clipboardFormats(content) {
       if (child.nodeType !== Node.ELEMENT_NODE) return;
       const tag = child.tagName.toLowerCase();
       if (tag === "a") {
-        const page = child.classList.contains("citation-link") ? (child.title.match(/page (\d+)/) || [])[1] : null;
-        const label = page ? `p. ${page}` : child.textContent;
-        html += `${page ? " " : ""}<a href="${escapeHtml(child.href)}">${escapeHtml(page ? `[${label}]` : label)}</a>`;
-        plain += page ? ` [${label}]` : `${label} (${child.href})`;
+        if (child.classList.contains("citation-link")) return; // citations are left out
+        html += `<a href="${escapeHtml(child.href)}">${escapeHtml(child.textContent)}</a>`;
+        plain += `${child.textContent} (${child.href})`;
         return;
       }
       const inner = inline(child);
@@ -1164,9 +1194,17 @@ function clipboardFormats(content) {
       plainParts.push(paragraph.plain.trim());
     }
   });
-  const plain = plainParts.filter(Boolean).join("\n\n").replace(/ {2,}/g, " ").replace(/[ \t]+\n/g, "\n").trim();
-  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:11pt;line-height:1.5">${htmlParts.join("").replace(/ {2,}/g, " ")}</div>`;
-  return { html, plain: plain || (content.textContent || "").trim() };
+  // A removed citation can leave "word ." or "word  ," behind.
+  const tidy = (value) => value.replace(/ {2,}/g, " ").replace(/ +([.,;:!?])/g, "$1");
+  const resumeUrl = new URL("/api/resume/download", window.location.origin).href;
+  htmlParts.push(
+    `<p><em>${escapeHtml(COPY_SOURCES_NOTE)} <a href="${escapeHtml(resumeUrl)}">Resume PDF</a></em></p>`,
+  );
+  const body = tidy(plainParts.filter(Boolean).join("\n\n")).replace(/[ \t]+\n/g, "\n").trim()
+    || (content.textContent || "").trim();
+  const plain = `${body}\n\n${COPY_SOURCES_NOTE} ${resumeUrl}`;
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:11pt;line-height:1.5">${tidy(htmlParts.join(""))}</div>`;
+  return { html, plain };
 }
 
 function copyButton(content) {

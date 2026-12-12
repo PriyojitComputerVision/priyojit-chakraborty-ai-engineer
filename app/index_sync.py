@@ -26,16 +26,30 @@ logger = logging.getLogger(__name__)
 _sync_lock = threading.Lock()
 _verified_fingerprint: tuple[str, int, int, str] | None = None
 
+# How the resume is split (app.ingest). Each chunk stores CHUNKING, so changing
+# the size or overlap re-indexes on the next request, like a new PDF does.
+# About a third of a page per chunk: a citation highlights the passage that
+# backs the claim, not half the page. app.retrieval.TOP_K (8) passages give the
+# model about as much text as five 2000-character chunks did.
+CHUNK_SIZE = 1200
+CHUNK_OVERLAP = 200
+CHUNKING = f"{CHUNK_SIZE}/{CHUNK_OVERLAP}"
+
 
 @dataclass(frozen=True)
 class IndexStatus:
     pdf_sha256: str
     indexed_sha256: frozenset[str]
     chunk_count: int
+    indexed_chunking: frozenset[str] = frozenset({CHUNKING})
 
     @property
     def is_current(self) -> bool:
-        return self.chunk_count > 0 and self.indexed_sha256 == {self.pdf_sha256}
+        return (
+            self.chunk_count > 0
+            and self.indexed_sha256 == {self.pdf_sha256}
+            and self.indexed_chunking == {CHUNKING}
+        )
 
 
 def pdf_sha256(path: Path) -> str:
@@ -60,8 +74,8 @@ def read_index_status(settings: Settings) -> IndexStatus:
         rows = (
             guarded_execute(connection, 
                 """
-                SELECT metadata->>'document_sha256', count(*)
-                FROM resume_chunks GROUP BY 1
+                SELECT metadata->>'document_sha256', metadata->>'chunking', count(*)
+                FROM resume_chunks GROUP BY 1, 2
                 """
             ).fetchall()
             if exists and exists[0]
@@ -69,8 +83,10 @@ def read_index_status(settings: Settings) -> IndexStatus:
         )
     return IndexStatus(
         pdf_sha256=pdf_sha256(settings.resume_pdf_path),
-        indexed_sha256=frozenset(digest for digest, _ in rows if digest),
-        chunk_count=sum(count for _, count in rows),
+        indexed_sha256=frozenset(digest for digest, _, _ in rows if digest),
+        chunk_count=sum(count for _, _, count in rows),
+        # Chunks indexed before CHUNKING was stored have none: "" never matches.
+        indexed_chunking=frozenset(chunking or "" for _, chunking, _ in rows),
     )
 
 

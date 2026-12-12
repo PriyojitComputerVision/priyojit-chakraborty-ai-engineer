@@ -12,6 +12,7 @@ from pypdf import PdfReader
 from app.database import initialize_database, replace_resume_chunks
 from app.embeddings import OpenRouterEmbeddings
 from app.guardrails import sanitize_retrieved_text
+from app.index_sync import CHUNK_OVERLAP, CHUNK_SIZE, CHUNKING
 from app.logging_config import configure_logging
 from app.settings import Settings
 from app.sql_guard import maintenance_session
@@ -36,10 +37,11 @@ def read_resume_chunks(pdf_path: Path) -> list[tuple[str, dict[str, int | str]]]
         "source": pdf_path.name,
         "document_sha256": hashlib.sha256(pdf_path.read_bytes()).hexdigest(),
         "page_count": len(reader.pages),
+        "chunking": CHUNKING,
     }
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=2000,
-        chunk_overlap=500,
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
         add_start_index=True,
     )
     chunks: list[tuple[str, dict[str, int | str]]] = []

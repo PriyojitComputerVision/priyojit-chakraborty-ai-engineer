@@ -119,4 +119,4 @@ def test_search_binds_untrusted_query_text_as_sql_parameters(
     assert len(connection.calls) == 2
     for sql, _params in connection.calls:
         assert query not in sql
-    assert connection.calls[1][1] == (query, query, query, 5)
+    assert connection.calls[1][1] == (query, query, query, retrieval_module.TOP_K)

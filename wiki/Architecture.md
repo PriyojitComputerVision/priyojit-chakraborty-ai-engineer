@@ -80,7 +80,8 @@ flowchart TD
 | `app/call_tally.py` | Counts each answer's LLM requests by kind (embedding, model, summary, revision, retry, key switch) |
 | `app/key_pool.py` | Three OpenRouter keys: picks the one with most left, rotates on 429, persists counts |
 | `app/usage_store.py` | `openrouter_key_usage` table: requests per key per UTC day |
-| `app/retrieval.py` | Hybrid search (pgvector cosine + full text, RRF), semantic cache |
+| `app/retrieval.py` | Hybrid search (pgvector cosine + full text, RRF, top 8 passages), semantic cache |
+| `app/index_sync.py` | Chunking (1,200 characters, 200 overlap) and re-indexing when the PDF or the chunking changes |
 | `app/message_queue.py` | FIFO broker: one queue, N consumers, per-session order, offsets, backpressure, dead-letter queue |
 | `app/guardrails.py` | Pre-, retrieval- and post-guardrails |
 | `app/sql_guard.py` | sqlglot AST check on every SQL statement |

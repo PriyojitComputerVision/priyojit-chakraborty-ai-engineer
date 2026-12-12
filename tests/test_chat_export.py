@@ -1,4 +1,4 @@
-"""Chat transcript PDF: header and footer details, safe links, citations."""
+"""Chat transcript PDF: header and footer details, safe links, no citations."""
 
 import io
 import re
@@ -45,10 +45,22 @@ def test_pdf_has_header_footer_and_the_chat() -> None:
     links = _links(data)
     assert f"{BASE}/" in links and f"{BASE}/api/resume/download" in links
     assert any("linkedin.com/in/priyojit" in link for link in links)
-    assert f"{BASE}/resume/viewer?page=1&quote=Senior" in links
 
 
-def test_only_safe_links_are_kept_and_grouped_citations_link() -> None:
+def test_citations_are_stripped_and_a_note_points_to_the_resume() -> None:
+    text = "Skills: RAG [S1, S2], agents [S3-S4]; notes [P1]. Python [S 5]."
+    sources = [{"id": f"S{n}", "page": 1, "quote": "x" * 1500} for n in range(1, 6)]
+    data = build_chat_pdf(_export(text, sources), BASE)
+    page = PdfReader(io.BytesIO(data)).pages[0].extract_text()
+    assert "[S" not in page and "[P" not in page and "p.1" not in page
+    assert "Skills: RAG, agents; notes. Python." in page
+    assert "links will expire" in page and "look at the resume" in page
+    links = _links(data)
+    assert not any("/resume/viewer" in link for link in links)
+    assert links.count(f"{BASE}/api/resume/download") >= 2  # header and note
+
+
+def test_only_safe_links_are_kept() -> None:
     text = (
         "See [LinkedIn](https://www.linkedin.com/in/x), [bad](javascript:alert) and "
         "[plain](http://insecure.example) and [PDF](/api/resume/download). Skills [S1, S2]."
@@ -57,7 +69,6 @@ def test_only_safe_links_are_kept_and_grouped_citations_link() -> None:
     links = _links(build_chat_pdf(_export(text, sources), BASE))
     assert "https://www.linkedin.com/in/x" in links
     assert not any(link.startswith(("javascript", "http://")) for link in links)
-    assert sum("/resume/viewer?page=" in link for link in links) == 2
 
 
 def test_long_chats_span_pages() -> None:

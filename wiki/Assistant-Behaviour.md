@@ -58,7 +58,17 @@ and personal details never make it into the summary.
   `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf` with Priyojit's photo, name,
   title and links in the header and the date in the reader's zone (browser sends
   e.g. `Asia/Kolkata` → "IST (UTC+05:30)"; unknown or missing → UTC), page
-  numbers and disclaimer in the footer; citations link to the cited resume page.
+  numbers and disclaimer in the footer. Citations are left out, since their links
+  expire; a note asks the reader to look at the resume and links to it. Copied
+  answers do the same.
+- **Citation highlights:** a citation opens the resume viewer with every passage
+  the answer cites highlighted at once (whole passages, matched piece by piece,
+  overlapping ones joined into one highlight), scrolled to the one clicked.
+  `[S1][S2]` back to back is one link.
+- **Contact details:** emails and phone numbers are never redacted; asked how to
+  reach Priyojit, the assistant gives the details on his resume in full.
+- **Evaluation metrics:** questions about MRR, Precision@K, Recall@K, context
+  relevancy, faithfulness and groundedness are answered from a stored note (`[P6]`).
 - **Voice choice:** the device's own voices (free, no service). Natural voices are
   preferred when the device has them (Edge "Online (Natural)", Apple
   "Premium/Enhanced", Android `-network`), then Indian English, then cloud voices.

@@ -11,6 +11,10 @@ from app.sql_guard import guarded_execute
 from app.ttl_cache import TTLCache
 
 RRF_K = 60
+# Passages per search (top-k). With 1200-character chunks (app.index_sync),
+# 8 passages give the model about as much resume text as 5 of the old
+# 2000-character chunks did, while each citation points at a smaller passage.
+TOP_K = 8
 
 # Exact-repeat answers (normalised question -> (answer, sources)) served without
 # an embedding, database, or model call. Cleared whenever the index is rebuilt.
@@ -58,13 +62,13 @@ class HybridRetriever:
     def search(
         self,
         query: str,
-        limit: int = 5,
+        limit: int = TOP_K,
         query_vector: list[float] | None = None,
     ) -> list[dict[str, Any]]:
         vector_results, keyword_results = self._ranked_lists(query, limit, query_vector)
         return reciprocal_rank_fusion([vector_results, keyword_results])[:limit]
 
-    def search_many(self, queries: Sequence[str], limit: int = 5) -> list[dict[str, Any]]:
+    def search_many(self, queries: Sequence[str], limit: int = TOP_K) -> list[dict[str, Any]]:
         """Search several sub-questions and fuse the rankings, so passages for
         every part of a multi-part question come back in one result list."""
         unique = list(dict.fromkeys(" ".join(query.split()) for query in queries if query.strip()))

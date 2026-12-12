@@ -1,5 +1,8 @@
 """Chat transcript as a PDF: Priyojit's details in the header, page numbers and
-the "AI can make mistakes" note in the footer, clickable links and citations.
+the "AI can make mistakes" note in the footer, clickable links.
+
+Source citations ([S#], [P#]) are left out: their resume-viewer links expire
+when the resume is re-indexed, so a note points the reader to the resume itself.
 
 The browser sends the transcript it shows; nothing is stored. Only https links
 and links on this site are kept as links; anything else stays plain text.
@@ -8,14 +11,14 @@ and links on this site are kept as links; anything else stays plain text.
 import re
 import unicodedata
 from datetime import UTC, datetime, timedelta, tzinfo
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.guardrails import normalize_citations
+from app.guardrails import MAX_QUOTE
 from app.settings import PROJECT_ROOT
 
 PHOTO = PROJECT_ROOT / "static" / "photo-192.jpg"
@@ -25,6 +28,12 @@ TITLE = "Senior AI Engineer · EPAM Systems"
 LINKEDIN = "https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/"
 GITHUB = "https://github.com/PriyojitComputerVision"
 DISCLAIMER = "AI can make mistakes, so do recheck the answers against the resume."
+# Shown once, above the chat; the PDF and the copied answers say the same.
+SOURCES_NOTE = (
+    "Source citations are not included, since their links will expire. "
+    "For ease, please look at the resume for the details:"
+)
+RESUME_PATH = "/api/resume/download"
 
 MAX_MESSAGES = 80
 MAX_TEXT = 6000
@@ -38,7 +47,8 @@ class ExportSource(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(pattern=r"^[SP]\d{1,3}$")
     page: int = Field(ge=1, le=50)
-    quote: str = Field(default="", max_length=600)
+    # Accepted from older pages; citations are no longer printed.
+    quote: str = Field(default="", max_length=MAX_QUOTE)
 
 
 class ExportMessage(BaseModel):
@@ -93,7 +103,8 @@ def _latin1(text: str) -> str:
 
 
 _MARKDOWN_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)")
-_CITATION = re.compile(r"\[([SP]\d{1,3})\]")
+# Any citation the model writes: [S1], [S1, S2], [S1-S3], [S1; P2], [S 1].
+_CITATION = re.compile(r"\s*\[\s*[SP]\s*\d+(?:\s*(?:,|;|-|–|—|and|&)\s*(?:[SP]\s*)?\d+)*\s*\]")
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)$")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
@@ -113,30 +124,23 @@ def _escape(text: str) -> str:
     return re.sub(r"-{2,}", "-", text).replace("__", "_")
 
 
-def _line_markdown(line: str, sources: dict[str, ExportSource], base_url: str) -> str:
-    """One line of an answer as fpdf2 markdown: **bold**, [text](url) links,
-    and [S#] citations linking to the cited resume page."""
+def strip_citations(text: str) -> str:
+    """The answer without its [S#] / [P#] source markers."""
+    return re.sub(r"[ \t]+([.,;:!?])", r"\1", _CITATION.sub("", text))
+
+
+def _line_markdown(line: str, base_url: str) -> str:
+    """One line of an answer as fpdf2 markdown: **bold** and [text](url) links."""
     pieces: list[str] = []
     position = 0
     for match in _MARKDOWN_LINK.finditer(line):
-        pieces.append(_citations(_escape(line[position : match.start()]), sources, base_url))
+        pieces.append(_escape(line[position : match.start()]))
         label, url = match.group(1), _safe_link(match.group(2), base_url)
         label = _escape(label.replace("[", "(").replace("]", ")"))
         pieces.append(f"[{label}]({url})" if url else label)
         position = match.end()
-    pieces.append(_citations(_escape(line[position:]), sources, base_url))
+    pieces.append(_escape(line[position:]))
     return "".join(pieces)
-
-
-def _citations(text: str, sources: dict[str, ExportSource], base_url: str) -> str:
-    def link(match: re.Match[str]) -> str:
-        source = sources.get(match.group(1))
-        if source is None or match.group(1).startswith("P"):
-            return ""  # notes have no page; unknown markers are dropped
-        query = urlencode({"page": source.page, "quote": source.quote[:300]})
-        return f" [({source.id}, p.{source.page})]({base_url}/resume/viewer?{query})"
-
-    return _CITATION.sub(link, text)
 
 
 class _ChatPDF(FPDF):
@@ -166,7 +170,7 @@ class _ChatPDF(FPDF):
             ("Website", f"{self.base_url}/"),
             ("LinkedIn", LINKEDIN),
             ("GitHub", GITHUB),
-            ("Resume PDF", f"{self.base_url}/api/resume/download"),
+            ("Resume PDF", f"{self.base_url}{RESUME_PATH}"),
         ):
             self.cell(self.get_string_width(label) + 6, 5, label, link=url)
         self.ln(6)
@@ -196,14 +200,24 @@ def build_chat_pdf(export: ChatExport, base_url: str, now: datetime | None = Non
     pdf.alias_nb_pages()
     pdf.add_page()
     width = pdf.w - pdf.l_margin - pdf.r_margin
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.set_text_color(*MUTED)
+    pdf.multi_cell(
+        width,
+        4.6,
+        f"{SOURCES_NOTE} [Resume PDF]({base_url}{RESUME_PATH})",
+        markdown=True,
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(4)
     for message in export.messages:
         is_user = message.role == "user"
         pdf.set_font("Helvetica", "B", 9)
         pdf.set_text_color(*(MUTED if is_user else ACCENT))
         pdf.cell(0, 6, "You asked" if is_user else "Resume assistant", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_text_color(*INK)
-        sources = {source.id: source for source in message.sources}
-        for raw_line in _latin1(normalize_citations(message.text)).splitlines():
+        for raw_line in _latin1(strip_citations(message.text)).splitlines():
             line = raw_line.rstrip()
             if not line.strip():
                 pdf.ln(2)
@@ -220,7 +234,7 @@ def build_chat_pdf(export: ChatExport, base_url: str, now: datetime | None = Non
             pdf.multi_cell(
                 width - indent,
                 5.4,
-                _line_markdown(line, sources, base_url),
+                _line_markdown(line, base_url),
                 markdown=True,
                 new_x=XPos.LMARGIN,
                 new_y=YPos.NEXT,
