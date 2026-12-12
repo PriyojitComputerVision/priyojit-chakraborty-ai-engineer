@@ -279,4 +279,4 @@ def test_every_family_member_has_a_fair_salary() -> None:
     # The same role pays the same, whoever does it.
     assert pay["brother"] == pay["sister"] and pay["feedback-he"] == pay["feedback-she"]
     assert pay["zoomer"] == pay["shrinker"]
-    assert "Paid ${member.pay}K tokens" in family and "family-pay" in SCRIPT
+    assert "Paid ${member.pay}K tokens" in SCRIPT and "family-pay" in SCRIPT
