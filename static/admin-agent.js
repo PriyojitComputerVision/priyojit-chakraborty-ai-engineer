@@ -188,6 +188,11 @@
       return `Felix and Fern's clipboard: ${up} thumbs up and ${down} thumbs down among the newest ratings`
         + (blocked ? `, ${blocked} on blocked questions, so check whether the block was right.` : ". Every thumbs down comes with the visitor's reason.");
     },
+    tracing() {
+      const state = document.querySelector("#tracing .tracing-facts li b")?.textContent.trim() || "unknown";
+      const traces = document.querySelectorAll("#tracing table.traces tbody tr").length;
+      return `My LangSmith notes: tracing is ${state.toLowerCase()}, ${plural(traces, "recent trace")} on file. Each links straight to LangSmith.`;
+    },
     resume() {
       const index = [...document.querySelectorAll("#resume p")].map((item) => item.textContent.trim()).join(" ");
       return `From my resume file: ${index}`;
@@ -204,6 +209,7 @@
     ["#stats", "stats", ["desk", "notes"]],
     ["#messages", "messages", ["mail"]],
     ["#feedback", "feedback", ["desk", "notes"]],
+    ["#tracing", "tracing", ["desk", "notes"]],
     ["#chats", "chats", ["desk", "notes"]],
     ["#resume", "resume", ["desk", "notes"]],
     ["#certificates", "certificates", ["desk", "notes"]],

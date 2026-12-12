@@ -30,6 +30,7 @@ RBAC/ABAC applies only where it matters:
   own grant, `admin:live_refresh` (admin role + maintenance purpose, internal
   clearance, a fresh authenticated login), and every section it returns is
   checked against that section's own policy as well (`admin:read_feedback`,
+  `admin:view_tracing`,
   `admin:read_messages`, `admin:manage_certificates`, ...). Answer ratings need
   `admin:read_feedback`.
 - **Thumbs up / down** is open to every visitor (no policy), but a vote names

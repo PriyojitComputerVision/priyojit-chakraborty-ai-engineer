@@ -209,6 +209,7 @@ def test_live_refresh_needs_admin_rbac_and_abac(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(admin_module, "list_contact_messages", lambda settings, limit: [])
     monkeypatch.setattr(admin_module, "list_certificates", lambda settings, status: [])
     monkeypatch.setattr(admin_module, "_resume_section", lambda settings, csrf: "<section id='resume' data-refresh></section>")
+    monkeypatch.setattr(admin_module, "_tracing_section", lambda: "<section id='tracing' data-refresh></section>")
     client = _client()
     assert client.get("/admin/live").status_code == 403  # not signed in
 
@@ -222,7 +223,7 @@ def test_live_refresh_needs_admin_rbac_and_abac(monkeypatch: pytest.MonkeyPatch)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     sections = response.json()["sections"]
-    assert set(sections) == {"resume", "messages", "feedback", "certificates"}
+    assert set(sections) == {"resume", "messages", "feedback", "tracing", "certificates"}
     assert "jailbreak:override" in sections["feedback"]
 
 

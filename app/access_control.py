@@ -82,6 +82,8 @@ ADMIN_POLICIES: dict[str, ToolPolicy] = {
     "admin:read_messages": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:read_chats": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:read_feedback": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    # The LangSmith card (tracing status and the newest traces): its own grant.
+    "admin:view_tracing": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     # The dashboard's live-refresh call (GET /admin/live): its own grant, and each
     # section it returns is checked against that section's policy as well.
     "admin:live_refresh": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),

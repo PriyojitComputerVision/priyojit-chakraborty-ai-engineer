@@ -159,12 +159,40 @@ server issued for that answer, valid for 6 hours and only in the same browser
 session, so nobody can rate answers they were not given or make up a question.
 Reading ratings needs the `admin:read_feedback` grant.
 
+## LangSmith tracing
+
+The **LangSmith tracing** section shows LangSmith inside the admin panel
+(LangSmith itself can't be embedded in another site, so the server reads its API):
+
+| Shown | Where it comes from |
+| --- | --- |
+| Tracing on / off, destination (agent Resume / production → project `resume-production`), upload errors and the last error | `app/tracing.py`, the same data as `/api/health` |
+| A link to the project in LangSmith | The project's workspace and id from LangSmith's API |
+| The newest 100 traces, in a scrolling table: time (IST), run name, status, duration, tokens, and a **View** link to each trace | `POST /api/v1/runs/query` (root runs only) |
+
+- The trace table scrolls inside the card (up to 100 traces) with a sticky
+  header. On tablets all six columns fit without sideways scrolling; on phones
+  each trace is a stacked row and the tokens column is hidden.
+- The API key stays on the server; the browser only gets the table.
+- Only run details are read, never a run's inputs or outputs: the visitor's
+  question and the answer stay behind LangSmith's own sign-in.
+- Results are cached for 30 seconds, so the auto-refresh doesn't call LangSmith
+  every time; if LangSmith is down, the card shows a short message and the rest
+  of the panel works as usual.
+- One trace per answer the agent writes: greetings, stored answers and cached
+  answers don't call the model and aren't traced.
+- Viewing it needs the `admin:view_tracing` grant.
+- Links need you signed in to LangSmith with the account that owns the API key.
+  If LangSmith says *No access to that workspace. We opened Workspace 1 instead*,
+  you are already in the right workspace (the free plan has one, *Workspace 1*):
+  choose **Tracing projects → resume-production**.
+
 ## Auto-refresh, scrolling and Markdown
 
 - Every section refreshes on its own and shows a ⟳ **auto-refresh** icon that
   spins on each refresh; press it to refresh now. *Today at a glance* refreshes
-  every 15 seconds and **Visitor chats** every 5; **Answer feedback**, **Contact
-  messages**, **Resume** and **Certificates** every 20 seconds from
+  every 15 seconds and **Visitor chats** every 5; **Answer feedback**, **LangSmith
+  tracing**, **Contact messages**, **Resume** and **Certificates** every 20 seconds from
   `GET /admin/live`. Polling pauses while the tab is hidden.
 - `GET /admin/live` has its own grant, `admin:live_refresh` (RBAC admin role +
   ABAC maintenance purpose, internal clearance, a real login under 8 hours old),
