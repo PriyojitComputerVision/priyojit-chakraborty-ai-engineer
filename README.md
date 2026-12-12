@@ -405,8 +405,9 @@ that to 1,000.
    The PDF is split into 1,200-character chunks with 200-character overlap
    (`CHUNK_SIZE`/`CHUNK_OVERLAP` in `app/index_sync.py`), embedded, and stored with
    full-text vectors. Each search returns the top 8 passages (`TOP_K` in
-   `app/retrieval.py`). After this, the app re-indexes by itself whenever the PDF's
-   SHA-256 or the chunking changes (`AUTO_REINDEX=true`).
+   `app/retrieval.py`). After this, the index is rebuilt only when you upload a
+   resume in `/admin`, or at startup if the index is empty (`AUTO_REINDEX=true`);
+   restarts keep the existing chunks, so they never spend embedding calls.
 
 6. Start the site:
 
@@ -621,9 +622,9 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   the PDF with a magnifier, and waves on sign out. On phones his desk docks
   along the bottom and can be minimised.
 - **Index status:** *In sync* (built from the current PDF), *Refreshing*
-  (re-indexing now) or *Refresh pending* (built from an earlier copy; it
-  catches up at the next restart). It is about the index matching the PDF, not
-  about how old the resume is.
+  (re-indexing now) or *Using … chunks from an earlier copy* (built from an
+  earlier PDF or chunk size; restarts keep it, upload the resume to rebuild). It
+  is about the index matching the PDF, not about how old the resume is.
 
 - **Today at a glance (live):** LLM calls made today against the day's limit with
   a traffic light (green under 50%, yellow 50-80%, red over 80% or paused), shown

@@ -29,35 +29,60 @@ def test_index_status_requires_the_current_chunking() -> None:
     assert IndexStatus("a", frozenset({"a"}), 3, frozenset({CHUNKING})).is_current
 
 
-def test_changed_pdf_triggers_reingestion_and_unchanged_pdf_does_not(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    index_sync.reset_index_sync_cache()
-    settings = _settings(tmp_path, b"%PDF-new")
-    indexed: dict[str, Any] = {"sha": "old-hash", "ingests": 0}
-
+def _fake_index(monkeypatch: pytest.MonkeyPatch, indexed: dict[str, Any]) -> None:
     def fake_status(current: Settings) -> IndexStatus:
         return IndexStatus(
             index_sync.pdf_sha256(current.resume_pdf_path),
-            frozenset({indexed["sha"]}),
-            4,
+            frozenset({indexed["sha"]}) if indexed["chunks"] else frozenset(),
+            indexed["chunks"],
+            frozenset({indexed["chunking"]}) if indexed["chunks"] else frozenset(),
         )
 
     def fake_ingest(current: Settings, upload: bool = True) -> int:
-        indexed["ingests"] += 1
+        indexed.update(ingests=indexed["ingests"] + 1, chunks=4, chunking=CHUNKING)
         indexed["sha"] = index_sync.pdf_sha256(current.resume_pdf_path)
         return 4
 
     monkeypatch.setattr(index_sync, "read_index_status", fake_status)
     monkeypatch.setattr(ingest_module, "ingest_resume", fake_ingest)
 
+
+def test_startup_keeps_existing_chunks_even_from_an_older_pdf_or_chunk_size(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    index_sync.reset_index_sync_cache()
+    settings = _settings(tmp_path, b"%PDF-new")
+    indexed: dict[str, Any] = {"sha": "old-hash", "chunks": 9, "chunking": "", "ingests": 0}
+    _fake_index(monkeypatch, indexed)
+
+    assert index_sync.ensure_index_current(settings) == "current"
+    settings.resume_pdf_path.write_bytes(b"%PDF-edited-resume")
+    assert index_sync.ensure_index_current(settings) == "current"
+    assert indexed["ingests"] == 0  # restarts never re-embed the resume
+    index_sync.reset_index_sync_cache()
+
+
+def test_empty_index_is_built_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    index_sync.reset_index_sync_cache()
+    settings = _settings(tmp_path, b"%PDF")
+    indexed: dict[str, Any] = {"sha": "", "chunks": 0, "chunking": "", "ingests": 0}
+    _fake_index(monkeypatch, indexed)
+
     assert index_sync.ensure_index_current(settings) == "reindexed"
+    index_sync.reset_index_sync_cache()
     assert index_sync.ensure_index_current(settings) == "current"
     assert indexed["ingests"] == 1
+    index_sync.reset_index_sync_cache()
 
-    settings.resume_pdf_path.write_bytes(b"%PDF-edited-resume")
-    assert index_sync.ensure_index_current(settings) == "reindexed"
-    assert indexed["ingests"] == 2
+
+def test_an_upload_always_rebuilds(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    index_sync.reset_index_sync_cache()
+    settings = _settings(tmp_path, b"%PDF-uploaded")
+    indexed: dict[str, Any] = {"sha": "old-hash", "chunks": 9, "chunking": "", "ingests": 0}
+    _fake_index(monkeypatch, indexed)
+
+    assert index_sync.ensure_index_current(settings, force=True) == "reindexed"
+    assert indexed["ingests"] == 1 and indexed["chunking"] == CHUNKING
     index_sync.reset_index_sync_cache()
 
 

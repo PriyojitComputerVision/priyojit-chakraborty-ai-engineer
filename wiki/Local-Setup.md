@@ -13,8 +13,9 @@ uv run python -m app.ingest  # index the resume (add --skip-upload to skip stora
 uv run resume                # opens http://127.0.0.1:8000
 ```
 
-With Neon, the index is already built: set `AUTO_REINDEX=false` to skip the
-start-up re-index. Questions asked locally share Neon's semantic cache with the
+With Neon, the index is already built, so start-up keeps it (start-up only
+builds an empty index; set `AUTO_REINDEX=false` to skip even that check).
+Uploading a resume in `/admin` is what rebuilds it. Questions asked locally share Neon's semantic cache with the
 live site.
 
 Optional local PostgreSQL with Docker (run `app.ingest` against it once):
