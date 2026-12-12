@@ -317,6 +317,35 @@ def test_awards_markup_and_mobile_styles() -> None:
     assert "@media (prefers-reduced-motion: reduce)" in STYLES[STYLES.index(".awards-sign {") :]
 
 
+def test_the_awards_board_shows_only_tonights_awards() -> None:
+    awards = SCRIPT[SCRIPT.index("function currentAwards(") : SCRIPT.index("function awardsHeldBy(")]
+    # Only tonight's periods (the day, plus week on Sunday, month, quarter, year at their ends).
+    assert "const order = tonightsPeriods(clock);" in awards
+    assert "given: clock.minute >= SHOW_START_MINUTE + minute" in awards
+    # A winner is revealed only once given; until then a mystery card.
+    assert "Winner revealed tonight at" in SCRIPT
+    assert "award.given && award.winner.id === memberId" in SCRIPT
+
+
+def test_festivals_world_days_and_priyojits_birthday_are_wished() -> None:
+    days = SCRIPT[SCRIPT.index("// ---- Special days:") : SCRIPT.index("const celebrationBanner")]
+    for wish in ('"Happy New Year"', '"Merry Christmas"', '"Happy Diwali"', '"Happy Holi"', '"Eid al-Fitr Mubarak"',
+                 '"Happy Lunar New Year"', '"Happy Hanukkah"', '"Happy Durga Puja and Dussehra"', '"Happy Easter"',
+                 '"Happy International Women\'s Day"', '"Happy Indian Independence Day"'):
+        assert wish in days
+    assert "Happy New Year ${clock.year}" in days
+    assert "to everyone around the world!" in days
+    # 2 March: the family wishes Priyojit.
+    assert "clock.month === 2 && clock.date === 2" in days
+    assert "Happy birthday, Priyojit sir!" in days
+    # The midnight IST change is noticed while the page is open, with confetti once a day.
+    assert "syncSpecialDay(); // midnight IST" in SCRIPT
+    assert 'doorSays(day.line, "manager")' in SCRIPT
+    assert 'id="celebration-banner"' in HTML and 'id="celebration-close"' in HTML
+    assert ".celebration-banner[hidden]" in STYLES or ".celebration-banner" in STYLES
+    assert "innerHTML" not in days
+
+
 def test_the_door_never_says_they_are_working_while_the_team_is_asleep() -> None:
     door = SCRIPT[SCRIPT.index("function syncAgentDoor(") : SCRIPT.index("// ---- The Agent Awards")]
     # A knock with the chat open: Bruno while asleep, the working peep only when awake.

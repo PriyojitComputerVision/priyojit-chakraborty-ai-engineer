@@ -149,6 +149,17 @@ assistant questions that it answers with page-level citations.
   - **Missed it:** after the last award's minute (10:01 PM on most nights), the
     Admin agent says "Sorry, you missed today's awards. Please do visit tomorrow
     at 10 PM IST!" The winners stay on the awards board and on their family cards.
+- **Special days:** on a festival or world day the family wishes everyone around
+  the world by name, in a banner all day (IST), with confetti and the Admin agent at
+  the door at 12:00 AM IST (or on the first visit that day). For example, "🎆 Happy
+  New Year 2027 to everyone around the world!" on 1 January, Christmas, Valentine's
+  Day, Women's Day, Earth Day, Workers' Day, Environment Day, Yoga Day, India's
+  Republic and Independence Days, Gandhi Jayanti, Halloween and Children's Day on
+  their dates, plus Easter, Mother's Day, Father's Day and Thanksgiving, worked out
+  each year. Moon-calendar festivals (Diwali, Holi, Eid al-Fitr, Eid al-Adha, Lunar
+  New Year, Durga Puja and Dussehra, Hanukkah) come from a checked date table for
+  2027 to 2030 in `static/app.js` (`MOON_FESTIVALS`); add new years there. On
+  2 March the family wishes Priyojit a happy birthday.
 - **Cartoon agent:** a small animated person sits beside every message. The
   visitor asks; the assistant thinks (randomly: hand on chin, reading a book,
   pacing, or as Sherlock Holmes), gets an idea, talks, and smiles at the end. It is

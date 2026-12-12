@@ -274,6 +274,18 @@ short live show, one award a minute:
   the bonus ("+1K tokens" for the day), with the Admin agent's lines read aloud when sound is on. Each
   new minute brings the next award on stage.
 - **After the last award:** "Sorry, you missed today's awards. Please do visit
-  tomorrow at 10 PM IST!" from the Admin agent. Winners keep a 🏅 badge on their
-  family card and the bonus on their pay line until the next award of that kind.
+  tomorrow at 10 PM IST!" from the Admin agent. Tonight's winners wear a 🏅 badge on their
+  family card, with the bonus on their pay line, until the day ends (IST). The board
+  shows only tonight's awards, with a "?" until each is given.
 - Reduced motion: no animation; the winner, trophy and bonus simply appear.
+- **Special days:** on a festival or world day the family wishes everyone around
+  the world by name, in a banner all day (IST), with confetti and the Admin agent at
+  the door at 12:00 AM IST (or on the first visit that day). For example, "🎆 Happy
+  New Year 2027 to everyone around the world!" on 1 January, Christmas, Valentine's
+  Day, Women's Day, Earth Day, Workers' Day, Environment Day, Yoga Day, India's
+  Republic and Independence Days, Gandhi Jayanti, Halloween and Children's Day on
+  their dates, plus Easter, Mother's Day, Father's Day and Thanksgiving, worked out
+  each year. Moon-calendar festivals (Diwali, Holi, Eid al-Fitr, Eid al-Adha, Lunar
+  New Year, Durga Puja and Dussehra, Hanukkah) come from a checked date table for
+  2027 to 2030 in `static/app.js` (`MOON_FESTIVALS`); add new years there. On
+  2 March the family wishes Priyojit a happy birthday.

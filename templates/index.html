@@ -66,6 +66,11 @@
     <script src="/static/app.js" defer></script>
   </head>
   <body>
+    <div class="celebration-banner" id="celebration-banner" role="status" hidden>
+      <span class="celebration-text"></span>
+      <button type="button" class="celebration-close" id="celebration-close" aria-label="Close the greeting">×</button>
+    </div>
+    <div class="celebration-confetti" id="celebration-confetti" aria-hidden="true"></div>
     <header class="site-header">
       <a class="wordmark wordmark-photo" href="#home" aria-label="Priyojit Chakraborty home"><img src="/static/photo-192.jpg" alt="" width="38" height="38" decoding="async"></a>
       <nav class="main-nav" aria-label="Main navigation">

@@ -4255,28 +4255,30 @@ function awardNominees() {
 }
 
 // The holder of each award right now, and which ones tonight's show presents.
+// Tonight's awards only (day-specific): the day's every night, plus the week's on
+// Sundays, the month's on its last day, the quarter's on 31 Mar, 30 Jun, 30 Sep and
+// 31 Dec, and the year's on 31 Dec. Each winner is fixed for the day and revealed
+// in its own minute of the show.
 function currentAwards(now = Date.now()) {
   const clock = istClock(now);
   const nominees = awardNominees();
-  const order = tonightsPeriods(clock).map((period) => period.id);
-  // Settled from the year down to the day: an agent already holding a bigger award
-  // is skipped, so honours spread out and the longer awards never shift mid-period.
+  const order = tonightsPeriods(clock);
+  // Settled from the biggest award down: an agent already winning a bigger one
+  // tonight is skipped, so no one takes two awards on the same night.
   const held = new Set();
-  const awards = [...AWARD_PERIODS].reverse().map((period) => {
-    const tonight = order.includes(period.id);
-    // Given once its own minute of the show has started.
-    const given = tonight && clock.minute >= SHOW_START_MINUTE + order.indexOf(period.id);
-    const index = periodIndex(period.id, clock) - (given ? 0 : 1);
-    let slot = ((index * AWARD_STRIDE + period.offset) % nominees.length + nominees.length) % nominees.length;
+  const awards = [...order].reverse().map((period) => {
+    const minute = order.indexOf(period);
+    let slot = ((periodIndex(period.id, clock) * AWARD_STRIDE + period.offset) % nominees.length + nominees.length) % nominees.length;
     while (held.has(nominees[slot].id)) slot = (slot + 1) % nominees.length;
     held.add(nominees[slot].id);
-    return { ...period, winner: nominees[slot], tonight, given, minute: tonight ? order.indexOf(period.id) : -1 };
+    return { ...period, winner: nominees[slot], tonight: true, minute, given: clock.minute >= SHOW_START_MINUTE + minute };
   });
   return awards.reverse();
 }
 
+// Badges and bonuses: tonight's winners, once their award has been presented.
 function awardsHeldBy(memberId, awards = currentAwards()) {
-  return awards.filter((award) => award.winner.id === memberId);
+  return awards.filter((award) => award.given && award.winner.id === memberId);
 }
 
 function nextShowTimes(now = Date.now()) {
@@ -4316,7 +4318,7 @@ function awardsAdvert(now = Date.now()) {
   }
   if (phase === "after") {
     return `${ADMIN_MISSED_LINE.replace("tomorrow at 10 PM IST", `tomorrow at 10 PM IST${localNote}`)} ` +
-      `The winners are on the board below.`;
+      "Tonight's winners are on the board below.";
   }
   return "Every night I name the employee of the day, with a 1K-token bonus, and on the last night of " +
     "each week, month, quarter and year, the employee of that period too (5K, 20K, 50K and 100K tokens). " +
@@ -4346,20 +4348,20 @@ function renderAwards() {
   awardsAdvertText.replaceChildren(el("b", "", "Admin agent: "), document.createTextNode(awardsAdvert(now)));
   awardsWatch.hidden = phase !== "live";
   awardsBoard.replaceChildren(...currentAwards(now).map((award) => {
-    const item = el("li", `awards-item awards-${award.id}`);
+    const item = el("li", `awards-item awards-${award.id}${award.given ? "" : " is-secret"}`);
     const figure = el("span", "awards-figure");
-    const cartoon = cartoonFigure(award.winner.kind);
-    if (award.winner.kind === "agent" || award.winner.kind === "feedback") cartoon.classList.toggle("is-female", award.winner.female);
-    cartoon.classList.add("is-pinned");
-    figure.append(cartoon);
+    if (award.given) {
+      const cartoon = cartoonFigure(award.winner.kind);
+      if (award.winner.kind === "agent" || award.winner.kind === "feedback") cartoon.classList.toggle("is-female", award.winner.female);
+      cartoon.classList.add("is-pinned");
+      figure.append(cartoon);
+    } else {
+      figure.append(el("span", "awards-mystery", "?"));
+    }
     const text = el("span", "awards-text");
-    const pending = award.tonight && !award.given;
-    const holder = `${awardWinnerLine(award)} · +${award.bonus}K tokens`;
-    text.append(
-      el("strong", "", award.label),
-      el("span", "", pending ? `Reigning: ${holder}` : holder),
-    );
-    if (pending) text.append(el("em", "awards-next", `New winner tonight at 10:0${award.minute} PM IST`));
+    text.append(el("strong", "", `${award.label} · +${award.bonus}K tokens`));
+    if (award.given) text.append(el("span", "", awardWinnerLine(award)));
+    else text.append(el("em", "awards-next", `Winner revealed tonight at 10:0${award.minute} PM IST`));
     item.append(figure, text);
     return item;
   }));
@@ -4469,9 +4471,129 @@ awardsShow?.addEventListener("close", () => { showRun += 1; stopSpeech(); });
 awardsShow?.addEventListener("click", (event) => { if (event.target === awardsShow) closeAwardsShow(); });
 document.querySelector(".awards-host-figure")?.append(cartoonFigure("manager"));
 
+// ---- Special days: festivals and world days, plus Priyojit's birthday on 2 March ----
+// All day (IST) a banner carries the family's wishes to everyone around the world;
+// at 12:00 AM IST, or the first visit that day, confetti falls and the Admin agent
+// says it at the door. Fixed dates are keyed "month-date"; Easter, Mother's Day,
+// Father's Day and Thanksgiving are worked out; festivals that follow the moon
+// move every year, so they come from a checked table (extend it as years pass).
+const WORLD_DAYS = {
+  "1-1": ["🎆", "Happy New Year"],
+  "1-26": ["🇮🇳", "Happy Indian Republic Day"],
+  "2-14": ["💝", "Happy Valentine's Day"],
+  "3-8": ["💐", "Happy International Women's Day"],
+  "4-22": ["🌍", "Happy Earth Day"],
+  "5-1": ["🛠️", "Happy International Workers' Day"],
+  "6-5": ["🌱", "Happy World Environment Day"],
+  "6-21": ["🧘", "Happy International Day of Yoga"],
+  "8-15": ["🇮🇳", "Happy Indian Independence Day"],
+  "10-2": ["🕊️", "Happy Gandhi Jayanti and International Day of Non-Violence"],
+  "10-31": ["🎃", "Happy Halloween"],
+  "11-20": ["🧒", "Happy World Children's Day"],
+  "12-25": ["🎄", "Merry Christmas"],
+  "12-31": ["🥂", "Happy New Year's Eve"],
+};
+
+const MOON_FESTIVALS = {
+  "2027-2-6": ["🧧", "Happy Lunar New Year"], "2028-1-26": ["🧧", "Happy Lunar New Year"],
+  "2029-2-13": ["🧧", "Happy Lunar New Year"], "2030-2-3": ["🧧", "Happy Lunar New Year"],
+  "2027-3-9": ["🌙", "Eid al-Fitr Mubarak"],
+  "2027-3-22": ["🎨", "Happy Holi"],
+  "2027-5-16": ["🐑", "Eid al-Adha Mubarak"], "2028-5-5": ["🐑", "Eid al-Adha Mubarak"],
+  "2029-4-24": ["🐑", "Eid al-Adha Mubarak"],
+  "2027-10-9": ["🏹", "Happy Durga Puja and Dussehra"], "2028-9-27": ["🏹", "Happy Durga Puja and Dussehra"],
+  "2029-10-16": ["🏹", "Happy Durga Puja and Dussehra"],
+  "2027-10-29": ["🪔", "Happy Diwali"], "2028-10-17": ["🪔", "Happy Diwali"],
+  "2029-11-5": ["🪔", "Happy Diwali"], "2030-10-26": ["🪔", "Happy Diwali"],
+  "2027-12-25": ["🕎", "Happy Hanukkah"], "2028-12-13": ["🕎", "Happy Hanukkah"],
+  "2029-12-2": ["🕎", "Happy Hanukkah"], "2030-12-21": ["🕎", "Happy Hanukkah"],
+};
+
+function easterSunday(year) { // [month, date], month counted from 0 (Gregorian computus)
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return [Math.floor(n / 31) - 1, (n % 31) + 1];
+}
+
+function worldOccasions(clock) {
+  const found = [];
+  const fixed = WORLD_DAYS[`${clock.month + 1}-${clock.date}`];
+  if (fixed) found.push(fixed[0] === "🎆" ? ["🎆", `Happy New Year ${clock.year}`] : fixed);
+  const [easterMonth, easterDate] = easterSunday(clock.year);
+  if (clock.month === easterMonth && clock.date === easterDate) found.push(["🐣", "Happy Easter"]);
+  const nth = (month, weekday, first) => clock.month === month && clock.weekday === weekday
+    && clock.date >= first && clock.date < first + 7;
+  if (nth(4, 0, 8)) found.push(["💐", "Happy Mother's Day"]);
+  if (nth(5, 0, 15)) found.push(["👔", "Happy Father's Day"]);
+  if (nth(10, 4, 22)) found.push(["🦃", "Happy Thanksgiving"]);
+  const moon = MOON_FESTIVALS[`${clock.year}-${clock.month + 1}-${clock.date}`];
+  if (moon) found.push(moon);
+  return found;
+}
+
+function joinWishes(wishes) {
+  return wishes.length < 2 ? wishes.join("") : `${wishes.slice(0, -1).join(", ")} and ${wishes.at(-1)}`;
+}
+
+function specialDay(clock) {
+  const occasions = worldOccasions(clock);
+  const birthday = clock.month === 2 && clock.date === 2;
+  if (!birthday && !occasions.length) return null;
+  const banner = [];
+  const line = [];
+  if (birthday) {
+    banner.push("🎂 Happy birthday, Priyojit sir! Many happy returns of the day.");
+    line.push("Happy birthday, Priyojit sir! Thank you for building us. Many happy returns of the day!");
+  }
+  if (occasions.length) {
+    banner.push(`${joinWishes(occasions.map(([emoji, wish]) => `${emoji} ${wish}`))} to everyone around the world!`);
+    line.push(`${joinWishes(occasions.map(([, wish]) => wish))} to everyone around the world!`);
+  }
+  return {
+    id: `${clock.year}-${clock.month + 1}-${clock.date}`,
+    names: occasions.map(([, wish]) => wish),
+    banner: `${banner.join(" ")} From all of us in the agent family.`,
+    line: `${line.join(" ")} From all of us in the agent family.`,
+  };
+}
+
+const celebrationBanner = document.querySelector("#celebration-banner");
+const celebrationConfetti = document.querySelector("#celebration-confetti");
+let lastSpecialId = "";
+
+function celebrate(day, announce) {
+  if (!celebrationBanner) return;
+  celebrationBanner.querySelector(".celebration-text").textContent = day.banner;
+  celebrationBanner.hidden = false;
+  if (!announce) return;
+  let seen = "";
+  try { seen = sessionStorage.getItem("celebrated") || ""; } catch { /* storage blocked */ }
+  if (seen === day.id) return;
+  try { sessionStorage.setItem("celebrated", day.id); } catch { /* storage blocked */ }
+  celebrationConfetti.classList.remove("is-falling");
+  void celebrationConfetti.offsetWidth;
+  celebrationConfetti.classList.add("is-falling");
+  setTimeout(() => doorSays(day.line, "manager"), 600);
+}
+
+function syncSpecialDay() {
+  const day = specialDay(istClock());
+  const id = day ? day.id : "";
+  if (id === lastSpecialId) return;
+  lastSpecialId = id;
+  if (day) celebrate(day, true);
+  else if (celebrationBanner) celebrationBanner.hidden = true;
+}
+
+document.querySelector("#celebration-close")?.addEventListener("click", () => { celebrationBanner.hidden = true; });
+
 // Keep the sign and the board in step with the clock; at 10 PM IST the Admin agent
 // announces the show from the door, and at 10:01 PM IST the show is over.
 function tickAwards() {
+  syncSpecialDay(); // midnight IST: a festival, a world day or Priyojit's birthday
   const clock = istClock();
   const phase = showPhase(clock);
   // A new minute of the show: the next award comes on stage.
@@ -4489,6 +4611,7 @@ function tickAwards() {
   }
 }
 renderAwards();
+syncSpecialDay();
 lastShowPhase = showPhase(istClock());
 setInterval(tickAwards, 5000);
 
