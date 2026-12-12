@@ -120,3 +120,14 @@ def test_search_binds_untrusted_query_text_as_sql_parameters(
     for sql, _params in connection.calls:
         assert query not in sql
     assert connection.calls[1][1] == (query, query, query, retrieval_module.TOP_K)
+
+
+def test_answer_cache_is_versioned_so_old_answers_are_never_served() -> None:
+    import inspect
+
+    from app.retrieval import ANSWER_CACHE_SCOPE, SemanticAnswerCache
+
+    # v1 answers were cached while contact details were still redacted.
+    assert ANSWER_CACHE_SCOPE != "resume_public"
+    for method in (SemanticAnswerCache.lookup, SemanticAnswerCache.store):
+        assert inspect.signature(method).parameters["scope"].default == ANSWER_CACHE_SCOPE

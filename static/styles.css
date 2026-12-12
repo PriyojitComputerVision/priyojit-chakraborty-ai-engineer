@@ -1511,3 +1511,20 @@ html.assistant-asleep:not(.chat-is-open) .chat-launcher-bouncer { display: block
   .cert-agent .scene-figure { display: none; }
 }
 .intro-strip.is-collapsible { padding-bottom: 72px; }
+
+/* Spelling and grammar mistakes in the chat box and the contact message get a
+   red wavy underline. The browser's own checker finds them (spellcheck="true";
+   grammar on Edge, and Chrome with enhanced spell check); these rules only set
+   the colour where the browser supports styling them. */
+#chat-input::spelling-error,
+#contact-message::spelling-error {
+  text-decoration: underline wavy #e5484d;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+#chat-input::grammar-error,
+#contact-message::grammar-error {
+  text-decoration: underline wavy #e5484d;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}

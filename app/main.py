@@ -78,9 +78,11 @@ from app.conversation import (
     agent_question,
     decompose_question,
     english_only_response,
+    is_contact_request,
     is_conversation_summary_request,
     is_resume_overview_request,
     is_resume_summary_request,
+    is_resume_topic_query,
     personal_topic_response,
     prepare_conversational_message,
     reframe_opinion,
@@ -816,7 +818,12 @@ def assess_relevance(
     """
     results = retriever.search(question, query_vector=query_vector)
     similarity = _max_similarity(results)
-    if retriever.is_resume_related(results) or is_resume_overview_request(question):
+    if (
+        retriever.is_resume_related(results)
+        or is_resume_overview_request(question)
+        or is_contact_request(question)
+        or is_resume_topic_query(question)
+    ):
         return RelevanceDecision(related=True, max_similarity=similarity)
     if previous_question:
         contextual_results = retriever.search(f"{previous_question}\n{question}")

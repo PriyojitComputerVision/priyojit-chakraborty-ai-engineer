@@ -702,3 +702,16 @@ def test_websocket_streams_stored_answers_word_by_word(
     assert len(tokens) > 3  # several chunks, not one block
     assert types[-1] == "complete"
     assert "".join(tokens) == events[-1]["answer"]
+
+
+@pytest.mark.parametrize("question", ["give me his contact details", "summarize his experience"])
+def test_relevance_gate_passes_contact_and_summary_requests(question: str) -> None:
+    class NoMatchRetriever:
+        def search(self, *_args: object, **_kwargs: object) -> list:
+            return []
+
+        def is_resume_related(self, _results: object) -> bool:
+            return False  # no similarity or keyword match at all
+
+    decision = main_module.assess_relevance(NoMatchRetriever(), question, [0.0], None)
+    assert decision.related

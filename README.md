@@ -161,6 +161,21 @@ assistant questions that it answers with page-level citations.
   (`tel:`) and LinkedIn/GitHub addresses in answers are links in the chat, the
   copied text and the PDF. The voice reads emails and phone numbers naturally,
   pauses between bullets, and never reads out web addresses.
+- **Contact questions, short forms, keywords and misspellings:** "give me his
+  contact details", "his email id" or "linkedin" always pass the scope check.
+  Short forms ("exp", "yrs", "yoe", "edu", "certs", "proj", "ph no", "ur") are
+  spelled out first, so "summarize his exp" gets a resume summary instead of a
+  refusal. A short message (up to 8 words) naming a resume topic ("skills",
+  "tech stack?", "current role") is answered, even misspelled ("skils",
+  "experiance", "conatct"). Any LinkedIn
+  address in an answer is replaced with his real profile,
+  `https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/`.
+- **Spelling and grammar underline:** the chat box and the contact message use
+  the browser's spell checker (`spellcheck="true"`, grammar too on Edge and
+  Chrome with enhanced spell check); mistakes get a red wavy underline.
+- **Versioned answer cache:** cached answers live under `ANSWER_CACHE_SCOPE`
+  (`app/retrieval.py`, now `resume_public:v2`). Bump it whenever the rules that
+  shape answers change, so answers cached under the old rules are never served.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.

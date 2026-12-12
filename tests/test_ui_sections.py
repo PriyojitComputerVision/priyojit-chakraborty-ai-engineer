@@ -98,3 +98,16 @@ def test_long_question_list_shows_a_few_then_view_all() -> None:
     assert "const FAQ_PREVIEW = 4;" in SCRIPT
     assert "trimQuestions();" in SCRIPT
     assert ".faq-button[hidden] { display: none; }" in STYLES
+
+
+def test_chat_and_contact_fields_check_spelling_with_a_red_underline() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "templates" / "index.html").read_text(encoding="utf-8")
+    css = (root / "static" / "styles.css").read_text(encoding="utf-8")
+    for field in ('id="chat-input"', 'id="contact-message"'):
+        tag = html[html.index(field) - 60 : html.index(">", html.index(field))]
+        assert 'spellcheck="true"' in tag and 'lang="en"' in tag
+    assert "#chat-input::spelling-error" in css and "#chat-input::grammar-error" in css
+    assert "underline wavy #e5484d" in css

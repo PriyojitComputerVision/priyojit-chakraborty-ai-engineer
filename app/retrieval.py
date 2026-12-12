@@ -140,12 +140,19 @@ class HybridRetriever:
         )
 
 
+# Answers are cached under a versioned scope. Bump the version whenever the
+# rules that shape answers change (redaction, prompt, citations): answers cached
+# under the old rules are then never served, and expire on their own (72 h).
+# v2: contact details are no longer redacted; v1 answers said [REDACTED_EMAIL].
+ANSWER_CACHE_SCOPE = "resume_public:v2"
+
+
 class SemanticAnswerCache:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
     def lookup(
-        self, query_vector: list[float], scope: str = "resume_public"
+        self, query_vector: list[float], scope: str = ANSWER_CACHE_SCOPE
     ) -> tuple[str, list[dict[str, Any]]] | None:
         vector = Vector(query_vector)
         with connect(self.settings.database_url) as connection:
@@ -176,7 +183,7 @@ class SemanticAnswerCache:
         answer: str,
         query_vector: list[float],
         sources: list[dict[str, Any]] | None = None,
-        scope: str = "resume_public",
+        scope: str = ANSWER_CACHE_SCOPE,
     ) -> None:
         normalized_question = " ".join(question.casefold().split())
         vector = Vector(query_vector)
