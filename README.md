@@ -173,7 +173,9 @@ assistant questions that it answers with page-level citations.
   separate links, and are never read aloud.
 - **Not the assistant's job:** requests to write code or scripts, and claims to be
   Priyojit or an admin ("…as I am Priyojit"), are refused before the model runs
-  (free). "Is he the best?" / "Should I hire him?" get "I can't rank people…"
+  (free). "One-liner" counts as code only with a language before it ("a bash
+  one-liner"); "give a one liner intro about Priyojit" is answered with a
+  one-sentence, cited summary. "Is he the best?" / "Should I hire him?" get "I can't rank people…"
   followed by his cited achievements; "but you were answering" gets an apology
   and example questions.
 - **Copy and download:** every answer has Copy (keeps headings, lists and links),
