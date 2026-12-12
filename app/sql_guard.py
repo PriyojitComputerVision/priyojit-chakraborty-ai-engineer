@@ -81,6 +81,17 @@ class DestructiveSQLError(PermissionError):
     pass
 
 
+# Maintenance statements sqlglot cannot model (it parses them as a generic
+# Command, which is refused everywhere else). Only these exact statements, and
+# only in the maintenance context: ingestion needs pgvector before it can
+# create resume_chunks, and without this every re-index failed at its first line.
+MAINTENANCE_COMMANDS = frozenset({"create extension if not exists vector"})
+
+
+def _normalized(sql: str) -> str:
+    return " ".join(sql.split()).rstrip(";").strip().casefold()
+
+
 def _tables(node: exp.Expression) -> set[str]:
     return {table.name.casefold() for table in node.find_all(exp.Table) if table.name}
 
@@ -108,6 +119,8 @@ def _function_names(statement: exp.Expression) -> set[str]:
 @lru_cache(maxsize=256)
 def check_sql(sql: str, context: Context = "request") -> str:
     """Validate ``sql`` for ``context``; return the statement kind or raise."""
+    if context == "maintenance" and _normalized(sql) in MAINTENANCE_COMMANDS:
+        return "create_extension"
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except sqlglot.errors.ParseError as error:
