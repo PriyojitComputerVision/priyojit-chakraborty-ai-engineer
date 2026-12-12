@@ -154,7 +154,9 @@ assistant questions that it answers with page-level citations.
   the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's photo,
   name, title and links in the header; the reader's local date and zone (e.g.
   "20:57 IST (UTC+05:30)", UTC when the browser's zone is unknown), page numbers
-  and "AI can make mistakes" in the footer; every citation links to its page.
+  and "AI can make mistakes" in the footer. Citations are left out (their viewer
+  links expire); a note asks the reader to look at the resume and links to it.
+  **Copy** on an answer does the same: no citations, the note and the resume link.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.
@@ -327,9 +329,11 @@ that to 1,000.
    uv run python -m app.ingest
    ```
 
-   The PDF is split into 2,000-character chunks with 500-character overlap,
-   embedded, and stored with full-text vectors. After this, the app re-indexes by
-   itself whenever the PDF's SHA-256 changes (`AUTO_REINDEX=true`).
+   The PDF is split into 1,200-character chunks with 200-character overlap
+   (`CHUNK_SIZE`/`CHUNK_OVERLAP` in `app/index_sync.py`), embedded, and stored with
+   full-text vectors. Each search returns the top 8 passages (`TOP_K` in
+   `app/retrieval.py`). After this, the app re-indexes by itself whenever the PDF's
+   SHA-256 or the chunking changes (`AUTO_REINDEX=true`).
 
 6. Start the site:
 
@@ -350,7 +354,9 @@ that to 1,000.
 2. **Pre-guardrails.** The question must have at least 3 characters (spaces don't
    count), contain letters and stay within 100 words. Invisible and control
    characters are stripped, links are removed (markdown and HTML links keep their
-   text), and emails, phone numbers and credit-card numbers are redacted.
+   text), and credit-card numbers (Luhn-checked) are redacted. Email addresses and
+   phone numbers are kept, in questions and in answers, so the assistant can give
+   Priyojit's contact details from the resume.
    Jailbreak attempts and SQL (`SELECT * FROM …`, `DROP TABLE …`, `' OR 1=1`) are
    blocked; nothing is ever run. The thought process reports what was checked and
    removed.
@@ -497,7 +503,7 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   `uv run python -m scripts.list_contacts`.
 - **Visitor chats (live):** the newest 50 conversations (`CHAT_LOG_MAX_CONVERSATIONS`),
   each with its questions, answers, outcome and cited pages, refreshing every
-  5 seconds without a reload. Questions are stored after PII redaction, blocked
+  5 seconds without a reload. Questions are stored after card-number redaction, blocked
   prompts are not stored, and sessions appear only as a one-way hash.
 - **Replace the resume:** upload a new PDF (max 10 MB). Only files sent as
   `application/pdf` with a `.pdf` name are accepted, and the content must still

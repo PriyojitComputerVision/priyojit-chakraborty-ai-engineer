@@ -166,7 +166,7 @@ def test_citation_redirect_uses_only_validated_page_number(monkeypatch: pytest.M
 def test_answer_links_are_restricted_to_trusted_hosts() -> None:
     source = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     assert "safeExternalUrl(match[3])" in source and "link.href = match[3]" not in source
-    assert "citationPath(source, claim)" in source and "link.href = source.url" not in source
+    assert "citationPath(cited, claim, others)" in source and "link.href = source.url" not in source
     assert "link.href = item.url" not in source
 
 

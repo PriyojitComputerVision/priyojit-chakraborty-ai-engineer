@@ -1,7 +1,8 @@
 """Pre-, retrieval- and post-guardrails for the resume assistant.
 
 Pre (user input, before embedding, caching, or the model sees it)
-    * PII redaction: email, phone, and credit-card numbers.
+    * Credit-card numbers are redacted. Email addresses and phone numbers are
+      kept: visitors share their own on purpose.
     * Jailbreak / direct prompt-injection screening.
     * SQL-injection screening (defence in depth: every query is parameterised).
     * Control / zero-width / bidi character stripping (smuggled instructions).
@@ -12,7 +13,8 @@ Retrieval (resume passages, at ingest time and again at tool output)
 
 Post (model output)
     * Citation enforcement (every claim cites a real search result).
-    * System-prompt leakage detection and PII redaction.
+    * System-prompt leakage detection and card-number redaction. Priyojit's
+      contact details from his resume (email, phone) are shared as written.
 """
 
 import re
@@ -20,9 +22,7 @@ import unicodedata
 from collections.abc import Collection
 from dataclasses import dataclass, field
 
-EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
-CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
-PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)")
+CARD_PATTERN = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
 SOURCE_CITATION_PATTERN = re.compile(r"\[(S\d+)\]")
 # Grouped or spaced citations the model sometimes writes: [S1, S2,S3], [S1; P2],
 # [S1-S3], [S1–3], [S 1]. Normalised to one marker per bracket: [S1][S2][S3].
@@ -32,6 +32,9 @@ _CITATION_GROUP = re.compile(
 _CITATION_ITEM = re.compile(r"(,|;|-|–|—|and|&)\s*(?:([SP])\s*)?(\d+)")
 _SPACED_CITATIONS = re.compile(r"(\[[SP]\d+\])\s+(?=\[[SP]\d+\])")
 _MAX_CITATION_RANGE = 12
+# The whole cited passage goes to the viewer so all of it is highlighted (a
+# chunk is at most app.index_sync.CHUNK_SIZE characters; this leaves headroom).
+MAX_QUOTE = 2000
 TOOL_SOURCE_PATTERN = re.compile(r"\[(S\d+)\]\s+\[Resume page (\d+)\]")
 # The passage text of each search result (used to highlight it in the viewer).
 TOOL_PASSAGE_PATTERN = re.compile(
@@ -262,20 +265,37 @@ def strip_invisible(text: str) -> str:
     )
 
 
+def _luhn_valid(digits: str) -> bool:
+    total = 0
+    for index, character in enumerate(reversed(digits)):
+        value = int(character)
+        if index % 2:
+            value = value * 2 - 9 if value > 4 else value * 2
+        total += value
+    return total % 10 == 0
+
+
 def _redact(text: str) -> tuple[str, dict[str, int]]:
-    counts: dict[str, int] = {}
-    for name, pattern, label in (
-        ("email", EMAIL_PATTERN, "[REDACTED EMAIL]"),
-        ("credit_card", CARD_PATTERN, "[REDACTED CREDIT CARD]"),
-        ("phone", PHONE_PATTERN, "[REDACTED PHONE]"),
-    ):
-        text, count = pattern.subn(label, text)
-        if count:
-            counts[name] = count
-    return text, counts
+    """Card numbers only. Email addresses and phone numbers are kept, in what
+    visitors type and in answers: visitors ask for Priyojit's contact details
+    and share their own on purpose. A card number must pass the Luhn check and
+    not start with "+", so a long phone number with a country code is kept."""
+    count = 0
+
+    def card(match: re.Match[str]) -> str:
+        nonlocal count
+        digits = re.sub(r"\D", "", match.group(0))
+        if text[: match.start()].rstrip().endswith("+") or not _luhn_valid(digits):
+            return match.group(0)
+        count += 1
+        return "[REDACTED CREDIT CARD]"
+
+    text = CARD_PATTERN.sub(card, text)
+    return text, ({"credit_card": count} if count else {})
 
 
 def redact_sensitive_text(text: str) -> str:
+    """Card numbers redacted; email addresses and phone numbers kept."""
     return _redact(text)[0]
 
 
@@ -414,7 +434,7 @@ def enforce_resume_citations(
         answer = PROFILE_NOTE_PATTERN.sub("", answer).rstrip()
         answer = f"{answer}\n\n{PROFILE_NOTE_FOOTER}"
     quotes = {
-        source_id: redact_sensitive_text(" ".join(text.split()))[:600]
+        source_id: redact_sensitive_text(" ".join(text.split()))[:MAX_QUOTE]
         for result in tool_results
         for source_id, text in TOOL_PASSAGE_PATTERN.findall(result)
     }

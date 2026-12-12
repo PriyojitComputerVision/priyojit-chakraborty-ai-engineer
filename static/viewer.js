@@ -1,7 +1,12 @@
-// Resume viewer (PDF.js). Opens ?page=N and highlights the cited text ?q=...
-// in yellow, found with fuzzy word matching (typos, plurals, reflowed lines).
-// If the text can't be found with enough confidence, nothing is highlighted:
-// the page is simply shown. A search box finds and highlights any text.
+// Resume viewer (PDF.js). Opens ?page=N and highlights the cited passages in
+// yellow, found with fuzzy word matching (typos, plurals, reflowed lines).
+// Passages come in the URL fragment as pairs, #p=<page>&q=<text>&p=..&q=..
+// (the clicked one first; older links use ?q=<text> for ?page). Each passage is
+// matched piece by piece, so all of it is highlighted even where the PDF's
+// reading order differs (columns), and every cited passage is highlighted
+// together, combined into one highlight where they meet or overlap.
+// Text that can't be found with enough confidence is not highlighted.
+// A search box finds and highlights any text.
 // Everything is built with createElement/textContent (no innerHTML).
 import * as pdfjsLib from "./pdfjs/pdf.min.mjs";
 
@@ -23,9 +28,26 @@ const prevButton = document.getElementById("viewer-prev");
 const nextButton = document.getElementById("viewer-next");
 const countEl = document.getElementById("viewer-count");
 
+const MAX_PASSAGES = 20;
+const MAX_PASSAGE_CHARS = 2000;
+const SEGMENT_WORDS = 16; // a passage is matched in pieces of about this many words
+const MERGE_GAP_WORDS = 3; // highlights this close together are joined into one
+
 const params = new URLSearchParams(window.location.search);
 const requestedPage = Number.parseInt(params.get("page") || "1", 10);
-const citedText = (params.get("q") || "").slice(0, 600);
+
+/** The cited passages: [{page, text}], the clicked one first. */
+function citedPassages() {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const pagesList = hash.getAll("p");
+  const passages = hash.getAll("q").map((text, index) => ({
+    page: Number.parseInt(pagesList[index] || String(requestedPage), 10),
+    text: text.slice(0, MAX_PASSAGE_CHARS),
+  }));
+  const legacy = (params.get("q") || "").slice(0, MAX_PASSAGE_CHARS);
+  if (!passages.length && legacy) passages.push({ page: requestedPage, text: legacy });
+  return passages.filter((passage) => Number.isInteger(passage.page) && passage.text.trim()).slice(0, MAX_PASSAGES);
+}
 
 /** @type {{el: HTMLElement, words: Array<{norm: string, rect: number[]}>}[]} */
 const pages = [];
@@ -99,6 +121,45 @@ function bestWindow(words, queryWords, minCoverage) {
   while (first < last && !hits[first].length) first += 1;
   while (last > first && !hits[last].length) last -= 1;
   return { start: first, end: last, score: best.covered / distinct.length };
+}
+
+/** Query words in pieces of about SEGMENT_WORDS; a short tail joins the last piece. */
+function segments(queryWords) {
+  const pieces = [];
+  for (let start = 0; start < queryWords.length; start += SEGMENT_WORDS) {
+    pieces.push(queryWords.slice(start, start + SEGMENT_WORDS));
+  }
+  if (pieces.length > 1 && pieces[pieces.length - 1].length < SEGMENT_WORDS / 2) {
+    pieces[pieces.length - 2] = pieces[pieces.length - 2].concat(pieces.pop());
+  }
+  return pieces;
+}
+
+/** Word indices of a page covered by a passage, matched piece by piece. */
+function passageWords(words, queryWords) {
+  const covered = new Set();
+  for (const piece of segments(queryWords)) {
+    const found = bestWindow(words, piece, 0.6);
+    if (found) for (let i = found.start; i <= found.end; i += 1) covered.add(i);
+  }
+  if (!covered.size) {
+    // Pieces too short to match alone (a one-line passage): the whole passage.
+    const found = bestWindow(words, queryWords, 0.5);
+    if (found) for (let i = found.start; i <= found.end; i += 1) covered.add(i);
+  }
+  return covered;
+}
+
+/** Sorted word indices -> [start, end] ranges, joining small gaps. */
+function toRanges(indices) {
+  const sorted = [...indices].sort((a, b) => a - b);
+  const ranges = [];
+  for (const index of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && index - last[1] <= MERGE_GAP_WORDS + 1) last[1] = index;
+    else ranges.push([index, index]);
+  }
+  return ranges;
 }
 
 /** Exact (in-order, fuzzy-word) phrase matches, for the search box. */
@@ -301,16 +362,31 @@ async function main() {
   setStatus("");
   const target = pages[pageNumber - 1];
 
-  if (citedText) {
-    const queryWords = tokens(citedText);
-    const found = bestWindow(target.words, queryWords, 0.5);
-    if (found) {
-      const marks = mark(pageNumber - 1, found.start, found.end, "is-cited");
-      if (marks[0]) {
-        scrollToMark(marks[0]);
-        return;
+  // Every cited passage, combined per page: overlapping or touching passages
+  // (chunks overlap) become one highlight instead of several partial ones.
+  const coveredByPage = new Map();
+  let clickedPage = null;
+  citedPassages().forEach((passage) => {
+    const pageIndex = Math.min(Math.max(passage.page, 1), pdf.numPages) - 1;
+    const covered = passageWords(pages[pageIndex].words, tokens(passage.text));
+    if (!covered.size) return;
+    if (!coveredByPage.has(pageIndex)) coveredByPage.set(pageIndex, new Set());
+    covered.forEach((index) => coveredByPage.get(pageIndex).add(index));
+    // Open at the clicked passage (the first one found, in link order).
+    if (!clickedPage) clickedPage = { pageIndex, first: Math.min(...covered) };
+  });
+  let scrollTarget = null;
+  for (const [pageIndex, covered] of coveredByPage) {
+    for (const [start, end] of toRanges(covered)) {
+      const marks = mark(pageIndex, start, end, "is-cited");
+      if (clickedPage && pageIndex === clickedPage.pageIndex && start <= clickedPage.first && clickedPage.first <= end) {
+        scrollTarget = marks[0];
       }
     }
+  }
+  if (scrollTarget) {
+    scrollToMark(scrollTarget);
+    return;
   }
   // Not found (or nothing cited): just show the page, without highlights.
   target.el.scrollIntoView({ block: "start" });

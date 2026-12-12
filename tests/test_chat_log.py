@@ -53,13 +53,18 @@ def test_blocked_prompt_text_is_never_stored(recorded_chat_turns: list[dict]) ->
     assert recorded_chat_turns[0]["outcome"] == "blocked"
 
 
-def test_question_is_stored_after_pii_redaction(recorded_chat_turns: list[dict]) -> None:
-    question = "What did he build? My email is jane.doe@example.com and phone +91 98765 43210"
+def test_question_is_stored_with_card_numbers_redacted_and_contacts_kept(
+    recorded_chat_turns: list[dict],
+) -> None:
+    question = (
+        "What did he build? My email is jane.doe@example.com, phone +91 98765 43210, "
+        "card 4111 1111 1111 1111"
+    )
     main_module._record_chat_turn(Settings(), "sid", question, "An answer.", [], None)
     stored = recorded_chat_turns[0]["question"]
     assert stored.startswith("What did he build?")
-    assert "jane.doe@example.com" not in stored
-    assert "98765 43210" not in stored
+    assert "jane.doe@example.com" in stored and "+91 98765 43210" in stored
+    assert "4111 1111 1111 1111" not in stored
 
 
 def test_turns_in_one_session_share_a_digest(recorded_chat_turns: list[dict]) -> None:

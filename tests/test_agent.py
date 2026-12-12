@@ -51,7 +51,9 @@ def test_agent_uses_agent_state_context_memory_and_guardrails(monkeypatch) -> No
     )
     assert summarization.trigger == ("tokens", 20_000)
     assert summarization.keep == ("messages", 10)
-    assert sum(isinstance(item, PIIMiddleware) for item in middleware) == 3
+    # Card numbers only: emails and phone numbers are never redacted.
+    pii = [item for item in middleware if isinstance(item, PIIMiddleware)]
+    assert [item.pii_type for item in pii] == ["credit_card"]
     assert any(isinstance(item, ToolCallLimitMiddleware) for item in middleware)
     assert any(isinstance(item, ModelCallLimitMiddleware) for item in middleware)
     assert ResumeAgentContext(principal=VISITOR).principal == VISITOR

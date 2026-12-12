@@ -183,6 +183,53 @@ FOUNDRY_FAQ = FAQItem(
     pattern=r"\b(foundry|ai studio|azure ai agent service|foundry agent service)\b",
 )
 
+# Not in the resume. The "On this website" bullet describes this project's own
+# evaluation (app.evaluation, scripts/evaluate_golden.py).
+EVALUATION_METRICS_FAQ = FAQItem(
+    question="How does Priyojit evaluate RAG systems (MRR, Precision@K, Recall@K, faithfulness)?",
+    answer=(
+        "Priyojit evaluates RAG systems at two levels: **retrieval** (did the right "
+        "passages come back?) and **generation** (is the answer true to them?).\n\n"
+        "- **Precision@K:** of the top K retrieved passages, the share that are relevant. "
+        "High precision means few irrelevant passages in the model's context.\n"
+        "- **Recall@K:** of all the relevant passages, the share found in the top K. High "
+        "recall means the evidence the answer needs was not missed.\n"
+        "- **MRR (Mean Reciprocal Rank):** for each query, 1 divided by the rank of the "
+        "first relevant passage (1 if first, 0.5 if second, 0 if none), averaged over "
+        "all queries. It rewards putting the right passage at the top.\n"
+        "- **Context relevancy:** how much of the retrieved context actually bears on the "
+        "question. Irrelevant context wastes tokens and can mislead the model.\n"
+        "- **Faithfulness:** every claim in the answer can be inferred from the retrieved "
+        "context. An answer can be correct yet unfaithful if it relies on the model's own "
+        "knowledge instead of the sources.\n"
+        "- **Groundedness:** the answer is anchored in the source evidence, each claim "
+        "traceable to a cited passage, with nothing hallucinated. Close to faithfulness, "
+        "with the emphasis on traceability to sources.\n"
+        "- **On this website:** a golden dataset measures Precision@K, Recall@K and MRR for "
+        "both the vector search and the hybrid search (vector and keyword rankings fused "
+        "with Reciprocal Rank Fusion), and an LLM judge rates groundedness, relevance, "
+        "correctness and citation quality. Every answer must cite the resume passages it "
+        "uses.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    aliases=(
+        "rag evaluation",
+        "rag evaluation metrics",
+        "retrieval metrics",
+        "how does he evaluate rag",
+        "how do you evaluate rag",
+        "what is mrr",
+        "what is faithfulness",
+        "what is groundedness",
+    ),
+    pattern=(
+        r"\b(mrr|mean reciprocal rank|reciprocal rank|precision ?(at )?k|recall ?(at )?k|"
+        r"p ?k|r ?k|context (relevan\w*|precision|recall)|faithful\w*|grounded\w*|"
+        r"(rag|retrieval|llm|answer) (evaluation|eval|metrics?|quality)|"
+        r"evaluat\w* (a |the |his |your )?(rag|retrieval|llm)\w*|ragas)\b"
+    ),
+)
+
 
 # Built only from facts in the other stored answers below (all taken from the
 # resume). [S1] = page 1, [S2] = page 2, matching source_pages.
@@ -357,6 +404,7 @@ FAQS: tuple[FAQItem, ...] = (
     RESUME_DOWNLOAD_FAQ,
     DOMAINS_FAQ,
     FOUNDRY_FAQ,
+    EVALUATION_METRICS_FAQ,
 )
 
 
@@ -374,7 +422,9 @@ _EXTRA_VOCABULARY = (
     "domain domains industry industries finance financial banking fintech "
     "construction infrastructure built environment petroleum procurement tenders "
     "bidding cybersecurity security penetration vulnerability assessment ethical "
-    "hacking adversarial teaming foundry microsoft azure"
+    "hacking adversarial teaming foundry microsoft azure "
+    "precision recall reciprocal faithfulness groundedness grounded relevancy "
+    "relevance evaluation evaluate metrics retrieval"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8

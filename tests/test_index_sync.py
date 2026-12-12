@@ -5,7 +5,7 @@ import pytest
 
 import app.ingest as ingest_module
 from app import index_sync
-from app.index_sync import IndexStatus
+from app.index_sync import CHUNKING, IndexStatus
 from app.settings import Settings
 
 
@@ -20,6 +20,13 @@ def test_index_status_requires_matching_hash_and_chunks() -> None:
     assert not IndexStatus("a", frozenset({"b"}), 3).is_current
     assert not IndexStatus("a", frozenset({"a", "b"}), 3).is_current
     assert not IndexStatus("a", frozenset(), 0).is_current
+
+
+def test_index_status_requires_the_current_chunking() -> None:
+    # Chunks from another chunk size, or from before chunking was stored, re-index.
+    assert not IndexStatus("a", frozenset({"a"}), 3, frozenset({"2000/500"})).is_current
+    assert not IndexStatus("a", frozenset({"a"}), 3, frozenset({""})).is_current
+    assert IndexStatus("a", frozenset({"a"}), 3, frozenset({CHUNKING})).is_current
 
 
 def test_changed_pdf_triggers_reingestion_and_unchanged_pdf_does_not(

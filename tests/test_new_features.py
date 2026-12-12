@@ -517,8 +517,28 @@ def test_resume_viewer_page_and_pdfjs_assets(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_chat_citations_open_the_viewer_with_text_to_highlight() -> None:
     script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
-    assert "return `/resume/viewer?${params}`;" in script
-    assert 'params.set("q"' in script
+    # Every cited passage (whole, not cut short) goes in the URL fragment.
+    assert "return `/resume/viewer?${query}${hash.toString() ? `#${hash}` : \"\"}`;" in script
+    assert 'hash.append("q", text)' in script
+    assert "const MAX_QUOTE_CHARS = 2000;" in script
+    # "[S1][S2]" back to back is one link; each link also carries the answer's other passages.
+    assert r"((?:\[S\d+\])+)" in script
+    assert "citationPath(cited, claim, others)" in script
+
+
+def test_viewer_highlights_every_cited_passage_combined() -> None:
+    viewer = (main_module.STATIC_DIR / "viewer.js").read_text(encoding="utf-8")
+    assert 'hash.getAll("q")' in viewer and 'hash.getAll("p")' in viewer
+    assert 'params.get("q")' in viewer  # older ?q= links still work
+    assert "function passageWords(" in viewer and "function toRanges(" in viewer
+    assert "const MAX_PASSAGE_CHARS = 2000;" in viewer
+
+
+def test_copied_answers_leave_citations_out_and_link_the_resume() -> None:
+    script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'if (child.classList.contains("citation-link")) return;' in script
+    assert "since their links will expire" in script
+    assert 'new URL("/api/resume/download", window.location.origin)' in script
 
 
 def test_certificate_sync_skips_when_the_pdf_is_missing(tmp_path: Path) -> None:

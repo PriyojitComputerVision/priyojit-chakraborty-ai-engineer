@@ -243,23 +243,11 @@ def build_resume_agent(
             # injection attempts are left out of the summary.
             summary_prompt=load_summary_prompt(),
         ),
-        PIIMiddleware(
-            "email",
-            strategy="redact",
-            apply_to_input=True,
-            apply_to_output=True,
-            apply_to_tool_results=True,
-        ),
+        # Card numbers only. Email addresses and phone numbers are not redacted
+        # anywhere: visitors ask for Priyojit's (from his resume) and share
+        # their own on purpose.
         PIIMiddleware(
             "credit_card",
-            strategy="redact",
-            apply_to_input=True,
-            apply_to_output=True,
-            apply_to_tool_results=True,
-        ),
-        PIIMiddleware(
-            "phone",
-            detector=r"(?<!\w)(?:\+\d{1,3}[ -]?)?(?:\d[ -]?){10,13}(?!\w)",
             strategy="redact",
             apply_to_input=True,
             apply_to_output=True,

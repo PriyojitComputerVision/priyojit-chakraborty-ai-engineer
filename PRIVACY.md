@@ -18,8 +18,11 @@ what the code collects, so the two can be kept in step.
 free endpoints may log prompts. Neon (US) stores data. Render (US) hosts the
 site. An email provider is used only if SMTP is configured.
 
-**Redaction:** emails, phone numbers and card numbers are removed before a
-question is embedded, sent to the model, or cached.
+**Redaction:** card numbers are removed before a question is embedded, sent to
+the model, or cached. Email addresses and phone numbers are kept as typed (in
+questions and answers): visitors share their own on purpose, and the assistant
+gives Priyojit's contact details from his resume. Do not type contact details
+you do not want stored with the question.
 
 **Not used:** analytics, advertising, tracking pixels, third-party cookies.
 

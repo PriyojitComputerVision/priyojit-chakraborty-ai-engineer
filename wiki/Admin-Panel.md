@@ -70,7 +70,7 @@ What is stored, and what isn't:
 
 | Stored | Not stored |
 | --- | --- |
-| The question **after** the input guardrails (emails, phone and card numbers already redacted) | The raw question |
+| The question **after** the input guardrails (card numbers already redacted; emails and phone numbers are kept) | The raw question |
 | The answer, outcome, cited pages, time | Blocked prompt-injection text (shown as `[blocked by input guardrails]`) |
 | A one-way SHA-256 hash of the session ID, to group turns | The session ID, IP address, or anything linking a chat to a contact message |
 
