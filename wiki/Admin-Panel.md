@@ -105,7 +105,21 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   today, counted by Tilly, the visitor counter agent, since 12 Dec 2026. One count
   per browser (a random visitor ID in the session cookie, stored only as a
   SHA-256 hash in the `site_visitors` table, one row per visitor per IST day).
-  Bots, crawlers and scripted clients are not counted.
+  Bots, crawlers and scripted clients are not counted. The same total is public
+  on the home page: a band under the hero with Tilly, and a line in the footer.
+- **Resume PDF downloads:** all time and today, split into **website** and
+  **chatbot**, with the busiest sources. Every link to the PDF goes through
+  `/api/resume/download`, so downloads from any URL are counted: the site's own
+  links are named by a `?from=` tag (Header button, Hero button, Chat window link,
+  Link in a chat answer, Copied answer, Saved chat PDF, PDF viewer page); other
+  downloads by the referring site (for example `linkedin.com`), *Elsewhere on this
+  site*, or *Direct link* (typed, bookmarked, or opened from an app or a PDF).
+- **Profile link clicks:** clicks on the LinkedIn, GitHub, email and phone links,
+  each split into **website** (header, contact section, family, footer) and
+  **chatbot** (a link in an answer or in the chat window). The page reports a
+  click to `POST /api/clicks`; each link counts once per browser, place and IST
+  day. Stored in `link_clicks` with no IP address, visitor ID, email or phone
+  number.
 
 ## Messages
 

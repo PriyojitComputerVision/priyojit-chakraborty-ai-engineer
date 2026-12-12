@@ -24,6 +24,8 @@
 | Fever agent: "couldn't open Priyojit's resume" | Search failed after `TOOL_RETRY_ATTEMPTS` | Check the database (`/api/health`) and server log |
 | Fever agent: "under the weather" | Agent error or dead-lettered question | Server log; `/api/queue` shows `dead_letter.recent` (no question text) |
 | Visitor count stays at 0 or the admin card says "unavailable" | `site_visitors` not created (DB down at startup), or only bots/scripts visited | Restart once the DB is up; open the site in a normal browser (bots are not counted) |
+| Downloads or link clicks stay at 0, or "unavailable" | `link_clicks` not created (DB down at startup), the clicks came from bots, or the same browser clicked the same link again that day | Restart once the DB is up; test in a normal browser; each link counts once per browser, place and day |
+| A download shows up as "Direct link" | No referring page: typed, bookmarked, or opened from an app, email or PDF | Expected. Share links with `?from=` only for the site's own buttons |
 | No LLM call count on the admin card | The admin session lacks `admin:view_llm_usage` (stale login) | Sign out and in again |
 | Daily counter back at 0 after a deploy | `openrouter_key_usage` not created (DB down at startup) | Restart once the DB is up; counts are re-sent after an outage |
 | HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |

@@ -17,6 +17,10 @@ class FAQItem(BaseModel):
     source_pages: tuple[int, ...] = ()
     # Optional regex (matched against the normalized question) for rephrasings.
     pattern: str = ""
+    # Whether the answer's words join the spelling-correction vocabulary. Long
+    # skill notes leave theirs out, so ordinary words in questions ("rust",
+    # "grade", "core") are not "corrected" into words from those answers.
+    answer_vocabulary: bool = True
 
     @property
     def from_resume(self) -> bool:
@@ -231,6 +235,274 @@ EVALUATION_METRICS_FAQ = FAQItem(
 )
 
 
+# The skill notes below answer questions about Priyojit ("does he know Kafka?",
+# "his system design skills"), not general lessons: "explain how transformers
+# work" or "what is Kafka?" stay out of scope for the agent to decline.
+ABOUT_HIM_ONLY = (
+    r"^(?!.*\b(explain|define|definition|teach|tutorial|meaning of)\b)"
+    r"(?!(what|how|why|when) (is|are|does|do|did|was|were) (?!he\b|his\b|priyojit)).*"
+)
+
+# Not in the resume; shown as the "Model serving, fine-tuning & MLOps" skill group on the
+# home page.
+MODEL_SERVING_FAQ = FAQItem(
+    question="Does Priyojit know LLM serving, fine-tuning and MLOps (vLLM, SGLang, LoRA, QLoRA, KV caching, GPUs)?",
+    answer=(
+        "Yes. Beyond calling hosted models, Priyojit works on **self-hosted LLM serving**, "
+        "**parameter-efficient fine-tuning** and **MLOps**:\n\n"
+        "- **Model serving with vLLM and SGLang:** serving open models behind "
+        "OpenAI-compatible endpoints, with continuous batching, and choosing between the "
+        "two for the workload (vLLM's PagedAttention for high-throughput serving, "
+        "SGLang's RadixAttention prefix caching for agentic and multi-turn traffic).\n"
+        "- **Fine-tuning with LoRA and QLoRA:** adapting models with low-rank adapters, "
+        "and QLoRA's 4-bit quantised base model to fine-tune large models on a single "
+        "GPU; serving several LoRA adapters on one base model.\n"
+        "- **KV caching:** how the key-value cache drives memory use and latency (it "
+        "grows with context length and concurrent requests), and using paged KV memory, "
+        "prefix caching and quantisation to fit more requests per GPU.\n"
+        "- **Choosing the GPU for an LLM:** sizing GPU memory for the model weights, "
+        "precision and KV cache, and picking the GPU type and count (with tensor "
+        "parallelism when one GPU is not enough).\n"
+        "- **Deployment on Kubernetes GPU clusters:** deploying vLLM and SGLang servers "
+        "on **NVIDIA A100** nodes in Kubernetes, with GPU scheduling, autoscaling and "
+        "health checks.\n"
+        "- **MLOps:** taking models through their lifecycle in production: versioning "
+        "models, adapters and data, automated CI/CD for training and deployment, "
+        "evaluation before release, and monitoring quality, drift, latency and cost "
+        "once live.\n\n"
+        "*Shared by Priyojit; LLM serving, fine-tuning and MLOps are not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know vllm",
+        "does he know sglang",
+        "model serving",
+        "llm serving",
+        "has he fine tuned llms",
+        "lora and qlora",
+        "kv caching",
+        "a100 deployment",
+        "does he know mlops",
+        "mlops experience",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(vllm|v llm|sglang|sg lang|lora|qlora|q lora|peft|kv ?cach\w*|key value cach\w*|"
+        r"paged ?attention|radix ?attention|prefix cach\w*|continuous batching|"
+        r"(model|llm|llms|inference) (serving|servers?|hosting|deployment)|"
+        r"serv\w* (open )?(llms?|models?)|self ?host\w*|"
+        r"fine ?tun\w*|finetun\w*|tensor parallel\w*|"
+        r"a100s?|h100s?|gpus?|gpu (clusters?|nodes?|sizing|selection)|nvidia|"
+        r"triton inference|tgi|ml ?ops|llm ?ops|machine learning operations|"
+        r"model (lifecycle|registry|versioning|monitoring))\b"
+    ),
+)
+
+# Not in the resume; shown as the "Model internals" skill group on the home page.
+MODEL_INTERNALS_FAQ = FAQItem(
+    question="How well does Priyojit understand Transformers, quantization, rankers, LoRA internals and SFT, PPO and RLHF?",
+    answer=(
+        "Priyojit has an **in-depth understanding of how the models work**, not only how to "
+        "call them:\n\n"
+        "- **Transformers:** tokens and embeddings, positional encoding (including RoPE), "
+        "scaled dot-product self-attention and multi-head attention, the feed-forward "
+        "layers, residual connections and layer normalisation; encoder, decoder and "
+        "encoder-decoder models; causal masking; why attention cost grows with the square "
+        "of the context length, and how the KV cache and FlashAttention address it.\n"
+        "- **Quantization:** trading precision for memory and speed (FP16/BF16, INT8, 4-bit "
+        "NF4, GPTQ, AWQ), and measuring the quality cost before serving a quantized model.\n"
+        "- **Freezing layers:** keeping the base model frozen and training only adapters or "
+        "chosen layers. With LoRA, the **bias** setting decides which biases train: "
+        "**none** (the usual choice: no biases train, so the adapter stays small and "
+        "independent of the base model), **all**, or **lora_only**.\n"
+        "- **Scaling:** LoRA's scaling factor (alpha divided by the rank r) sets how strongly "
+        "the adapter changes the base model, so the rank and alpha are tuned together; "
+        "and scaling serving out across GPUs and replicas as traffic grows.\n"
+        "- **Post-training and alignment:** **SFT** (supervised fine-tuning on "
+        "instruction and answer examples), then **RLHF**: a reward model trained on human "
+        "preference comparisons, and **PPO** (Proximal Policy Optimization) to optimise "
+        "the model against that reward, with a KL penalty that keeps it close to the SFT "
+        "model.\n"
+        "- **Rankers:** retrieval with bi-encoders (fast embedding search) followed by "
+        "**cross-encoder rerankers** that score each query and passage together for "
+        "precision, plus fusing keyword and vector rankings with Reciprocal Rank Fusion.\n\n"
+        "*Shared by Priyojit; these details are not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he understand transformers",
+        "transformer architecture",
+        "does he know quantization",
+        "does he know rankers",
+        "does he know rlhf",
+        "sft ppo and rlhf",
+        "lora bias",
+        "freezing layers",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(transformers?|self ?attention|attention (mechanism|heads?|layers?)|multi ?head|"
+        r"positional (encodings?|embeddings?)|rope|rotary|flash ?attention|layer ?norm\w*|"
+        r"encoder decoder|decoder only|causal mask\w*|"
+        r"quanti[sz]\w*|int8|int4|4 ?bit|8 ?bit|nf4|gptq|awq|bf16|fp16|"
+        r"freez\w*|frozen (layers?|weights?|base)|lora (bias|alpha|rank|scaling)|"
+        r"bias (none|all|lora only)|scaling factor|"
+        r"rankers?|ranking models?|cross ?encoders?|bi ?encoders?|"
+        r"sft|supervised fine ?tun\w*|ppo|proximal policy\w*|rlhf|"
+        r"reinforcement learning (from|with) human feedback|reward models?|post ?training|"
+        r"preference (tuning|optimi[sz]ation|data))\b"
+    ),
+)
+
+# Not in the resume; shown as the "System design & customers" skill group on the
+# home page.
+SYSTEM_DESIGN_FAQ = FAQItem(
+    question="Does Priyojit know system design?",
+    answer=(
+        "Yes. Priyojit has a solid understanding of **system design**, which he applies "
+        "to AI systems end to end:\n\n"
+        "- **Foundations:** scalability (horizontal and vertical), load balancing, caching, "
+        "databases and data modelling, consistency and availability trade-offs, and "
+        "fault tolerance with retries, timeouts and circuit breakers.\n"
+        "- **Distributed and event-driven design:** APIs and microservices, message queues "
+        "and event streaming for long-running work, rate limiting and back-pressure.\n"
+        "- **AI system design:** RAG and agent architectures, model gateways and fallbacks, "
+        "semantic caching, guardrails and access control, observability and evaluation, "
+        "and keeping latency and LLM cost under control at scale.\n"
+        "- **On this website:** a small example of the same thinking: hybrid retrieval, a "
+        "queue in front of the agents, a key pool with daily limits, load shedding, an "
+        "AST-checked SQL guard and RBAC/ABAC.\n\n"
+        "*Shared by Priyojit; system design is not a separate part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know system design",
+        "system design experience",
+        "can he design scalable systems",
+        "architecture skills",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(system design|design\w* (a |the )?(scalable|distributed|large scale) (systems?|"
+        r"architectures?)|distributed systems?|scalab\w*|high availability|load balanc\w*|"
+        r"fault toleran\w*|circuit breakers?|cap theorem|microservices?|"
+        r"(software|solution|system) architect\w*|caching strateg\w*|rate limit\w*|"
+        r"back ?pressure|event driven)\b"
+    ),
+)
+
+CUSTOMER_FAQ = FAQItem(
+    question="How does Priyojit handle customer engagement and customer satisfaction?",
+    answer=(
+        "Priyojit works close to the customer, in a Forward Deployed Engineer style:\n\n"
+        "- **Customer engagement:** understanding the customer's real problem and success "
+        "measures first, working with business and technical stakeholders, running "
+        "workshops and demos, and turning feedback into the next iteration.\n"
+        "- **Customer satisfaction:** setting clear expectations on scope, timelines and "
+        "what AI can and cannot do, sharing progress regularly, delivering early working "
+        "versions, and measuring success by adoption and outcomes, not only by delivery.\n"
+        "- **Trust:** being transparent about risks and trade-offs, and building AI that is "
+        "secure, explainable (answers with sources) and reliable in production.\n"
+        "- **Bids and pre-sales:** understanding the RFP/RFQ process and shaping "
+        "solutions with the customer.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "customer engagement",
+        "customer satisfaction",
+        "is he client facing",
+        "stakeholder management",
+        "how does he work with customers",
+        "how does he work with clients",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b((customer|client)s? (satisfaction|engagement|facing|success|relationships?|"
+        r"communication|management|handling|interactions?|experience)|"
+        r"(work|works|working|deal|deals|dealing) with (customers?|clients?|stakeholders?)|"
+        r"stakeholders? (management|engagement|communication)|csat|nps|"
+        r"customer (centric|focus\w*|obsess\w*)|client side|pre ?sales)\b"
+    ),
+)
+
+# Not in the resume; shown as the "AI safety & data quality" skill group on the home
+# page. Plain "sandboxed agents" stays with the cited resume answer on deployment.
+SAFETY_DATA_FAQ = FAQItem(
+    question="Has Priyojit worked with sandboxed code interpreters, malicious content detection and duplicate detection?",
+    answer=(
+        "Yes. Priyojit has working knowledge of keeping AI systems safe and their data "
+        "clean:\n\n"
+        "- **Sandboxed code interpreters:** letting agents run model-written code only in "
+        "isolated sandboxes (containers or microVMs) with no secrets, limited CPU, memory "
+        "and time, a read-only or temporary file system, and network egress blocked or "
+        "allow-listed, then passing back only the results.\n"
+        "- **Malicious content detection:** screening prompts, uploaded files and "
+        "retrieved documents for prompt injection, jailbreaks, harmful or toxic content "
+        "and malicious links or code, with classifiers and rules before and after the "
+        "model, and blocking or flagging what fails.\n"
+        "- **Duplicate detection:** finding exact duplicates with content hashes and near "
+        "duplicates with MinHash/LSH or embedding similarity, so documents, chunks and "
+        "records are not indexed, answered or counted twice.\n\n"
+        "*Shared by Priyojit; these details are not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "code interpreter",
+        "sandboxed code interpreters",
+        "malicious content detection",
+        "duplicate detection",
+        "deduplication",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(code (interpreters?|execution|sandbox\w*)|sandbox\w* (code|python|execution|"
+        r"interpreters?|environments?)|interpreters?|e2b|"
+        r"malicious (content|files?|prompts?|code|links?|urls?|inputs?)|malware|"
+        r"content (moderation|safety|filter\w*)|harmful content|toxic\w*|"
+        r"duplicat\w*|dedup\w*|de duplicat\w*|near duplicates?|minhash|simhash)\b"
+    ),
+)
+
+# Not in the resume; shown as the "Cloud messaging & security" skill group on the
+# home page.
+CLOUD_SERVICES_FAQ = FAQItem(
+    question="Does Priyojit know SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS, IAM and CDNs?",
+    answer=(
+        "Yes. Priyojit has **working knowledge** of the cloud services around AI "
+        "systems:\n\n"
+        "- **Messaging and event streaming:** **AWS SQS**, **Azure Service Bus**, "
+        "**Google Cloud Pub/Sub** and **Apache Kafka**, for queues, events and "
+        "decoupling long-running AI and agent workloads from the services that call "
+        "them.\n"
+        "- **Secrets and keys:** **Azure Key Vault** and **AWS KMS**, for storing secrets "
+        "and API keys and managing encryption keys instead of keeping them in code.\n"
+        "- **Identity and access:** cloud **IAM**, with least-privilege roles and policies "
+        "for services and agents, alongside the RBAC/ABAC he builds into AI systems.\n"
+        "- **CDN:** content delivery networks for serving static content and front ends "
+        "fast and close to users.\n\n"
+        "*Shared by Priyojit; these services are not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know kafka",
+        "does he know sqs",
+        "message queues",
+        "messaging services",
+        "does he know key vault",
+        "does he know iam",
+        "cloud services",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(sqs|simple queue service|service ?bus|pub ?sub|kafka|event (streaming|hubs?)|"
+        r"message (queues?|queuing|queueing|brokers?|bus)|messaging (services?|systems?)|"
+        r"key ?vault|kms|key management|secrets? (management|manager)|iam|"
+        r"identity (and|&) access|cdns?|content delivery|cloud ?front|front ?door)\b"
+    ),
+)
+
+
 # Built only from facts in the other stored answers below (all taken from the
 # resume). [S1] = page 1, [S2] = page 2, matching source_pages.
 RESUME_SUMMARY_FAQ = FAQItem(
@@ -405,6 +677,14 @@ FAQS: tuple[FAQItem, ...] = (
     DOMAINS_FAQ,
     FOUNDRY_FAQ,
     EVALUATION_METRICS_FAQ,
+    # Added last, so the earlier [P#] note ids stay the same.
+    # Internals before serving, so "LoRA bias" or "LoRA scaling" reach the internals note.
+    MODEL_INTERNALS_FAQ,
+    MODEL_SERVING_FAQ,
+    CLOUD_SERVICES_FAQ,
+    SYSTEM_DESIGN_FAQ,
+    CUSTOMER_FAQ,
+    SAFETY_DATA_FAQ,
 )
 
 
@@ -424,7 +704,14 @@ _EXTRA_VOCABULARY = (
     "bidding cybersecurity security penetration vulnerability assessment ethical "
     "hacking adversarial teaming foundry microsoft azure "
     "precision recall reciprocal faithfulness groundedness grounded relevancy "
-    "relevance evaluation evaluate metrics retrieval"
+    "relevance evaluation evaluate metrics retrieval "
+    "serving inference finetuning quantization quantisation kubernetes cluster clusters "
+    "kafka queue queues messaging vault transformer transformers attention "
+    "quantize quantized freezing frozen rankers ranker encoder decoder scaling "
+    "design scalable distributed customer customers client clients satisfaction "
+    "engagement stakeholder stakeholders supervised reinforcement reward alignment "
+    "interpreter interpreters sandbox sandboxed malicious duplicate duplicates deduplication "
+    "reranker rerankers reranking message messages"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8
@@ -436,7 +723,7 @@ def _vocabulary() -> frozenset[str]:
     text = " ".join(
         part
         for item in FAQS
-        for part in (item.question, item.answer, *item.aliases)
+        for part in (item.question, item.answer if item.answer_vocabulary else "", *item.aliases)
     )
     words = normalize_question(f"{text} {_EXTRA_VOCABULARY}").split()
     return frozenset(word for word in words if len(word) >= _MIN_CORRECTABLE_LENGTH)

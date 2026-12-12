@@ -158,6 +158,10 @@
       const parts = [];
       if (calls) parts.push(`LLM calls today: ${calls} (${note.split(" · ")[0].toLowerCase()})`);
       if (total) parts.push(`visitors: ${total} in total, ${today.split(" · ")[0]}`);
+      const pdfs = read('[data-stat="downloads-total"]');
+      if (pdfs) parts.push(`resume PDF downloads: ${pdfs}, ${read('[data-stat="downloads-today"]')}`);
+      const links = read('[data-stat="clicks-total"]');
+      if (links) parts.push(`profile link clicks: ${links}, ${read('[data-stat="clicks-today"]').split(" · ")[0]}`);
       return parts.length
         ? `Desk pulled up, notes open. ${parts.join("; ")}.`
         : "Desk pulled up, notes open: today's figures aren't in yet.";

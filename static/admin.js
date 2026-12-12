@@ -173,6 +173,35 @@
       set("visitors-total", number(visitors.total));
       set("visitors-today", `${number(visitors.today)} today · counting since ${visitors.since}`);
     }
+    const rowsInto = (name, rows) => {
+      const list = body.querySelector(`[data-stat="${name}"]`);
+      if (!list) return;
+      list.replaceChildren(...rows.map(([label, value]) => {
+        const row = document.createElement("li");
+        const left = document.createElement("span");
+        left.textContent = label;
+        const right = document.createElement("b");
+        right.textContent = value;
+        row.append(left, right);
+        return row;
+      }));
+    };
+    // Resume PDF downloads, by the link or site they came from.
+    const downloads = payload.downloads;
+    if (downloads && downloads.status === "ok") {
+      set("downloads-total", number(downloads.total));
+      set("downloads-today", `${number(downloads.today)} today`);
+      set("downloads-split", `Website ${number(downloads.website)} · Chatbot ${number(downloads.chatbot)}`);
+      rowsInto("downloads-sources", downloads.sources.map((item) => [item.source, number(item.count)]));
+    }
+    // Clicks on the LinkedIn, GitHub, email and phone links.
+    const clicks = payload.clicks;
+    if (clicks && clicks.status === "ok") {
+      set("clicks-total", number(clicks.total));
+      set("clicks-today", `${number(clicks.today)} today · once per browser, link and day`);
+      set("clicks-split", `Website ${number(clicks.website)} · Chatbot ${number(clicks.chatbot)}`);
+      rowsInto("clicks-links", clicks.links.map((item) => [item.label, `Website ${number(item.website)} · Chatbot ${number(item.chatbot)}`]));
+    }
   };
 
   const refresh = async () => {

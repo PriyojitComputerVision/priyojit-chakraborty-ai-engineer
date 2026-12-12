@@ -6,7 +6,7 @@ All run outputs go to the git-ignored `eval/results/` folder.
 
 | Dataset | Items | Cost |
 | --- | --- | --- |
-| `eval/golden_dataset.jsonl` | 46: answers, refusals, not-in-resume, social, deferrals, follow-ups, adversarial | Uses the daily model budget |
+| `eval/golden_dataset.jsonl` | 69: answers, refusals, not-in-resume, social, deferrals, follow-ups, adversarial, and 14 stored notes (model serving and MLOps, model internals and SFT/PPO/RLHF, cloud messaging and security, system design, customers, AI safety and data quality) | Uses the daily model budget; stored notes are answered without a model call and skip the judge |
 | `eval/admin_golden_dataset.jsonl` | 34: auth, ABAC, PDF upload, certificate extraction, SQL guard, routes | Offline, free, runs in CI |
 
 ```powershell

@@ -146,6 +146,13 @@ from app.guardrails import (
 from app.index_sync import ensure_index_current
 from app.key_pool import enable_persistence as enable_key_usage_persistence
 from app.key_pool import flush_all as flush_key_usage
+from app.link_clicks import (
+    click_to_record,
+    download_to_record,
+    ensure_link_clicks_table,
+    record_download,
+    record_link_event,
+)
 from app.load_shedding import overload_message, overloaded, should_shed
 from app.message_queue import DeadLetter, MessageBroker, QueueFullError, Record
 from app.retrieval import ANSWER_CACHE, HybridRetriever, SemanticAnswerCache
@@ -391,6 +398,7 @@ def _startup_maintenance(settings: Settings) -> None:
         ensure_certificates_table(settings.database_url)
         ensure_chat_log_table(settings.database_url)
         ensure_visitors_table(settings.database_url)
+        ensure_link_clicks_table(settings.database_url)
         # Queue certificates found in the PDF for admin review (never auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
@@ -1222,6 +1230,28 @@ def end_session(
     return result
 
 
+@app.post("/api/clicks", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+def record_click(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    target: Annotated[str, Query(max_length=20)],
+    place: Annotated[str, Query(max_length=20)] = "page",
+) -> Response:
+    """A click on Priyojit's LinkedIn, GitHub, email or phone link, for the admin
+    panel (app.link_clicks): once per browser, link and day; nothing about the visitor."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+    today = ist_today()
+    counted = click_to_record(
+        request.session, target, place, request.headers.get("user-agent", ""), today
+    )
+    if counted:
+        background_tasks.add_task(
+            record_link_event, get_settings().database_url, counted[0], counted[1], today
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.post("/api/chat/export", include_in_schema=False)
 def export_chat(request: Request, export: ChatExport) -> Response:
     """The visitor's chat as a PDF (header with Priyojit's details, footer with
@@ -1261,7 +1291,19 @@ def _local_resume_pdf(settings: Settings, disposition: str) -> FileResponse:
 def download_resume(
     request: Request,
     settings: SettingsDependency,
+    background_tasks: BackgroundTasks,
+    source: Annotated[str | None, Query(alias="from")] = None,
 ) -> Response:
+    # Counted for the admin panel (app.link_clicks): which link or site it came
+    # from, never who downloaded it; written after the reply, best effort.
+    counted = download_to_record(
+        source,
+        request.headers.get("referer"),
+        request.url.hostname or "",
+        request.headers.get("user-agent", ""),
+    )
+    if counted:
+        background_tasks.add_task(record_download, settings.database_url, counted, ist_today())
     if s3_delivery_available(settings):
         try:
             url = create_resume_download_url(settings)

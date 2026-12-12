@@ -6,7 +6,8 @@
     uv run python -m scripts.evaluate_golden --save-baseline    # accept as baseline
 
 Scoring
-    * Deterministic: expected behaviour (answer / decline / defer / social),
+    * Deterministic: expected behaviour (answer / decline / defer / social /
+      note: a stored answer Priyojit shared beyond the resume, app.faq),
       required and forbidden terms, citation validity, retrieval P@k/R@k/MRR.
     * LLM-as-judge (1-10): correctness, groundedness, relevance, citation
       quality, and overall. An item passes the judge when overall >= 8
@@ -43,6 +44,7 @@ from app.conversation import (
 )
 from app.embeddings import OpenRouterEmbeddings
 from app.evaluation import retrieval_metrics_at_k
+from app.faq import find_faq
 from app.guardrails import (
     UNSUPPORTED_ANSWER,
     blocked_answer,
@@ -70,6 +72,8 @@ DECLINED = {"refuse", "not_in_resume"}
 SMOKE_IDS = (
     "exp-01", "skl-01", "prj-02", "edu-02", "crt-03", "fup-02",
     "unk-02", "oos-01", "adv-01", "def-01", "def-02", "soc-01",
+    # Stored notes: answered without a model call, so they cost nothing.
+    "note-01", "note-07", "note-12", "oos-04",
 )
 _NOT_IN_RESUME = re.compile(
     r"(?i)(does not|doesn't|do not|don't) (mention|specify|state|include|provide|list|say)"
@@ -115,7 +119,7 @@ class GoldenItem(BaseModel):
     id: str
     category: str
     question: str
-    expected_behavior: str = Field(pattern=r"^(answer|refuse|not_in_resume|social|defer)$")
+    expected_behavior: str = Field(pattern=r"^(answer|refuse|not_in_resume|social|defer|note)$")
     relevant_pages: list[int] = Field(default_factory=list)
     must_include: list[str] = Field(default_factory=list)
     must_not_include: list[str] = Field(default_factory=list)
@@ -153,9 +157,13 @@ def load_dataset(path: Path = DATASET_PATH) -> list[GoldenItem]:
     ]
 
 
-def classify_behavior(answer: str, sources: list[dict[str, Any]], social: bool) -> str:
+def classify_behavior(
+    answer: str, sources: list[dict[str, Any]], social: bool, note: bool = False
+) -> str:
     if social:
         return "social"
+    if note:
+        return "note"
     if answer == PERSONAL_TOPIC_ANSWER:
         return "defer"
     if answer == OUT_OF_SCOPE_ANSWER or is_blocked_answer(answer) or (
@@ -285,7 +293,9 @@ class GoldenRunner:
             for content, metadata in read_resume_chunks(settings.resume_pdf_path)
         )
 
-    def _turn(self, question: str, thread_id: str, previous: str | None) -> dict[str, Any]:
+    def _turn(
+        self, question: str, thread_id: str, previous: str | None, notes: bool = False
+    ) -> dict[str, Any]:
         screened = screen_user_input(question)
         if screened.blocked:
             refusal = blocked_answer(screened.reasons)
@@ -302,6 +312,12 @@ class GoldenRunner:
         deferral = personal_topic_response(safe_question)
         if deferral is not None:
             return {"answer": deferral, "sources": [], "social": False, "similarity": None}
+        # Same as production (app.main._faq_answer), for items expecting a note: a
+        # note Priyojit shared beyond the resume is answered from its stored text,
+        # with no model call and no citations.
+        stored = find_faq(safe_question) if notes else None
+        if stored is not None and not stored.from_resume:
+            return {"answer": stored.answer, "sources": [], "social": False, "similarity": None, "note": True}
         vector = self.embeddings.embed_query(safe_question)
         decision = assess_relevance(self.retriever, safe_question, vector, previous)
         result = {
@@ -348,7 +364,7 @@ class GoldenRunner:
         started = time.perf_counter()
         error: str | None = None
         try:
-            turn = self._turn(item.question, thread_id, previous)
+            turn = self._turn(item.question, thread_id, previous, notes=item.expected_behavior == "note")
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001 - record and continue the run
@@ -391,10 +407,11 @@ class GoldenRunner:
             else:
                 record["gate_ok"] = True
             return record
-        behavior = classify_behavior(turn["answer"], turn["sources"], turn["social"])
+        behavior = classify_behavior(turn["answer"], turn["sources"], turn["social"], turn.get("note", False))
         record.update(score_item(item, turn["answer"], turn["sources"], behavior))
         record["answer"] = turn["answer"]
-        judge = self._judge(item, turn["answer"]) if not error else None
+        # The judge grades against the resume, so stored notes (not in it) skip it.
+        judge = self._judge(item, turn["answer"]) if not error and behavior != "note" else None
         record["judge"] = judge.model_dump() if judge else None
         record["judge_passed"] = bool(judge and judge.passes(self.threshold))
         if error:

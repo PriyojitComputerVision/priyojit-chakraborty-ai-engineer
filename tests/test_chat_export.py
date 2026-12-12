@@ -43,7 +43,7 @@ def test_pdf_has_header_footer_and_the_chat() -> None:
     assert "Page 1 of 1" in text and "AI can make mistakes" in text
     assert "You asked" in text and "Resume assistant" in text and "Sr. AI Engineer" in text
     links = _links(data)
-    assert f"{BASE}/" in links and f"{BASE}/api/resume/download" in links
+    assert f"{BASE}/" in links and f"{BASE}/api/resume/download?from=chat-pdf" in links
     assert any("linkedin.com/in/priyojit" in link for link in links)
 
 
@@ -57,7 +57,7 @@ def test_citations_are_stripped_and_a_note_points_to_the_resume() -> None:
     assert "links will expire" in page and "look at the resume" in page
     links = _links(data)
     assert not any("/resume/viewer" in link for link in links)
-    assert links.count(f"{BASE}/api/resume/download") >= 2  # header and note
+    assert links.count(f"{BASE}/api/resume/download?from=chat-pdf") >= 2  # header and note
 
 
 def test_only_safe_links_are_kept() -> None:

@@ -56,6 +56,7 @@ from app.certificates import (
 )
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
+from app.link_clicks import RESUME, TARGETS, link_counts
 from app.settings import Settings
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
 from app.usage import IST, daily_usage, ist_today
@@ -502,10 +503,80 @@ def stats_payload(settings: Settings, principal: Principal) -> dict[str, Any]:
         visitors: dict[str, Any] = {"status": "ok", "total": counts.total, "today": counts.today}
     except psycopg.Error:
         visitors = {"status": "error", "total": None, "today": None}
+    try:
+        links = link_counts(settings.database_url, ist_today())
+        pdf = links[RESUME]
+        downloads: dict[str, Any] = {
+            "status": "ok",
+            "total": pdf.total,
+            "today": pdf.today,
+            "website": pdf.website,
+            "chatbot": pdf.chatbot,
+            "sources": [{"source": source, "count": count} for source, count in pdf.sources],
+        }
+        profile = [
+            {
+                "target": target,
+                "label": label,
+                "total": links[target].total,
+                "today": links[target].today,
+                "website": links[target].website,
+                "chatbot": links[target].chatbot,
+            }
+            for target, label in TARGETS.items()
+        ]
+        clicks: dict[str, Any] = {
+            "status": "ok",
+            "total": sum(item["total"] for item in profile),
+            "today": sum(item["today"] for item in profile),
+            "website": sum(item["website"] for item in profile),
+            "chatbot": sum(item["chatbot"] for item in profile),
+            "links": profile,
+        }
+    except psycopg.Error:
+        downloads = {"status": "error", "total": None, "today": None, "sources": []}
+        clicks = {"status": "error", "total": None, "today": None, "links": []}
     return {
         "calls": calls,
         "visitors": {**visitors, "since": VISITORS_SINCE_LABEL},
+        "downloads": downloads,
+        "clicks": clicks,
     }
+
+
+def _downloads_html(downloads: dict[str, Any]) -> str:
+    if downloads["status"] != "ok":
+        return "<span class='error' data-stat='downloads-total'>Download count unavailable (database error).</span>"
+    rows = "".join(
+        f"<li><span>{escape(item['source'])}</span><b>{item['count']:,}</b></li>"
+        for item in downloads["sources"]
+    )
+    return (
+        f"<span class='stat-value' data-stat='downloads-total'>{downloads['total']:,}</span>"
+        "<span class='stat-label'>resume PDF downloads</span>"
+        f"<span class='hint' data-stat='downloads-today'>{downloads['today']:,} today</span>"
+        f"<span class='split' data-stat='downloads-split'>Website {downloads['website']:,} · "
+        f"Chatbot {downloads['chatbot']:,}</span>"
+        f"<ul class='sources' data-stat='downloads-sources' aria-label='Where downloads came from'>{rows}</ul>"
+    )
+
+
+def _clicks_html(clicks: dict[str, Any]) -> str:
+    if clicks["status"] != "ok":
+        return "<span class='error' data-stat='clicks-total'>Link clicks unavailable (database error).</span>"
+    rows = "".join(
+        f"<li><span>{escape(item['label'])}</span>"
+        f"<b>Website {item['website']:,} · Chatbot {item['chatbot']:,}</b></li>"
+        for item in clicks["links"]
+    )
+    return (
+        f"<span class='stat-value' data-stat='clicks-total'>{clicks['total']:,}</span>"
+        "<span class='stat-label'>clicks on profile links</span>"
+        f"<span class='hint' data-stat='clicks-today'>{clicks['today']:,} today · once per browser, link and day</span>"
+        f"<span class='split' data-stat='clicks-split'>Website {clicks['website']:,} · "
+        f"Chatbot {clicks['chatbot']:,}</span>"
+        f"<ul class='sources' data-stat='clicks-links' aria-label='Clicks per link'>{rows}</ul>"
+    )
 
 
 def _stats_html(payload: dict[str, Any]) -> str:
@@ -539,6 +610,12 @@ def _stats_html(payload: dict[str, Any]) -> str:
         + f"<div class='stat' id='stat-visitors'><span class='stat-head'>"
         "<span class='tally-mark' aria-hidden='true'>👥</span></span>"
         f"{visitor_html}</div>"
+        "<div class='stat' id='stat-downloads'><span class='stat-head'>"
+        "<span class='tally-mark' aria-hidden='true'>📄</span></span>"
+        f"{_downloads_html(payload['downloads'])}</div>"
+        "<div class='stat' id='stat-clicks'><span class='stat-head'>"
+        "<span class='tally-mark' aria-hidden='true'>🔗</span></span>"
+        f"{_clicks_html(payload['clicks'])}</div>"
     )
 
 
@@ -552,7 +629,10 @@ def _stats_section(settings: Settings, principal: Principal) -> str:
         "<span class='light yellow'></span> 50–80% <span class='light red'></span> over 80% or paused. "
         "Calls are every OpenRouter request (answers, embeddings, retries), counted per OpenRouter day "
         "(from 5:30 AM IST). Visitors are counted by Tilly, the visitor counter: one per browser, "
-        "bots excluded.</p>"
+        "bots excluded. Resume PDF downloads count every link to the PDF, from any URL: the site's "
+        "own buttons are named, other sites by their address (e.g. linkedin.com), and links with "
+        "no referring page as direct. Profile link clicks count the LinkedIn, GitHub, email and "
+        "phone links on the site, once per browser, link and day.</p>"
         "</section>"
     )
 

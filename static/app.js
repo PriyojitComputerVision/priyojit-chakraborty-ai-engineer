@@ -1261,7 +1261,8 @@ function appendTextWithContacts(container, text) {
 function safeExternalUrl(raw) {
   // The same-site path is returned from the constant set, not from `raw`.
   const internal = [...INTERNAL_LINKS].find((path) => path === raw);
-  if (internal) return internal;
+  // Tagged so the admin panel can tell downloads from chat answers apart.
+  if (internal) return `${internal}?from=answer`;
   const contact = safeContactUrl(raw);
   if (contact) return contact;
   let parsed;
@@ -1469,7 +1470,7 @@ function clipboardFormats(content) {
   });
   // A removed citation can leave "word ." or "word  ," behind.
   const tidy = (value) => value.replace(/ {2,}/g, " ").replace(/ +([.,;:!?])/g, "$1");
-  const resumeUrl = new URL("/api/resume/download", window.location.origin).href;
+  const resumeUrl = new URL("/api/resume/download?from=copied", window.location.origin).href;
   htmlParts.push(
     `<p><em>${escapeHtml(COPY_SOURCES_NOTE)} <a href="${escapeHtml(resumeUrl)}">Resume PDF</a></em></p>`,
   );
@@ -3583,6 +3584,36 @@ function tillySays() {
   return `Hi, I'm Tilly, the visitor counter. I stand at the door with my clicker and count each new visitor once, one browser at a time, and I never count bots. ${count} I started tracking on ${VISITORS_SINCE_LABEL}.`;
 }
 
+// The public counter: the band under the hero (with Tilly) and the footer line.
+// The band counts up once, the first time the number arrives.
+function showVisitorCount(total) {
+  const text = total.toLocaleString("en-IN");
+  document.querySelectorAll("[data-visitor-total]").forEach((node) => {
+    if (node.closest("[data-visitor-band]")) return;
+    node.textContent = text;
+  });
+  const band = document.querySelector("[data-visitor-band]");
+  if (!band) return;
+  const digits = band.querySelector(".counter-digits");
+  if (digits) digits.textContent = String(total % 10000).padStart(4, "0");
+  const label = band.querySelector(".visitor-band-count span");
+  if (label) label.textContent = total === 1 ? "visitor so far" : "visitors so far";
+  const number = band.querySelector("[data-visitor-total]");
+  const wasHidden = band.hidden;
+  band.hidden = false;
+  if (!wasHidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || total < 2) {
+    number.textContent = text;
+    return;
+  }
+  const started = performance.now();
+  const step = (now) => {
+    const share = Math.min(1, (now - started) / 1200);
+    number.textContent = Math.round(total * (1 - (1 - share) ** 3)).toLocaleString("en-IN");
+    if (share < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 async function loadVisitorTally() {
   try {
     const response = await fetch("/api/visitors", { headers: { Accept: "application/json" } });
@@ -3590,6 +3621,7 @@ async function loadVisitorTally() {
     const data = await response.json();
     if (!data.available || typeof data.total !== "number") return;
     visitorTally.total = data.total;
+    showVisitorCount(data.total);
     const words = familyLine.querySelector(".family-counter .family-says");
     if (words) words.textContent = tillySays();
     const digits = familyLine.querySelector(".family-counter .counter-digits");
@@ -4008,3 +4040,53 @@ if (collapsibleSections.length && "IntersectionObserver" in window) {
     });
   }, { passive: true });
 }
+
+// ---- Profile link clicks, for the admin panel ------------------------------------------
+// A click on Priyojit's LinkedIn, GitHub, email or phone link is reported with where it
+// was: on the website (header, contact, family, footer, ...) or in the chatbot (a link
+// in an answer, or in the chat window), so the admin panel can show them apart. The
+// server counts each link once per browser, place and day, and stores nothing about the
+// visitor. Resume PDF downloads are counted by the download link itself (?from=).
+function linkTarget(link) {
+  const href = link.getAttribute("href") || "";
+  if (href.startsWith("mailto:")) return "email";
+  if (href.startsWith("tel:")) return "phone";
+  let url;
+  try {
+    url = new URL(href, window.location.href);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^www\./, "");
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return "linkedin";
+  // The footer's License link is a GitHub file, not a visit to the profile.
+  if (host === "github.com" && !link.closest(".footer-links")) return "github";
+  return null;
+}
+
+function linkPlace(link) {
+  if (link.closest("#chat-widget")) return link.closest(".message-content") ? "answer" : "chat";
+  if (link.closest("#agent-family-dialog")) return "family";
+  if (link.closest(".site-header, header")) return "header";
+  if (link.closest(".contact-section")) return "contact";
+  if (link.closest("footer")) return "footer";
+  return "page";
+}
+
+function reportLinkClick(event) {
+  if (event.type === "auxclick" && event.button !== 1) return;
+  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!link) return;
+  const target = linkTarget(link);
+  if (!target) return;
+  const query = new URLSearchParams({ target, place: linkPlace(link) });
+  // keepalive: the report still goes out when the link opens the mail app or leaves the page.
+  fetch(`/api/clicks?${query}`, { method: "POST", keepalive: true, credentials: "same-origin" }).catch(() => {});
+}
+
+document.addEventListener("click", reportLinkClick, true);
+document.addEventListener("auxclick", reportLinkClick, true);
+
+// The visitor counter on the page. Asked a moment after load, so this visit (counted
+// when the page starts its session) is already in the total.
+window.setTimeout(loadVisitorTally, 1500);

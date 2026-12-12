@@ -538,7 +538,7 @@ def test_copied_answers_leave_citations_out_and_link_the_resume() -> None:
     script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert 'if (child.classList.contains("citation-link")) return;' in script
     assert "since their links will expire" in script
-    assert 'new URL("/api/resume/download", window.location.origin)' in script
+    assert 'new URL("/api/resume/download?from=copied", window.location.origin)' in script
 
 
 def test_certificate_sync_skips_when_the_pdf_is_missing(tmp_path: Path) -> None:
