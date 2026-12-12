@@ -43,7 +43,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   position: sticky;
   top: 0;
   z-index: 20;
-  transition: height 220ms ease, transform 260ms ease, border-color 220ms ease;
+  transition: height 220ms ease, border-color 220ms ease;
 }
 /* Full-width frosted bar behind the (width-limited) header; visible once the page scrolls. */
 .site-header::before {
@@ -61,7 +61,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .site-header.is-scrolled { height: 60px; border-bottom-color: transparent; }
 .site-header.is-scrolled::before { opacity: 1; }
-.site-header.is-collapsed:not(:focus-within) { transform: translateY(-100%); }
 html { scroll-padding-top: 72px; }
 body { overflow-x: clip; }
 .wordmark { font-weight: 700; font-size: 19px; letter-spacing: -0.07em; }
@@ -1528,3 +1527,15 @@ html.assistant-asleep:not(.chat-is-open) .chat-launcher-bouncer { display: block
   text-decoration-thickness: 1.5px;
   text-underline-offset: 2px;
 }
+
+/* Back to top: a small round button above the chat launcher, shown once the
+   visitor has scrolled past the first screen; hidden while the chat is open. */
+.back-to-top { position: fixed; right: calc(max(20px, env(safe-area-inset-right)) + 7px); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 70px); z-index: 57; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: rgba(23, 35, 33, 0.9); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--ink); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 200ms ease, transform 200ms ease, visibility 200ms, background-color 160ms ease, color 160ms ease; }
+.back-to-top svg { width: 20px; height: 20px; fill: currentColor; }
+.back-to-top.is-visible { opacity: 1; visibility: visible; transform: none; }
+.back-to-top:hover, .back-to-top:focus-visible { background: var(--accent); color: var(--dark); outline: 2px solid rgba(196, 210, 141, 0.35); outline-offset: 3px; }
+html.chat-is-open .back-to-top { opacity: 0; visibility: hidden; }
+@media (max-width: 560px) {
+  .back-to-top { right: calc(max(16px, env(safe-area-inset-right)) + 5px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px); }
+}
+@media print { .back-to-top { display: none; } }

@@ -179,6 +179,11 @@ assistant questions that it answers with page-level citations.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.
+- **Header always on screen and back to top:** the header stays at the top
+  while scrolling (it only turns compact), so its links, Download resume and
+  Chat work from anywhere. Once the page is scrolled past the first screen, an
+  ↑ button above the chat launcher smoothly scrolls back to the top (instantly
+  with reduced motion); it hides while the chat is open.
 - **Voices:** read-aloud uses the device's own voices (free), preferring natural
   ones (Edge "Online (Natural)", Apple Premium/Enhanced, Android network voices).
   Each kind of voice has its own pronunciation list: natural voices say Accenture,

@@ -1978,33 +1978,35 @@ if (scrollCue) {
   hideCue();
 }
 
-// Sticky header: compact once scrolled, slides away while scrolling down,
-// comes back as soon as the visitor scrolls up (or tabs into it).
+// Sticky header: always visible so its links can be used from anywhere on the
+// page; it only turns compact once the page scrolls. The back-to-top button
+// shows after the visitor has scrolled past the first screen.
 const siteHeader = document.querySelector(".site-header");
-if (siteHeader) {
-  let lastY = window.scrollY;
+const backToTop = document.querySelector("#back-to-top");
+if (siteHeader || backToTop) {
   let ticking = false;
-  const updateHeader = () => {
+  const updateOnScroll = () => {
     ticking = false;
     const y = Math.max(window.scrollY, 0);
-    const delta = y - lastY;
-    siteHeader.classList.toggle("is-scrolled", y > 24);
-    if (y < 120) {
-      siteHeader.classList.remove("is-collapsed");
-    } else if (delta > 6) {
-      siteHeader.classList.add("is-collapsed");
-    } else if (delta < -6) {
-      siteHeader.classList.remove("is-collapsed");
-    }
-    if (Math.abs(delta) > 6 || y < 120) lastY = y;
+    if (siteHeader) siteHeader.classList.toggle("is-scrolled", y > 24);
+    if (backToTop) backToTop.classList.toggle("is-visible", y > window.innerHeight * 0.8);
   };
   window.addEventListener("scroll", () => {
     if (!ticking) {
       ticking = true;
-      window.requestAnimationFrame(updateHeader);
+      window.requestAnimationFrame(updateOnScroll);
     }
   }, { passive: true });
-  updateHeader();
+  updateOnScroll();
+}
+if (backToTop) {
+  backToTop.addEventListener("click", (event) => {
+    event.preventDefault();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    const home = document.querySelector(".site-header .wordmark");
+    if (home) home.focus({ preventScroll: true });
+  });
 }
 
 // Admin sign-in popup. The header lock icon and the footer link open a dialog
