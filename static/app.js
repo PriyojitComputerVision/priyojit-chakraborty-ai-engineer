@@ -80,7 +80,7 @@ function addMessage(text, role, error = false) {
     speechButton.type = "button";
     speechButton.textContent = "▶ Listen";
     speechButton.setAttribute("aria-label", "Read answer aloud");
-    speechButton.addEventListener("click", () => speak(content.textContent || "", speechButton));
+    speechButton.addEventListener("click", () => speak(spokenText(content), speechButton));
     message.append(speechButton);
   }
   if (role === "assistant") message.append(copyButton(content));
@@ -590,6 +590,18 @@ const SAY_AS_PATTERN = new RegExp(
   "g",
 );
 
+const SPEECH_EMAIL = /\b([\w.+-]+)@([\w-]+(?:\.[\w-]+)+)\b/g;
+const SPEECH_URL = /\b(?:https?:\/\/|www\.)[^\s<>()\]]+|\b(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi;
+// 10 to 15 digits, optionally with a "+" country code and spaces or dashes. The
+// leading character is captured and put back (no lookbehind: old Safari).
+const SPEECH_PHONE = /(^|[\s(:])(\+?\d(?:[ -]?\d){9,14})(?!\d)/g;
+const SPOKEN_SITES = [[/linkedin\./i, "LinkedIn"], [/github\./i, "GitHub"]];
+
+function spokenSite(url) {
+  const known = SPOKEN_SITES.find(([pattern]) => pattern.test(url));
+  return known ? known[1] : "";
+}
+
 // What the voice reads: the answer without Markdown symbols or citation markers,
 // so "**Sr. AI Engineer** [S1]" is read as "Sr. AI Engineer".
 // voice: "browser" (older desktop voices), "phone" (Android) or "natural".
@@ -598,8 +610,21 @@ function speechText(text, voice = "browser") {
   return String(text || "")
     .replace(/```[\s\S]*?```/g, " ")                      // code blocks
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
-    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "a link")     // bare web addresses
-    .replace(/\b[\w-]+\.(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi, "a link")
+    // Emails: "name at gmail dot com", not read symbol by symbol.
+    .replace(SPEECH_EMAIL, (_match, user, domain) =>
+      `${user.replace(/\./g, " dot ").replace(/_/g, " underscore ").replace(/-/g, " dash ")} at ${domain.split(".").join(" dot ")}`)
+    // Web addresses are never read out (no "a link", no letters and slashes):
+    // a known site is named ("LinkedIn"), anything else is left out.
+    .replace(SPEECH_URL, (url) => spokenSite(url))
+    .replace(/\b(LinkedIn|GitHub)\b\W{0,6}\1\b/gi, "$1")   // "**LinkedIn:** LinkedIn"
+    .replace(/\(\s*\)|\[\s*\]/g, "")                        // emptied brackets
+    // Phone numbers digit by digit, with a pause between groups, not as one
+    // huge number ("ninety-eight thousand ...").
+    .replace(SPEECH_PHONE, (_match, lead, number) => {
+      const plus = number.startsWith("+") ? "plus " : "";
+      return lead + plus + number.replace(/^\+/, "").split(/[ -]+/)
+        .map((group) => group.split("").join(" ")).join(", ");
+    })
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")             // images -> alt text
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
     // Citations: [S1], [P2], [S1, S2, S4], [S1-S3], [S1; P2], "[S1] [S2]".
@@ -639,6 +664,19 @@ function speechText(text, voice = "browser") {
     // Headings and list items have no full stop; add one so the voice pauses.
     .map((line) => (/[.!?:;]$/.test(line) ? line : `${line}.`))
     .join("\n");
+}
+
+// The text the Listen button reads: the answer's Markdown (it keeps the line
+// breaks, so every paragraph, heading and bullet gets its own pause), or else
+// the shown blocks one per line. `textContent` alone runs bullets and
+// paragraphs together with no pauses, which sounds robotic.
+function spokenText(content) {
+  if (!content) return "";
+  const message = content.closest(".chat-message");
+  const saved = message ? transcriptData.get(message) : null;
+  if (saved && saved.text) return saved.text;
+  const blocks = [...content.querySelectorAll("p, li, h3, h4, h5, h6")];
+  return blocks.length ? blocks.map((block) => block.textContent).join("\n") : content.textContent || "";
 }
 
 function stopSpeech() {
@@ -684,8 +722,8 @@ function browserSpeak(text, finish) {
 }
 
 document.querySelectorAll(".speech-button").forEach((button) => {
-  const text = button.closest(".chat-message").querySelector(".message-content, p").textContent;
-  button.addEventListener("click", () => speak(text, button));
+  const content = button.closest(".chat-message").querySelector(".message-content, p");
+  button.addEventListener("click", () => speak(spokenText(content), button));
   button.after(copyButton(button.closest(".chat-message").querySelector(".message-content, p")));
 });
 
@@ -998,8 +1036,84 @@ const certificateHosts = new Set();
 // The only same-site path an answer may link to: the resume PDF download.
 const INTERNAL_LINKS = new Set(["/api/resume/download"]);
 
+// Contact details in answers are clickable: an email opens the mail app
+// (mailto:), a phone number dials (tel:), a web address opens (trusted hosts
+// only, like every answer link). Other text stays plain.
+const CONTACT_PATTERN = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(\+?\d(?:[ -]?\d){9,14})(?!\d)|((?:https?:\/\/|www\.)[^\s<>()\]]+|(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)\/[^\s<>()\]]*)/gi;
+
+// Link targets are rebuilt from these characters only (each one copied from
+// the constant string, never from the text): a link can't carry a scheme,
+// quotes, spaces or markup that the checks above did not allow.
+const LETTERS_DIGITS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const EMAIL_CHARS = `${LETTERS_DIGITS}.+-_@`;
+const PHONE_CHARS = "+0123456789";
+const URL_CHARS = `${LETTERS_DIGITS}-._~/%?=&#+:@!$,;*'()`;
+
+function fromAllowedChars(value, allowed) {
+  let rebuilt = "";
+  for (const character of String(value)) {
+    const position = allowed.indexOf(character);
+    if (position < 0) return null;
+    rebuilt += allowed.charAt(position);
+  }
+  return rebuilt;
+}
+
+function safeContactUrl(raw) {
+  const email = raw.match(/^mailto:([\w.+-]+@[\w-]+(?:\.[\w-]+)+)$/i);
+  if (email) {
+    const address = fromAllowedChars(email[1], EMAIL_CHARS);
+    return address ? `mailto:${address}` : null;
+  }
+  const phone = raw.match(/^tel:(\+?[\d -]{10,20})$/i);
+  if (phone) {
+    const number = fromAllowedChars(phone[1].replace(/[ -]/g, ""), PHONE_CHARS);
+    return number ? `tel:${number}` : null;
+  }
+  return null;
+}
+
+function appendTextWithContacts(container, text) {
+  let cursor = 0;
+  for (const match of text.matchAll(CONTACT_PATTERN)) {
+    const index = match.index ?? 0;
+    const before = text[index - 1] || "";
+    // A number glued to other digits or letters (an id, a version) is not a phone.
+    if (match[2] && /[\w.]/.test(before)) continue;
+    let value = match[0];
+    let trailing = "";
+    const punctuation = value.match(/[.,;:!?]+$/);
+    if (punctuation) {
+      trailing = punctuation[0];
+      value = value.slice(0, -trailing.length);
+    }
+    let href = null;
+    if (match[1]) href = safeContactUrl(`mailto:${value}`);
+    else if (match[2]) href = safeContactUrl(`tel:${value}`);
+    else href = safeExternalUrl(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    if (!href) continue;
+    container.append(document.createTextNode(text.slice(cursor, index)));
+    const link = document.createElement("a");
+    link.href = href;
+    link.className = "contact-link";
+    if (href.startsWith("https:")) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer nofollow";
+    }
+    link.textContent = value;
+    container.append(link);
+    if (trailing) container.append(document.createTextNode(trailing));
+    cursor = index + match[0].length;
+  }
+  container.append(document.createTextNode(text.slice(cursor)));
+}
+
 function safeExternalUrl(raw) {
-  if (INTERNAL_LINKS.has(raw)) return raw;
+  // The same-site path is returned from the constant set, not from `raw`.
+  const internal = [...INTERNAL_LINKS].find((path) => path === raw);
+  if (internal) return internal;
+  const contact = safeContactUrl(raw);
+  if (contact) return contact;
   let parsed;
   try {
     parsed = new URL(raw);
@@ -1008,8 +1122,12 @@ function safeExternalUrl(raw) {
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
   const host = parsed.hostname.toLowerCase();
-  if (!TRUSTED_LINK_HOSTS.has(host) && !certificateHosts.has(host)) return null;
-  return `https://${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  // The host comes from the trusted lists and the rest is copied character by
+  // character from URL_CHARS, so the answer's own text never becomes the link.
+  const trusted = [...TRUSTED_LINK_HOSTS, ...certificateHosts].find((name) => name === host);
+  if (!trusted) return null;
+  const rest = fromAllowedChars(`${parsed.pathname}${parsed.search}${parsed.hash}`, URL_CHARS);
+  return rest === null ? null : `https://${trusted}${rest}`;
 }
 
 // Citation links always point at this site's own page route, rebuilt from the
@@ -1049,12 +1167,12 @@ function citationPath(clicked, claim = "", others = []) {
 }
 
 function appendInlineMarkdown(container, text, sourceMap) {
-  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download)\))|((?:\[S\d+\])+)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
+  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download|mailto:[^)\s]+|tel:[^)]+)\))|((?:\[S\d+\])+)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
   let claimStart = 0; // the claim a citation backs: text since the previous citation
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
-    container.append(document.createTextNode(text.slice(cursor, index)));
+    appendTextWithContacts(container, text.slice(cursor, index));
     if (match[4]) {
       // "[S1][S2]": one link, all cited passages highlighted together.
       const ids = [...new Set(match[4].match(/S\d+/g))];
@@ -1083,8 +1201,10 @@ function appendInlineMarkdown(container, text, sourceMap) {
       if (href) {
         const link = document.createElement("a");
         link.href = href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer nofollow";
+        if (!/^(?:mailto|tel):/.test(href)) {
+          link.target = "_blank";
+          link.rel = "noopener noreferrer nofollow";
+        }
         link.textContent = match[2];
         container.append(link);
       } else {
@@ -1092,7 +1212,7 @@ function appendInlineMarkdown(container, text, sourceMap) {
       }
     } else if (match[5]) {
       const strong = document.createElement("strong");
-      strong.textContent = match[5].slice(2, -2);
+      appendTextWithContacts(strong, match[5].slice(2, -2));
       container.append(strong);
     } else if (match[6]) {
       const emphasis = document.createElement("em");
@@ -1105,7 +1225,7 @@ function appendInlineMarkdown(container, text, sourceMap) {
     }
     cursor = index + match[0].length;
   }
-  container.append(document.createTextNode(text.slice(cursor)));
+  appendTextWithContacts(container, text.slice(cursor));
 }
 
 // "[S1, S2,S3]", "[S1-S3]", "[S1] [S2]" -> "[S1][S2][S3]" (one link per marker).
@@ -1158,7 +1278,10 @@ function clipboardFormats(content) {
       if (tag === "a") {
         if (child.classList.contains("citation-link")) return; // citations are left out
         html += `<a href="${escapeHtml(child.href)}">${escapeHtml(child.textContent)}</a>`;
-        plain += `${child.textContent} (${child.href})`;
+        // An email, phone number or address shown as itself is not repeated.
+        const shownAsItself = /^(?:mailto|tel):/.test(child.getAttribute("href") || "")
+          || child.classList.contains("contact-link");
+        plain += shownAsItself ? child.textContent : `${child.textContent} (${child.href})`;
         return;
       }
       const inner = inline(child);
