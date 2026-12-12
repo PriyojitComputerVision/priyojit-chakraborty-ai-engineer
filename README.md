@@ -121,6 +121,15 @@ assistant questions that it answers with page-level citations.
   answers are read aloud. Markdown, links, citations and arrows are not spoken, and
   acronyms from the resume are pronounced properly (AI → "ay eye", A2A → "ay to
   ay", LLM → "el el em", RAG → "rag", M.Tech → "M Tech", and so on).
+- **Voice input (English only; Chrome, Edge and Safari):** a mic button in the
+  chat uses the browser's own speech recognition (the site never receives
+  audio). Words appear in the box as they are heard, and Echo, the news
+  reporter, snaps an arrival photo and writes the question down. Nothing is sent
+  on its own: after a pause Echo shows his note and waits for **Enter** or the
+  **Send** button, and Enter also sends while the visitor is still speaking.
+  There is no spoken send command. Without microphone permission the mic is
+  switched off and Echo explains how to allow it; Firefox has no speech
+  recognition, so the button is hidden.
 - **Male or female assistant:** the ♂/♀ toggle changes the cartoon's look and the
   reading voice (remembered in the browser). Switching mid-chat plays a hand-over:
   the current agent walks off and a sister (or brother) agent walks in, introduces
@@ -453,6 +462,14 @@ None of these counts against the session.
 | Question length | 3 characters to 100 words (`QUESTION_MIN_CHARACTERS`, `QUESTION_MAX_WORDS`, `QUESTION_MAX_CHARACTERS`) | Live counter under the input; Send stays disabled until the question is valid |
 | Contact messages per session | 3 | HTTP 429 |
 | Server memory | 420 MB (`MEMORY_SOFT_LIMIT_MB`) | HTTP 429 with a retry countdown; see the next section |
+
+**Visitors (Tilly's count).** One row per visitor per IST day in the
+`site_visitors` table (day, SHA-256 digest of a random visitor ID kept in the
+session cookie; no IP address or browser details). A visit is counted when the
+page loads `/api/session`, so bots that don't run the page aren't counted, and
+known bots and scripts are skipped. The total is the number of distinct digests
+since 12 Dec 2026: `/api/visitors` gives it to the family dialog (cached for a
+minute), and the admin panel shows the total and today's figure.
 
 **The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
 5:30 AM IST. Every request is counted per key and stored in PostgreSQL (table
