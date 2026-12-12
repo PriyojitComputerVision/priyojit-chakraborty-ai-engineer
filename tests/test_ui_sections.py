@@ -89,7 +89,7 @@ def test_agent_family_includes_the_new_agents() -> None:
         'id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent"',
     ):
         assert member in family
-    assert len(re.findall(r'\bid: "', family)) == 9
+    assert len(re.findall(r'\bid: "', family)) == 13
     assert ".family-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));" in STYLES
 
 
@@ -137,3 +137,112 @@ def test_footer_shows_the_photo_instead_of_the_pc_wordmark() -> None:
     assert "aria-label=" in footer
     assert "PC<span>.</span>" not in HTML
     assert ".site-footer .wordmark-photo img" in STYLES
+
+
+def test_voice_input_is_english_only_and_says_which_browsers_support_it() -> None:
+    # The mic follows Send in the markup, so querySelector('button[type="submit"]')
+    # and the visible order (box, mic, Send) both hold.
+    form = HTML.split('id="chat-form"', 1)[1].split("</form>", 1)[0]
+    assert form.index('type="submit"') < form.index('id="chat-mic"')
+    assert 'chatForm.querySelector("button")' not in SCRIPT
+    note = re.search(r'<p class="chat-voice-note"[^>]*>([^<]*)</p>', HTML)
+    assert note is not None
+    for words in ("English only", "Chrome", "Edge", "Safari"):
+        assert words in note.group(1)
+    assert "data-nosnippet" in HTML.split('class="chat-voice-note"', 1)[1].split(">", 1)[0]
+    # The icon is inline (no image file to download or crawl) and not draggable.
+    assert "<svg" in form and ".chat-mic svg { pointer-events: none" in STYLES
+    # English recognition only, with the accent predicted from the browser.
+    assert "function voiceLocale()" in SCRIPT and 'return "en-IN";' in SCRIPT
+    assert "recognition.lang = voice.locale" in SCRIPT
+    # Never sends on its own; stops when the box is disabled or typing starts.
+    voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
+    assert "askQuestion(" not in voice_block and "requestSubmit" not in voice_block
+
+
+def test_the_page_may_use_the_microphone_but_not_the_camera() -> None:
+    with TestClient(app) as client:
+        policy = client.get("/", headers=BROWSER).headers["Permissions-Policy"]
+    assert "microphone=(self)" in policy and "camera=()" in policy
+
+
+def test_echo_the_listener_takes_notes_and_hands_them_to_the_postman() -> None:
+    family = SCRIPT[SCRIPT.index("function agentFamily()") : SCRIPT.index("function familyVoice")]
+    assert 'id: "listener", kind: "listener", name: "Echo", role: "News reporter"' in family
+    # Echo stands between the traffic cop and Percy: he listens, Percy carries.
+    assert family.index('id: "cop"') < family.index('id: "listener"') < family.index('id: "postman"')
+    assert 'kind === "listener"' in SCRIPT  # his own cartoon (headphones, notepad)
+    voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
+    for state in ('"listening")', '"noting")', '"noted")', '"handed")'):
+        assert state in voice_block
+    assert "Percy the postman" in voice_block
+    # His bubbles are not part of the conversation saved as a PDF.
+    assert '!message.classList.contains("listener-message")' in SCRIPT
+
+
+def test_without_microphone_permission_the_mic_is_disabled_and_echo_explains() -> None:
+    voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
+    assert 'navigator.permissions.query({ name: "microphone" })' in voice_block
+    assert 'setMicBlocked(status.state === "denied")' in voice_block
+    assert 'event.error === "not-allowed"' in voice_block
+    assert "setMicBlocked(true);\n      echoCantHear(event.error);" in voice_block
+    assert "I can't hear you" in voice_block and "permission" in voice_block
+    assert "voice.blocked) return" in voice_block  # never starts while blocked
+    assert ".chat-mic.is-blocked" in STYLES and ".listener-message.is-deaf .listener-muted" in STYLES
+
+
+def test_echo_the_reporter_snaps_a_photo_then_writes_while_the_visitor_speaks() -> None:
+    voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
+    # A cartoon camera flash on arrival; the visitor's own camera is never touched.
+    assert "if (!retry) echoSnaps();" in voice_block and 'playSfx("shutter")' in voice_block
+    assert "getUserMedia" not in SCRIPT and "camera=()" in Path(ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    assert '"reporter-camera"' in SCRIPT and ".listener-message.is-snapping .camera-flash" in STYLES
+    # Writing starts as soon as speech is heard.
+    assert "recognition.onspeechstart" in voice_block and 'echoSays("Taking it down…", "noting")' in voice_block
+    assert ".listener-message.is-noting .listener-pencil" in STYLES
+
+
+def test_zoom_in_and_out_for_the_page_and_the_chat_text() -> None:
+    controls = re.findall(r'<(?:div|span) class="zoom-control[^"]*"[^>]*data-zoom-scope="(\w+)"', HTML)
+    assert controls == ["page", "chat"]
+    for action in ("out", "reset", "in"):
+        assert HTML.count(f'data-zoom="{action}"') == 2
+    # The page zooms below the header (so the controls stay put); the chat zooms its text.
+    assert "main, .site-footer { zoom: var(--page-zoom, 1); }" in STYLES
+    assert "#chat-messages { zoom: var(--chat-zoom, 1); }" in STYLES
+    assert "const ZOOM_LEVELS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6];" in SCRIPT
+    assert "localStorage.setItem(`zoom.${scope}`" in SCRIPT
+
+
+def test_max_and_mini_act_out_every_zoom_click_and_join_the_family() -> None:
+    family = SCRIPT[SCRIPT.index("function agentFamily()") : SCRIPT.index("function familyVoice")]
+    assert 'id: "zoomer", kind: "zoomer", name: "Max", role: "Zoom-in agent"' in family
+    assert 'id: "shrinker", kind: "shrinker", name: "Mini", role: "Zoom-out agent"' in family
+    assert 'kind === "zoomer"' in SCRIPT and '"zoomer-glass"' in SCRIPT  # magnifying glass
+    assert 'kind === "shrinker"' in SCRIPT and '"shrinker-beam"' in SCRIPT  # shrink light
+    zoom_block = SCRIPT.split("// ---- Zoom:", 1)[1].split("// The chat lives", 1)[0]
+    assert "zoomCameo(action, button, level, scope);" in zoom_block
+    assert 'const kind = zoomingIn ? "zoomer" : "shrinker";' in zoom_block
+    assert ".zoom-cameo-zoomer .zoomer-glass { animation: glass-zoom" in STYLES
+    assert ".zoom-cameo-shrinker .shrinker-beam { animation: beam-fire" in STYLES
+
+
+def test_stella_restyles_every_area_and_joins_the_family() -> None:
+    family = SCRIPT[SCRIPT.index("function agentFamily()") : SCRIPT.index("function familyVoice")]
+    assert 'id: "stylist", kind: "stylist", name: "Stella", role: "Font stylist"' in family
+    assert 'kind === "stylist"' in SCRIPT and '"stylist-glyph"' in SCRIPT
+    # Header Aa panel (page size + font styles) and the chat's own Aa.
+    assert 'id="text-settings-toggle"' in HTML and "data-font-choices" in HTML
+    assert "data-font-cycle" in HTML.split('data-zoom-scope="chat"', 1)[1]
+    for style in ("classic", "readable", "friendly", "typewriter"):
+        assert f'html[data-font="{style}"] {{ --sans:' in STYLES
+    font_block = SCRIPT.split("// ---- Font styles:", 1)[1].split("// The chat lives", 1)[0]
+    assert 'agentCameo("stylist", line, button, "restyle");' in font_block
+    assert 'localStorage.setItem("font.style", id)' in font_block
+    # The other pages pick the choice up too, before they draw.
+    prefs = (ROOT / "static" / "text-prefs.js").read_text(encoding="utf-8")
+    assert 'localStorage.getItem("font.style")' in prefs
+    for page in ("privacy.html", "viewer.html", "updating.html"):
+        assert '<script src="/static/text-prefs.js"></script>' in (ROOT / "templates" / page).read_text(encoding="utf-8")
+    for css in ("admin.css", "viewer.css"):
+        assert 'html[data-font="classic"] body' in (ROOT / "static" / css).read_text(encoding="utf-8")

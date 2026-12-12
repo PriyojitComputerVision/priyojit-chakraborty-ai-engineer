@@ -121,6 +121,48 @@ and personal details never make it into the summary.
   only…" in the page and on the server (`english_only_response` in
   `app/conversation.py`, `isNotEnglish` in `static/app.js`; a test keeps their
   word lists identical). The agent also always answers in English.
+- **Voice input (English only; Chrome, Edge and Safari):** the mic button uses
+  the browser's speech recognition. The English accent model is predicted from
+  the browser's languages (en-GB, en-US…; an Indian locale gets en-IN, the
+  default), falling back to en-US if the engine lacks it. Words show live, a
+  pause of about 2 s ends it, and the text is tidied (capitals, "?", spoken
+  "comma"/"question mark", resume terms like LangChain and EPAM). It never
+  sends by itself. Echo, the news reporter (fedora with a PRESS card, hand-held
+  microphone, notebook), appears in the chat: he snaps an arrival photo with his
+  cartoon press camera (flash and shutter click; the visitor's camera is never
+  used and stays blocked by Permissions-Policy), starts writing in his notebook
+  the moment the visitor starts speaking, and when the question is sent hands
+  his notes to Percy the postman. Without microphone permission the mic is shown switched
+  off and Echo, with a crossed-out microphone, explains how to allow it; once
+  the browser allows it the mic comes back on. Firefox has no speech
+  recognition, so the button is hidden and the note says why. A visible note
+  under the box says it is English only and lists the browsers.
+- **Text settings (Aa in the site header):** opens a small panel (centred
+  under the header on phones; Esc or a click outside closes it) with:
+  - **Page size (A− · % · A+):** zooms the main content and footer (CSS `zoom`
+    via `--page-zoom`); the header keeps its size so the controls stay put.
+  - **Font style:** Original, Classic serif, Easy reading, Friendly and
+    Typewriter, each name shown in its own font.
+- **Chat text controls (under the chat box):** A− · % · A+ size the chat
+  messages only (`--chat-zoom`), and Aa moves to the next font style, so both
+  work with the chat full screen on a phone.
+- **Zoom steps:** 80, 90, 100, 110, 125, 140, 160%; the percentage resets to
+  100%. Page size, chat size and font style are each remembered in
+  localStorage.
+- **Font styles everywhere:** every font on the site comes from `--sans`,
+  `--serif` and `--mono`, so `data-font` on `<html>` restyles the page, the
+  chat, the family dialog and the agents' cameos at once.
+  `static/text-prefs.js` applies the saved font style on the privacy page, the
+  resume viewer and the "updating" page too (and the page size on the privacy
+  page).
+- **The agents act every click out** in a cameo beside the button pressed,
+  with one line and a sound:
+  - **Max** (zoom-in agent, never without his magnifying glass): the glass
+    swells, with sparkles.
+  - **Mini** (zoom-out agent): fires her shrink light, a beam.
+  - **Stella** (font stylist, beret and paintbrush): flourishes her brush
+    while her type card, whose "Aa" is drawn in the current font, flips to the
+    new style.
 - **Male or female:** the ♂/♀ toggle changes look and voice and is remembered.
   Switching mid-chat plays a hand-over: the agent walks off, a sister or brother
   agent walks in, introduces themselves by name, and continues the same session.
@@ -141,9 +183,11 @@ and personal details never make it into the summary.
 - **Agent family door:** a door at the bottom left.
   - Chat closed: it opens on the team lined up, headed by Priyojit (his photo with
     a crown, "Head of the family"), then Officer Signal (traffic police),
-    Percy (postman), a brother and a sister agent, Cody (coder agent), Tessa
-    (tester agent), Vera (certificate agent) and Bruno (bouncer and security
-    agent), in a 3 × 3 grid. Tap one to
+    Echo (news reporter), Percy (postman), a brother and a sister agent, Cody
+    (coder agent), Tessa (tester agent), Vera (certificate agent), Max (zoom-in
+    agent), Mini (zoom-out agent), Stella (font stylist) and Bruno (bouncer and
+    security agent): 13 in a three-column grid, the last in the middle of the
+    bottom row. Tap one to
     hear their job, or **Hear them all**; each has their own voice (male or female
     device voice, pitch and rate).
   - Chat open: the door stands ajar. A knock gets an agent peeping out ("Shh… sorry,
