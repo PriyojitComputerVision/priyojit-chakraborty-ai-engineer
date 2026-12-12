@@ -81,6 +81,10 @@ ADMIN_POLICIES: dict[str, ToolPolicy] = {
     "admin:view_dashboard": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:read_messages": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:read_chats": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    "admin:read_feedback": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    # The dashboard's live-refresh call (GET /admin/live): its own grant, and each
+    # section it returns is checked against that section's policy as well.
+    "admin:live_refresh": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:upload_resume": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:manage_certificates": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     # Today's LLM call count (OpenRouter requests across the keys): its own

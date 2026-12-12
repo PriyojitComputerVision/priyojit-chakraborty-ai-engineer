@@ -57,7 +57,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -100,9 +100,11 @@ flowchart TD
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
 | `app/index_sync.py` | Re-index when the PDF's SHA-256 changes |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
-| `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot) |
+| `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, and `GET /admin/live` for the auto-refresh |
 | `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |
 | `app/link_clicks.py` | Resume PDF downloads (any URL, by `?from=` tag or referring site) and LinkedIn/GitHub/email/phone clicks (`POST /api/clicks`) in `link_clicks`, split into website and chatbot; admin only |
+| `app/feedback.py` | Thumbs up/down: answer ids issued per answer (6 h, same session only), the required reason for a thumbs down, and the `answer_feedback` table (question as typed and redacted, even when blocked; newest 1000 kept) |
+| `app/admin_markdown.py` | Safe Markdown for answers on the admin panel (escape first, then a fixed subset) |
 | `app/faq.py` | Stored answers: resume FAQs (cited) and profile notes Priyojit shared (`[P#]`), including LLM serving, fine-tuning and MLOps, model internals (Transformers, quantization, rankers, LoRA, SFT/PPO/RLHF), cloud messaging and security, system design and customer engagement; also appended to the agent's prompt |
 | `app/certificates.py` | Pydantic v2 extraction, approval, safe icon proxy |
 | `app/usage.py` | Daily budget (UTC day), provider-exhausted state |
@@ -117,7 +119,7 @@ flowchart TD
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), resume downloads and link clicks (`link_clicks`), contacts, certificates, audit events | Yes |
+| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), resume downloads and link clicks (`link_clicks`), answer feedback (`answer_feedback`), chat history (latest 60 conversations), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
 | Container disk | The resume PDF, downloaded from storage on start (not in git or the image) | No |

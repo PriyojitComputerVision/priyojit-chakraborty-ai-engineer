@@ -223,3 +223,56 @@ html[data-font="typewriter"] body { font-family: "Courier New", Courier, monospa
   .agent-body, .office *, .welcome-banner, .confetti-piece { animation: none !important; }
   .office.act-approve .stamp-mark, .office.act-reject .stamp-mark { opacity: 1; }
 }
+
+/* Long lists and tables scroll inside their card, on every screen size. */
+.scroll-box { max-height: min(70vh, 640px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 4px; }
+.scroll-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { min-width: 640px; }
+.table-scroll thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+ul.scroll-box { max-height: min(50vh, 420px); }
+
+/* Answer feedback (Felix and Fern): thumbs up / down, the reason, Q and A. */
+.fb-totals { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.badge.vote { font-size: 0.85rem; padding: 2px 10px; }
+.badge.vote.up { color: #111a19; background: #7cc68f; border-color: #7cc68f; }
+.badge.vote.down { color: #111a19; background: #f0a39b; border-color: #f0a39b; }
+.feedback-log { display: grid; gap: 8px; }
+.fb-item { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid #7cc68f; border-radius: 8px; background: #121b18; }
+.fb-item.down { border-left-color: #f0a39b; }
+.fb-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-item .why { color: var(--ink); font-weight: 600; }
+.fb-item .why::before { content: "Why  "; color: var(--error); }
+.fb-item .q::before { content: "Q  "; color: var(--accent); font-weight: 600; }
+.fb-item .q-redacted { color: var(--muted); font-size: 0.88rem; }
+.fb-item .q-redacted::before { content: "Redacted  "; font-weight: 600; }
+.fb-item .a { color: #cfd8d2; }
+.fb-item .a::before { content: "A  "; color: var(--muted); font-weight: 600; }
+
+@media (max-width: 700px) {
+  .scroll-box { max-height: 60vh; }
+  .table-scroll table { min-width: 0; }
+  .table-scroll thead th { position: static; }
+  .fb-item { padding: 10px; }
+  .badge.vote { font-size: 0.9rem; }
+}
+
+/* The auto-refresh icon on every live section: spins on each refresh. */
+.refresh-icon { display: inline-block; font-size: 1em; line-height: 1; }
+.live.spinning .refresh-icon { animation: refresh-spin .9s linear; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+.live-button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 0; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font-size: 0.75rem; font-weight: 500; vertical-align: middle; cursor: pointer; }
+.live-button:hover, .live-button:focus-visible { border-color: var(--accent); }
+.live-button.stale { color: var(--error); }
+@media (max-width: 700px) { .live-button { width: auto; min-height: 32px; padding: 2px 10px; } }
+@media (prefers-reduced-motion: reduce) { .live.spinning .refresh-icon { animation: none; } }
+
+/* Answers rendered from Markdown (app/admin_markdown.py, admin.js): readable
+   lists, headings and code inside the chat history and feedback. */
+.a.md { display: grid; gap: 6px; white-space: normal; overflow-wrap: anywhere; }
+.a.md::before { display: block; }
+.a.md p, .a.md ul, .a.md ol { margin: 0; }
+.a.md ul, .a.md ol { padding-left: 1.3em; display: grid; gap: 3px; }
+.a.md .md-h { color: var(--ink); }
+.a.md code { padding: 0 4px; border-radius: 4px; background: #0d1413; border: 1px solid var(--line); font-size: 0.88em; }
+.a.md a { overflow-wrap: anywhere; }

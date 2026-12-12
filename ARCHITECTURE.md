@@ -58,6 +58,7 @@ whenever the source changes. The same diagram, rendered by GitHub, is in the
 | --- | --- | --- | --- |
 | Visitors | `/api/session` (called by the page) records one SHA-256 digest of a random session visitor ID per IST day; bots skipped | `site_visitors` | Everyone: a band under the hero with Tilly, the footer, the family dialog (`/api/visitors`); today's figure on the admin panel |
 | Resume PDF downloads | Every link goes through `/api/resume/download`. The site's links carry `?from=` (header, hero, chat window, chat answer, copied answer, saved chat PDF, PDF viewer); other downloads are labelled by the referring site, *this site*, or *direct* | `link_clicks` (target `resume_pdf`) | Admin only, split into website and chatbot |
+| Answer feedback | 👍 / 👎 under every answer; a 👎 needs a reason (Felix and Fern, the feedback agents). `POST /api/feedback` (same-origin) sends only a random `answer_id` the server issued for this session's answer | `answer_feedback`: rating, comment, the question as typed and as redacted (kept even when blocked), the answer, outcome, block reasons, hashed session; newest 1000 kept | Admin only |
 | Profile link clicks | The page reports clicks on the LinkedIn, GitHub, email and phone links to `POST /api/clicks` (same-origin, `keepalive`), with the place; counted once per browser, link, place (website or chatbot) and day | `link_clicks` | Admin only, split into website and chatbot |
 
 Only labels, days and times are stored: no IP address, user agent, visitor ID,
@@ -71,17 +72,21 @@ RBAC/ABAC policies (`app/access_control.py`). The **Admin agent** greets the own
 calls **Bruno the bouncer** after a wrong password, and acts out each admin task.
 *Today at a glance* refreshes every 15 seconds: LLM calls with a traffic light
 (its own `admin:view_llm_usage` grant), visitors, resume downloads and profile
-link clicks. Other sections: visitor chats (latest 50), contact messages, resume
+link clicks. Other sections: answer feedback, visitor chats (latest 60
+conversations; older ones deleted on every write), contact messages, resume
 upload (atomic swap, background re-index, rollback on failure) and certificate
-approval.
+approval. Every section refreshes on its own (⟳ icon): feedback, messages, resume
+and certificates from `GET /admin/live`, its own `admin:live_refresh` RBAC + ABAC
+grant, with each section re-checked against its own policy. Long lists scroll
+inside their card, and answers render as safe Markdown (`app/admin_markdown.py`).
 
 ## Data stores
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks and vectors, semantic cache, per-key daily usage, contacts, chat transcripts, certificates, audit events, `site_visitors`, `link_clicks` | Yes |
+| Neon Postgres | Resume chunks and vectors, semantic cache, per-key daily usage, contacts, chat transcripts, certificates, audit events, `site_visitors`, `link_clicks`, `answer_feedback` | Yes |
 | Neon storage | The current resume PDF and its SHA-256 | Yes |
-| Process memory | Conversations (LRU), TTL caches, the chat queue | No |
+| Process memory | Conversations (LRU), TTL caches, the chat queue, answers open for a vote (6 h) | No |
 | Container disk | The resume PDF, downloaded from storage on start | No |
 
 Every SQL statement passes an AST check (`app/sql_guard.py`): requests may only

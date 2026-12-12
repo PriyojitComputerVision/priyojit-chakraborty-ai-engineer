@@ -109,7 +109,8 @@ assistant questions that it answers with page-level citations.
   sister agent, Cody the coder agent, Tessa the tester agent, Vera the certificate
   agent, Max the zoom-in agent (magnifying glass), Mini the zoom-out agent (shrink
   light), Stella the font stylist, Tilly the visitor counter (how many people have visited, counted since
-  12 Dec 2026), and Bruno the bouncer and security agent; each explains their job in their own
+  12 Dec 2026), Felix and Fern the feedback agents (a male and a female voice; they look after
+  the thumbs up and down under every answer and ask what went wrong after a thumbs down), and Bruno the bouncer and security agent; each explains their job in their own
   voice, one by one or all in turn. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
@@ -224,7 +225,10 @@ assistant questions that it answers with page-level citations.
   chat WebSocket open with no message) is ended and its context dropped; the
   chat says so. Agent runs carry a hashed session id, so LangSmith groups each
   conversation into one thread (`LANGSMITH_*`, optional; tracing switches itself
-  off if LangSmith is unreachable).
+  off if LangSmith is unreachable). Traces go to the project
+  `<LANGSMITH_AGENT_ID>-<LANGSMITH_AGENT_ENVIRONMENT>` (`resume-production` on Render)
+  unless `LANGSMITH_PROJECT` is set, and `/api/health` reports `"tracing"`
+  (`on`, `off`, `checking` or `not configured`) and `"tracing_project"`, never the key.
 - **Input rules:** at least 3 characters (spaces don't count), real words (not
   only numbers, symbols or links), at most 100 words; links are stripped and SQL
   statements are refused. The input shows a live "0/3 characters" / "n/100
@@ -322,7 +326,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -511,6 +515,23 @@ email and phone links are reported by the page (`POST /api/clicks`, same-origin,
 and **chatbot**. Bots are not counted; recording never slows or blocks the
 download or the link.
 
+**Answer feedback (thumbs up / down).** Every answer has a 👍 and a 👎 under it,
+next to Copy. A thumbs down opens a small form where Felix or Fern, the feedback
+agents (whichever matches the voice of the agent who answered), ask what went
+wrong; the reason is required. The vote goes to `POST /api/feedback`
+(same-origin) with only the answer's random `answer_id`: the server keeps each
+answer it gave for 6 hours in memory, tied to the session's hash, so a vote can
+only rate an answer this server really gave in the same browser session. Each
+vote is stored in the `answer_feedback` table with the rating, the visitor's
+comment as written, the question **exactly as typed** (before redaction and
+before any block) plus the redacted version the agent saw, the answer, its
+outcome, the block reasons for a blocked question, and a hash of the session ID.
+That is what makes a thumbs down useful: the admin sees why it was rated badly,
+even when the input guardrails blocked the question (the chat history keeps only
+a placeholder for those). Votes are not pruned with the chats: the newest
+`FEEDBACK_MAX_ROWS` (1000) are kept. Rating is open to every visitor and does not
+use a question.
+
 **The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
 5:30 AM IST. Every request is counted per key and stored in PostgreSQL (table
 `openrouter_key_usage`: UTC day, SHA-256 digest of the key, requests used), so a
@@ -594,7 +615,7 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   stays until the correct username and password are given. On success he says
   "Welcome back, sir!" with a banner and confetti. On the dashboard he pulls up
   his desk and opens his notes (today's calls, visitors, resume downloads and
-  link clicks, the latest 50 chat responses), opens the post for messages, files an uploaded resume in the
+  link clicks, Felix and Fern's clipboard of answer ratings, the latest 60 chat conversations), opens the post for messages, files an uploaded resume in the
   cabinet, stamps certificates APPROVED or REJECTED, pins a new one up, scans
   the PDF with a magnifier, and waves on sign out. On phones his desk docks
   along the bottom and can be minimised.
@@ -616,10 +637,24 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
   by email. Messages can also be listed from the terminal with
   `uv run python -m scripts.list_contacts`.
-- **Visitor chats (live):** the newest 50 conversations (`CHAT_LOG_MAX_CONVERSATIONS`),
+- **Answer feedback (live):** 👍 and 👎 totals and the newest 100 ratings, newest
+  first: the visitor's reason, the question exactly as typed (and the redacted version
+  when it differs), the answer, its outcome, and the guardrail reasons when the
+  question was blocked. Needs the `admin:read_feedback` grant.
+- **Visitor chats (live):** the newest 60 conversations (`CHAT_LOG_MAX_CONVERSATIONS`;
+  older ones are deleted on every new turn to keep the database small),
   each with its questions, answers, outcome and cited pages, refreshing every
   5 seconds without a reload. Questions are stored after card-number redaction, blocked
   prompts are not stored, and sessions appear only as a one-way hash.
+- **Auto-refresh everywhere:** every section updates on its own and shows a ⟳
+  auto-refresh icon that spins on each refresh (press it to refresh now). Feedback,
+  messages, resume status and certificates come from `GET /admin/live`, which needs its
+  own `admin:live_refresh` grant (RBAC admin role + ABAC maintenance purpose, internal
+  clearance, a real login under 8 hours old), and each section in it is checked against
+  that section's own policy too. A section is not swapped while you are typing in it.
+- **Readable on any screen:** long tables and lists scroll inside their card
+  (touch-friendly, sticky table headers on wide screens), and answers are shown as
+  formatted Markdown (headings, lists, bold, code, safe links) instead of raw `**`.
 - **Replace the resume:** upload a new PDF (max 10 MB). Only files sent as
   `application/pdf` with a `.pdf` name are accepted, and the content must still
   start with `%PDF-`, be unencrypted and contain text. The new PDF is swapped in
@@ -782,7 +817,9 @@ public URL. You can also redeploy by hand from **Actions → CD → Run workflow
    local `.env`:
    - `DATABASE_URL` (Neon)
    - `OPENROUTER_API_KEY_1`, `OPENROUTER_API_KEY_2`, `OPENROUTER_API_KEY_3` (key pool)
-   - Optional `LANGSMITH_API_KEY` (then set `LANGSMITH_TRACING=true`)
+   - Optional `LANGSMITH_API_KEY` (tracing is on in `render.yaml` with
+     `LANGSMITH_AGENT_ID=resume` and `LANGSMITH_AGENT_ENVIRONMENT=production`; leave
+     `LANGSMITH_PROJECT` unset so traces go to `resume-production`)
    - `AWS_ENDPOINT_URL_S3`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (Neon storage)
    - `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`
    - `PUBLIC_BASE_URL`: the service URL, e.g. `https://priyojit-chakraborty-ai-engineer.onrender.com`

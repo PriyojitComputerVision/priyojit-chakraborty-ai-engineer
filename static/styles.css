@@ -1034,7 +1034,11 @@ html[data-persona="female"] .persona-female { display: inline; color: #f0a6c8; }
 .cartoon-earring { fill: #d9c27a; }
 .cartoon-agent.is-female .cartoon-hair-long,
 .cartoon-agent.is-female .cartoon-lashes,
-.cartoon-agent.is-female .cartoon-earring { display: inline; }
+.cartoon-agent.is-female .cartoon-earring,
+.cartoon-feedback.is-female .cartoon-hair-long,
+.cartoon-feedback.is-female .cartoon-lashes,
+.cartoon-feedback.is-female .cartoon-earring { display: inline; }
+.cartoon-feedback.is-female .cartoon-hair { fill: #6b3a22; }
 .cartoon-agent.is-female .cartoon-hair { fill: #3a2418; }
 .cartoon-agent.is-female .cartoon-shirt { fill: #8a4f7d; }
 .cartoon-agent.is-female .gesture-arm { stroke: #8a4f7d; }
@@ -1874,4 +1878,47 @@ html[data-font="typewriter"] { --sans: "Courier New", Courier, monospace; --seri
 }
 @media (prefers-reduced-motion: reduce) {
   .visitor-band-figure .counter-button { animation: none; }
+}
+
+/* Felix and Fern, the feedback agents: beret, clipboard with a thumbs up and down. */
+.feedback-beret { fill: #2f7d5b; }
+.feedback-beret-tip { fill: #2f7d5b; }
+.cartoon-feedback.is-female .feedback-beret, .cartoon-feedback.is-female .feedback-beret-tip { fill: #c2577a; }
+.feedback-clipboard { fill: #f6efe0; stroke: #8a6a3d; stroke-width: .8; }
+.feedback-clip { fill: #8a6a3d; }
+.feedback-up { fill: #3aa35c; font: 700 6px var(--mono); }
+.feedback-down { fill: #d0453a; font: 700 6px var(--mono); }
+.feedback-pencil { fill: #f2c14e; stroke: #8a6a3d; stroke-width: .5; }
+.feedback-board { transform-box: view-box; transform-origin: 43px 36px; }
+.family-member.is-speaking .feedback-board { animation: feedback-tick .6s ease-in-out infinite alternate; }
+@keyframes feedback-tick { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+
+/* Thumbs up / down under each answer; a thumbs down opens the reason form. */
+.feedback-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; vertical-align: middle; }
+.feedback-button { min-width: 30px; min-height: 26px; padding: 2px 7px; border: 1px solid rgba(196,210,141,.2); background: transparent; color: var(--accent); font-size: 12px; line-height: 1; cursor: pointer; border-radius: 4px; }
+.feedback-button:hover, .feedback-button:focus-visible { border-color: var(--accent); outline: none; }
+.feedback-button[aria-pressed="true"].feedback-up { background: rgba(58,163,92,.18); border-color: #3aa35c; }
+.feedback-button[aria-pressed="true"].feedback-down { background: rgba(208,69,58,.18); border-color: #d0453a; }
+.feedback-status { font: 8px var(--mono); color: var(--muted, #9aa48a); }
+.feedback-form { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px; border: 1px solid rgba(208,69,58,.35); border-radius: 8px; background: rgba(208,69,58,.06); max-width: 100%; box-sizing: border-box; }
+.feedback-form .feedback-figure { flex: 0 0 auto; }
+.feedback-body { flex: 1 1 auto; min-width: 0; display: grid; gap: 8px; }
+.feedback-ask { margin: 0; font-size: 12px; line-height: 1.45; }
+.feedback-form textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: 8px; font: 13px/1.4 inherit; font-family: inherit; color: inherit; background: rgba(0,0,0,.18); border: 1px solid rgba(196,210,141,.3); border-radius: 6px; }
+.feedback-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.feedback-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-actions button { min-height: 32px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #111; font: 600 12px inherit; font-family: inherit; cursor: pointer; }
+.feedback-actions button.quiet { background: transparent; color: var(--accent); }
+.feedback-actions button:disabled { opacity: .6; cursor: wait; }
+.feedback-error { margin: 0; color: #e0442f; font-size: 11px; min-height: 0; }
+.feedback-error:empty { display: none; }
+@media (max-width: 700px) {
+  .feedback-button { min-width: 40px; min-height: 36px; font-size: 15px; }
+  .feedback-status { font-size: 10px; flex-basis: 100%; }
+  .feedback-form { flex-direction: column; gap: 6px; }
+  .feedback-actions button { flex: 1 1 auto; min-height: 40px; }
+  .feedback-form textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .family-member.is-speaking .feedback-board { animation: none; }
 }

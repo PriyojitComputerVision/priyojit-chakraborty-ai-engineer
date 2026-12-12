@@ -258,9 +258,14 @@ def test_chatbot_shuts_down_when_daily_llm_limit_is_hit() -> None:
 def test_health_reports_render_commit_for_cd(monkeypatch: pytest.MonkeyPatch) -> None:
     client = TestClient(main_module.app)
     monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
-    assert client.get("/api/health").json() == {"status": "ok"}
+    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    assert client.get("/api/health").json() == {"status": "ok", "tracing": "not configured"}
     monkeypatch.setenv("RENDER_GIT_COMMIT", "b7386c4f0e1d2c3b4a5968778695a4b3c2d1e0f9")
-    assert client.get("/api/health").json() == {"status": "ok", "commit": "b7386c4f0e1d"}
+    assert client.get("/api/health").json() == {
+        "status": "ok",
+        "commit": "b7386c4f0e1d",
+        "tracing": "not configured",
+    }
 
 
 def test_admin_login_popup_json_flow(monkeypatch: pytest.MonkeyPatch) -> None:

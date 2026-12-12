@@ -112,7 +112,7 @@ function cartoonFigure(kind) {
     svgPart("rect", { x: "20.5", y: "30", width: "7", height: "8", rx: "2" }, "cartoon-skin"),
     svgPart("circle", { cx: "12.6", cy: "22", r: "2.6" }, "cartoon-skin"),
     svgPart("circle", { cx: "35.4", cy: "22", r: "2.6" }, "cartoon-skin"),
-    ...(kind === "agent"
+    ...(kind === "agent" || kind === "feedback"
       ? [svgPart("path", { d: "M11.5 21 C10 8.5 18 4.5 24 5 C30 4.5 38 8.5 36.5 21 L38.5 37 C35.5 39 32 38 30.5 34.5 L17.5 34.5 C16 38 12.5 39 9.5 37 Z" }, "cartoon-hair cartoon-hair-long")]
       : []),
     svgPart("ellipse", { cx: "24", cy: "21", rx: "11", ry: "12" }, "cartoon-skin cartoon-head"),
@@ -127,7 +127,7 @@ function cartoonFigure(kind) {
   ];
   const eyes = svgPart("g", {}, "cartoon-eyes");
   eyes.append(svgPart("circle", { cx: "20", cy: "21.5", r: "1.5" }), svgPart("circle", { cx: "28", cy: "21.5", r: "1.5" }));
-  if (kind === "agent") {
+  if (kind === "agent" || kind === "feedback") {
     eyes.append(svgPart("path", { d: "M18.2 20.2 L17 19.2 M19.4 19.7 L18.9 18.5 M29.8 20.2 L31 19.2 M28.6 19.7 L29.1 18.5" }, "cartoon-lashes"));
     parts.push(
       svgPart("circle", { cx: "12.6", cy: "25.6", r: "1.1" }, "cartoon-earring"),
@@ -420,6 +420,28 @@ function cartoonFigure(kind) {
     const plus = svgPart("text", { x: "51", y: "26" }, "counter-plus");
     plus.textContent = "+1";
     parts.push(clicker, plus);
+  } else if (kind === "feedback") {
+    // Fern, the feedback agent: a green beret, and a clipboard with a thumbs up
+    // and a thumbs down that she ticks for every rated answer.
+    parts.push(
+      svgPart("path", { d: "M14.6 15 C13.4 9 31 6.4 33.8 12.6 C34.6 14.6 33 15.6 31 15.4 L16 15.6 Z" }, "feedback-beret"),
+      svgPart("circle", { cx: "24", cy: "8.6", r: "1.3" }, "feedback-beret-tip"),
+    );
+    const board = svgPart("g", {}, "feedback-board");
+    const up = svgPart("text", { x: "43", y: "34.6", "text-anchor": "middle" }, "feedback-up");
+    up.textContent = "▲";
+    const down = svgPart("text", { x: "43", y: "42.8", "text-anchor": "middle" }, "feedback-down");
+    down.textContent = "▼";
+    board.append(
+      svgPart("path", { d: "M33.6 51 C36 48 37.4 44.6 37.4 41.4" }, "gesture-arm"),
+      svgPart("rect", { x: "37", y: "27", width: "12", height: "18", rx: "1.4" }, "feedback-clipboard"),
+      svgPart("rect", { x: "40.6", y: "25.6", width: "4.8", height: "2.8", rx: ".8" }, "feedback-clip"),
+      up,
+      down,
+      svgPart("circle", { cx: "37.6", cy: "42", r: "2.4" }, "gesture-hand"),
+    );
+    const pencil = svgPart("path", { d: "M51.6 22 L54.2 24.6 L47.6 31.2 L45 31.4 L45.2 28.8 Z" }, "feedback-pencil");
+    parts.push(board, pencil);
   } else {
     // A raised hand: the visitor is asking.
     parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
@@ -1523,6 +1545,139 @@ function copyButton(content) {
   return button;
 }
 
+// Felix and Fern, the feedback agents (a male and a female voice): thumbs up or
+// down under every answer. A thumbs down needs a reason; votes go to
+// POST /api/feedback (app.feedback, PostgreSQL).
+const FELIX_SAYS = "Hello, I'm Felix, one of the two feedback agents. Under every answer you'll find a thumbs up and a thumbs down. A thumbs up tells Priyojit the answer helped. Press thumbs down and my sister Fern or I will ask you what went wrong, because without a reason we can't help fix it.";
+const FERN_SAYS = "And I'm Fern, the other feedback agent. We keep each rating with its question and answer, even a question Officer Signal stopped at the gate, so Priyojit can see whether the block was fair. Whoever answered you, a brother or a sister agent, the matching one of us comes to ask.";
+const feedbackAgent = () => (document.documentElement.dataset.persona === "female"
+  ? { name: "Fern", female: true }
+  : { name: "Felix", female: false });
+const feedbackAsk = (name) => `${name} here, the feedback agent. Sorry it missed! What went wrong? Please tell me, so the next answer is better.`;
+const FEEDBACK_MIN = 3;
+const FEEDBACK_MAX = 500;
+
+function sendFeedback(answerId, rating, comment) {
+  return fetch("/api/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answer_id: answerId, rating, comment }),
+  }).then(async (response) => {
+    if (response.ok) return;
+    let message = "Your rating could not be saved. Please try again.";
+    try {
+      const data = await response.json();
+      if (typeof data.detail === "string") message = data.detail;
+    } catch { /* keep the default message */ }
+    throw new Error(message);
+  });
+}
+
+function addFeedback(message, answerId) {
+  if (!answerId || message.querySelector(".feedback-bar")) return;
+  const bar = document.createElement("div");
+  bar.className = "feedback-bar";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Rate this answer");
+  const status = document.createElement("span");
+  status.className = "feedback-status";
+  status.setAttribute("aria-live", "polite");
+  const button = (rating, label, aria) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `feedback-button feedback-${rating}`;
+    item.textContent = label;
+    item.setAttribute("aria-label", aria);
+    item.setAttribute("aria-pressed", "false");
+    return item;
+  };
+  const upButton = button("up", "👍", "Good answer");
+  const downButton = button("down", "👎", "Bad answer: tell us why");
+  const choose = (rating) => {
+    upButton.setAttribute("aria-pressed", String(rating === "up"));
+    downButton.setAttribute("aria-pressed", String(rating === "down"));
+  };
+  let form = null;
+  const closeForm = () => { if (form) { form.remove(); form = null; } };
+
+  upButton.addEventListener("click", () => {
+    closeForm();
+    status.textContent = "Saving…";
+    sendFeedback(answerId, "up", "").then(() => {
+      choose("up");
+      status.textContent = `Thanks! ${feedbackAgent().name} noted it.`;
+      playSfx("done");
+    }, (error) => { status.textContent = error.message; });
+  });
+
+  downButton.addEventListener("click", () => {
+    if (form) { form.querySelector("textarea").focus(); return; }
+    status.textContent = "";
+    form = document.createElement("form");
+    form.className = "feedback-form";
+    const agent = feedbackAgent();
+    const figure = cartoonFigure("feedback");
+    figure.classList.add("feedback-figure");
+    figure.classList.toggle("is-female", agent.female);
+    const ask = document.createElement("p");
+    ask.className = "feedback-ask";
+    ask.id = `feedback-ask-${answerId}`;
+    ask.textContent = feedbackAsk(agent.name);
+    const reason = document.createElement("textarea");
+    reason.required = true;
+    reason.minLength = FEEDBACK_MIN;
+    reason.maxLength = FEEDBACK_MAX;
+    reason.rows = 3;
+    reason.placeholder = "For example: it missed my question, a detail is wrong, it shouldn't have been blocked…";
+    reason.setAttribute("aria-describedby", ask.id);
+    reason.setAttribute("aria-label", "Why was this answer bad? (required)");
+    const actions = document.createElement("div");
+    actions.className = "feedback-actions";
+    const send = document.createElement("button");
+    send.type = "submit";
+    send.textContent = "Send feedback";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "quiet";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", closeForm);
+    const error = document.createElement("p");
+    error.className = "feedback-error";
+    error.setAttribute("aria-live", "polite");
+    actions.append(send, cancel);
+    const body = document.createElement("div");
+    body.className = "feedback-body";
+    body.append(ask, reason, actions, error);
+    form.append(figure, body);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const comment = reason.value.trim();
+      if (comment.length < FEEDBACK_MIN) {
+        error.textContent = "Please write a few words about what went wrong.";
+        reason.focus();
+        return;
+      }
+      send.disabled = true;
+      error.textContent = "";
+      sendFeedback(answerId, "down", comment).then(() => {
+        closeForm();
+        choose("down");
+        status.textContent = `Thanks for telling us. ${agent.name} passed it to Priyojit.`;
+      }, (problem) => {
+        send.disabled = false;
+        error.textContent = problem.message;
+      });
+    });
+    bar.after(form);
+    reason.focus();
+  });
+
+  bar.append(upButton, downButton, status);
+  const copy = message.querySelector(".copy-button");
+  if (copy) copy.after(bar);
+  else message.append(bar);
+}
+
 function renderMarkdown(container, text, sources = []) {
   text = normalizeCitations(text);
   const message = container.closest(".chat-message");
@@ -1766,6 +1921,7 @@ async function askQuestion(question) {
               setMood(pending, "happy");
               playSfx("done");
             }
+            addFeedback(pending, payload.answer_id);
             readAloud(pending, payload.answer, payload.blocked ? "angry" : "happy");
             harnessDone(payload.blocked ? "refused" : "done");
             settled = true;
@@ -3704,6 +3860,16 @@ function agentFamily() {
       says: tillySays(),
     },
     {
+      id: "feedback-he", kind: "feedback", female: false, name: "Felix", role: "Feedback agent",
+      voice: { kind: "male", pitch: 1.0, rate: 1.02 },
+      says: FELIX_SAYS,
+    },
+    {
+      id: "feedback-she", kind: "feedback", female: true, name: "Fern", role: "Feedback agent",
+      voice: { kind: "female", pitch: 1.08, rate: 1.0 },
+      says: FERN_SAYS,
+    },
+    {
       id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent",
       voice: { kind: "male", pitch: 0.55, rate: 0.88 },
       says: "Hello, I'm Bruno, the bouncer and the security agent. I review permissions and risky changes, and I look after the door. When the team is busy, or the day's free calls are used up, I kindly ask visitors to wait. Thank you for understanding.",
@@ -3759,7 +3925,7 @@ function renderFamily() {
       figure.height = 58;
     } else {
       figure = cartoonFigure(member.kind);
-      if (member.kind === "agent") figure.classList.toggle("is-female", member.female);
+      if (member.kind === "agent" || member.kind === "feedback") figure.classList.toggle("is-female", member.female);
       figure.classList.add("is-pinned");
     }
     const stage = el("span", "family-figure");

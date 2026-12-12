@@ -108,6 +108,14 @@ from app.faq import (
     find_faq,
     normalize_question,
 )
+from app.feedback import (
+    ANSWERS,
+    FeedbackError,
+    clean_vote,
+    ensure_feedback_table,
+    record_feedback,
+)
+from app.feedback import MAX_COMMENT as MAX_FEEDBACK_COMMENT
 
 FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
 SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
@@ -166,7 +174,12 @@ from app.storage import (
     s3_delivery_available,
     validate_resume_page,
 )
-from app.tracing import export_tracing_environment, start_tracing_check
+from app.tracing import (
+    export_tracing_environment,
+    start_tracing_check,
+    tracing_project,
+    tracing_status,
+)
 from app.usage import (
     daily_limit_message,
     daily_usage,
@@ -269,6 +282,14 @@ class ChatResponse(BaseModel):
     calls_remaining: int
     steps: list[AgentStep] = Field(default_factory=list)
     blocked: bool = False
+    # For thumbs up/down on this answer (POST /api/feedback); empty when votes are off.
+    answer_id: str = ""
+
+
+class FeedbackRequest(BaseModel):
+    answer_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    rating: Literal["up", "down"]
+    comment: str = Field(default="", max_length=MAX_FEEDBACK_COMMENT * 2)
 
 
 class ChatStreamComplete(ChatResponse):
@@ -399,6 +420,7 @@ def _startup_maintenance(settings: Settings) -> None:
         ensure_chat_log_table(settings.database_url)
         ensure_visitors_table(settings.database_url)
         ensure_link_clicks_table(settings.database_url)
+        ensure_feedback_table(settings.database_url)
         # Queue certificates found in the PDF for admin review (never auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
@@ -1114,7 +1136,13 @@ def health() -> dict[str, str]:
     # Render sets RENDER_GIT_COMMIT on every deploy; the CD workflow polls this
     # to confirm the new commit is the one serving traffic.
     commit = site_version()
-    return {"status": "ok", "commit": commit} if commit else {"status": "ok"}
+    body = {"status": "ok", "commit": commit} if commit else {"status": "ok"}
+    # LangSmith: on / off (key rejected or unreachable) / checking / not configured,
+    # and which project the traces go to. Never the key.
+    body["tracing"] = tracing_status()
+    if body["tracing"] != "not configured":
+        body["tracing_project"] = tracing_project()
+    return body
 
 
 @app.get("/api/faqs", response_model=FAQResponse)
@@ -1431,6 +1459,67 @@ def _record_chat_turn(
     )
 
 
+def _remember_answer(
+    settings: Settings,
+    session_id: str | None,
+    raw_question: str,
+    answer: str,
+    cache_type: str | None,
+) -> str:
+    """An answer_id the visitor can vote on (app.feedback), or "" if votes are off.
+
+    Keeps the question exactly as typed (before redaction and before any block)
+    and as redacted, so a thumbs down on a blocked question shows the admin
+    what was blocked."""
+    if not session_id or settings.feedback_max_rows <= 0:
+        return ""
+    screened = screen_user_input(raw_question)
+    return ANSWERS.remember(
+        hashlib.sha256(session_id.encode()).hexdigest(),
+        raw_question,
+        screened.text,
+        answer,
+        _chat_outcome(answer, cache_type),
+        blocked=screened.blocked,
+        block_reasons=screened.reasons,
+    )
+
+
+@app.post("/api/feedback", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+def answer_feedback(
+    request: Request, feedback: FeedbackRequest, background_tasks: BackgroundTasks
+) -> Response:
+    """Thumbs up or down on one of this session's answers (a thumbs down needs a reason)."""
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+    session_id = request.session.get("session_id")
+    turn = (
+        ANSWERS.get(feedback.answer_id, hashlib.sha256(session_id.encode()).hexdigest())
+        if isinstance(session_id, str) and session_id
+        else None
+    )
+    if turn is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This answer can no longer be rated. Please ask again.",
+        )
+    try:
+        rating, comment = clean_vote(feedback.rating, feedback.comment)
+    except FeedbackError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    settings = get_settings()
+    background_tasks.add_task(
+        record_feedback,
+        settings.database_url,
+        feedback.answer_id,
+        turn,
+        rating,
+        comment,
+        settings.feedback_max_rows,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
@@ -1438,6 +1527,13 @@ def chat(
     settings: SettingsDependency,
 ) -> ChatResponse:
     response = _answer_chat(request, http_request, settings)
+    response.answer_id = _remember_answer(
+        settings,
+        http_request.session.get("session_id"),
+        request.question,
+        response.answer,
+        response.cache_type,
+    )
     _record_chat_turn(
         settings,
         http_request.session.get("session_id"),
@@ -1868,6 +1964,9 @@ async def chat_stream(websocket: WebSocket) -> None:
             calls_remaining=calls_remaining,
             steps=steps,
             blocked=blocked,
+            answer_id=_remember_answer(
+                settings, session_id, request.question, answer, cache_type
+            ),
         )
         await websocket.send_json(event.model_dump())
         await run_in_threadpool(
@@ -2040,6 +2139,13 @@ async def chat_stream(websocket: WebSocket) -> None:
         event = await job.reply.get()
         close_code = event.pop("close_code", None)
         if event.get("type") == "complete":
+            event["answer_id"] = _remember_answer(
+                settings,
+                session_id,
+                request.question,
+                str(event.get("answer", "")),
+                event.get("cache_type"),
+            )
             # Recorded even if the visitor closed the tab before it arrived.
             await run_in_threadpool(
                 _record_chat_turn,

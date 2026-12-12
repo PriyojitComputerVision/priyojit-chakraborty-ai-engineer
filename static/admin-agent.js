@@ -4,7 +4,7 @@
 // Bruno stands beside him (the server renders both, so it reads without JS).
 // Dashboard: the Admin agent welcomes the admin after signing in, then acts out every
 // admin action with its own props: he pulls up his desk and opens his notes
-// for the stats and the latest 50 chats, opens the post for messages, files the
+// for the stats and the latest 60 chats, opens the post for messages, files the
 // new resume in the cabinet, stamps certificates APPROVED or REJECTED, pins a
 // new one up, scans the PDF with a magnifier, and waves on sign out.
 // Everything is built with createElement/textContent, never as HTML strings.
@@ -177,7 +177,16 @@
       if (!conversations.length) return "Desk pulled up, notes open: no visitor chats yet.";
       const questions = [...conversations].reduce((sum, item) => sum + item.querySelectorAll(".chat-turn").length, 0);
       const newest = conversations[0].querySelector("summary strong")?.textContent.trim() || "";
-      return `Desk pulled up, notes open on the latest 50 responses: ${plural(conversations.length, "conversation")}, ${plural(questions, "question")}, the newest at ${newest}.`;
+      return `Desk pulled up, notes open on the latest 60 conversations: ${plural(conversations.length, "conversation")}, ${plural(questions, "question")}, the newest at ${newest}.`;
+    },
+    feedback() {
+      const items = document.querySelectorAll("#feedback .fb-item");
+      if (!items.length) return "Felix and Fern's clipboard is empty: no answer ratings yet.";
+      const up = document.querySelectorAll("#feedback .fb-item.up").length;
+      const down = document.querySelectorAll("#feedback .fb-item.down").length;
+      const blocked = document.querySelectorAll("#feedback .fb-item .badge.blocked").length;
+      return `Felix and Fern's clipboard: ${up} thumbs up and ${down} thumbs down among the newest ratings`
+        + (blocked ? `, ${blocked} on blocked questions, so check whether the block was right.` : ". Every thumbs down comes with the visitor's reason.");
     },
     resume() {
       const index = [...document.querySelectorAll("#resume p")].map((item) => item.textContent.trim()).join(" ");
@@ -194,6 +203,7 @@
   const SECTIONS = [
     ["#stats", "stats", ["desk", "notes"]],
     ["#messages", "messages", ["mail"]],
+    ["#feedback", "feedback", ["desk", "notes"]],
     ["#chats", "chats", ["desk", "notes"]],
     ["#resume", "resume", ["desk", "notes"]],
     ["#certificates", "certificates", ["desk", "notes"]],

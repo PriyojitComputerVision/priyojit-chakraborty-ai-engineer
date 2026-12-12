@@ -61,7 +61,8 @@ public site, and his notes are read from the signed-in dashboard itself.
   | Action | What he does |
   | --- | --- |
   | Arriving, or clicking **Today at a glance** | Pulls up his desk, opens his notes, reads today's LLM calls and visitors |
-  | Clicking **Visitor chats** or opening a conversation | Desk and notes on the latest 50 responses, or on that conversation |
+  | Clicking **Answer feedback** | Desk and notes from Felix and Fern's clipboard: thumbs up and down among the newest ratings, and how many were on blocked questions |
+| Clicking **Visitor chats** or opening a conversation | Desk and notes on the latest 60 conversations, or on that conversation |
   | A new chat arriving live | Opens the post and adds it to his notes |
   | Clicking **Contact messages** | Opens the post: how many, and when the newest came |
   | **Replace resume** | Carries the PDF folder to the filing cabinet, then the upload goes |
@@ -134,6 +135,51 @@ uv run python -m scripts.list_contacts
 
 The command prints messages to the terminal (stdout), not to the logs.
 
+## Answer feedback (live)
+
+Every answer on the site has a 👍 and a 👎 under it. A thumbs down opens a form
+where Felix or Fern, the feedback agents (a male and a female voice, matching the
+agent who answered), ask what went wrong; the visitor must give a reason. Rating
+is open to every visitor and does not use a question.
+
+The **Answer feedback** section shows the 👍 and 👎 totals and the newest 100
+ratings, newest first. Each rating shows:
+
+| Shown | Why |
+| --- | --- |
+| The visitor's reason (for a thumbs down), as written | Why it was rated badly |
+| The question **exactly as typed**, before redaction and before any block, and under it the redacted version the agent saw (when they differ) | To see what the visitor actually asked |
+| The answer (formatted Markdown), its outcome, and the guardrail reasons if the question was blocked | To judge whether the answer, or the block, was right |
+| The time in IST and the session as a one-way hash | To find the conversation in **Visitor chats** |
+
+Ratings are stored in Postgres (`answer_feedback`), apart from the chat history,
+and are not deleted with older chats: the newest `FEEDBACK_MAX_ROWS` (1000) are
+kept, `0` turns storing them off. The page sends only a random `answer_id` the
+server issued for that answer, valid for 6 hours and only in the same browser
+session, so nobody can rate answers they were not given or make up a question.
+Reading ratings needs the `admin:read_feedback` grant.
+
+## Auto-refresh, scrolling and Markdown
+
+- Every section refreshes on its own and shows a ⟳ **auto-refresh** icon that
+  spins on each refresh; press it to refresh now. *Today at a glance* refreshes
+  every 15 seconds and **Visitor chats** every 5; **Answer feedback**, **Contact
+  messages**, **Resume** and **Certificates** every 20 seconds from
+  `GET /admin/live`. Polling pauses while the tab is hidden.
+- `GET /admin/live` has its own grant, `admin:live_refresh` (RBAC admin role +
+  ABAC maintenance purpose, internal clearance, a real login under 8 hours old),
+  and each section it returns is checked against that section's own policy too,
+  so it never returns more than the dashboard would.
+- A section is not swapped while you are typing in it or have one of its form
+  fields focused (for example while editing a certificate), and lists keep their
+  scroll position.
+- Long tables and lists scroll inside their card, with sticky table headers on
+  wide screens and touch-friendly scrolling on phones.
+- Answers are shown as formatted Markdown (headings, lists, bold, italic, code,
+  and links to `https://` or this site only), rendered safely: the text is
+  escaped first (`app/admin_markdown.py`; the live chat refresh in
+  `static/admin.js` builds the same thing with DOM nodes).
+
 ## Visitor chats (live)
 
 The **Visitor chats** section shows what visitors asked and what the assistant
@@ -144,8 +190,9 @@ without reloading the page. Polling pauses while the tab is hidden.
 - Click a conversation to expand it. It stays open across refreshes.
 - Each turn shows the time in IST, the outcome (`answered`, `cached:semantic`,
   `out of scope`, `blocked`, ...) and the cited resume pages.
-- Only the newest **50 conversations** are kept (`CHAT_LOG_MAX_CONVERSATIONS`;
-  `0` turns the history off). Older ones are deleted on every new chat.
+- Only the newest **60 conversations** are kept (`CHAT_LOG_MAX_CONVERSATIONS`;
+  `0` turns the history off). Older ones are deleted on every new chat, which
+  keeps the Postgres database small. Answer ratings are kept separately.
 
 What is stored, and what isn't:
 
@@ -158,7 +205,7 @@ What is stored, and what isn't:
 The page fetches `/admin/chats` (JSON, `Cache-Control: no-store`), which
 requires a signed-in admin (`admin:read_chats` permission). If the admin
 session expires, the page reloads to the sign-in form. Visitor text is rendered
-with `textContent`, never as HTML.
+with `textContent` and DOM nodes, never as raw HTML.
 
 ## Replace the resume
 

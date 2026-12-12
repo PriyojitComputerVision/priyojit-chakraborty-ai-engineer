@@ -48,9 +48,76 @@
     log.replaceChildren(el("p", className, text));
   };
 
+  // The same safe Markdown subset as app/admin_markdown.py, built with DOM nodes:
+  // headings, - / 1. lists, **bold**, *italic*, `code`, and http(s) or /path links.
+  const INLINE = /(`[^`\n]{1,300}`|\[[^\]\n]{1,200}\]\((?:https?:\/\/|\/(?!\/))[^\s()<>"']{1,500}\)|\*\*[^*\s][^*\n]*\*\*|\*[^*\s][^*\n]*\*)/g;
+  const inline = (parent, text) => {
+    let position = 0;
+    for (const match of text.matchAll(INLINE)) {
+      if (match.index > position) parent.append(text.slice(position, match.index));
+      const token = match[0];
+      if (token.startsWith("`")) {
+        parent.append(el("code", "", token.slice(1, -1)));
+      } else if (token.startsWith("[")) {
+        const split = token.indexOf("](");
+        const link = el("a");
+        link.href = token.slice(split + 2, -1);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        inline(link, token.slice(1, split));
+        parent.append(link);
+      } else if (token.startsWith("**")) {
+        const strong = el("strong");
+        inline(strong, token.slice(2, -2));
+        parent.append(strong);
+      } else {
+        const em = el("em");
+        inline(em, token.slice(1, -1));
+        parent.append(em);
+      }
+      position = match.index + token.length;
+    }
+    if (position < text.length) parent.append(text.slice(position));
+  };
+  const markdown = (text) => {
+    const box = el("div", "a md");
+    let paragraph = null;
+    let list = null;
+    for (const line of String(text).replace(/\r\n/g, "\n").split("\n")) {
+      const stripped = line.trim();
+      if (!stripped) { paragraph = null; list = null; continue; }
+      const heading = stripped.match(/^#{1,6}\s+(.*)$/);
+      if (heading) {
+        paragraph = null; list = null;
+        const p = el("p", "md-h");
+        const strong = el("strong");
+        inline(strong, heading[1]);
+        p.append(strong);
+        box.append(p);
+        continue;
+      }
+      const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+      const numbered = bullet ? null : line.match(/^\s*\d{1,3}[.)]\s+(.*)$/);
+      if (bullet || numbered) {
+        paragraph = null;
+        const tag = bullet ? "UL" : "OL";
+        if (!list || list.tagName !== tag) { list = el(tag.toLowerCase()); box.append(list); }
+        const item = el("li");
+        inline(item, (bullet || numbered)[1]);
+        list.append(item);
+        continue;
+      }
+      list = null;
+      if (paragraph) paragraph.append(el("br"));
+      else { paragraph = el("p"); box.append(paragraph); }
+      inline(paragraph, stripped);
+    }
+    return box;
+  };
+
   const turnNode = (turn) => {
     const wrap = el("div", "chat-turn");
-    wrap.append(el("p", "q", turn.question), el("p", "a", turn.answer));
+    wrap.append(el("p", "q", turn.question), markdown(turn.answer));
     const meta = el("div", "chat-meta");
     const kind = String(turn.outcome).split(":")[0].replace(/[^a-z_]/g, "");
     meta.append(el("span", "", turn.label), el("span", `badge ${kind}`, String(turn.outcome).replace(/_/g, " ")));
@@ -248,4 +315,113 @@
     else { refresh(); start(); }
   });
   if (!document.hidden) start();
+})();
+
+// Every other section (answer feedback, contact messages, resume status,
+// certificates) refreshes on its own too, from GET /admin/live (its own admin
+// RBAC + ABAC grant): each [data-refresh] section that changed is swapped in. A section is left
+// alone while the admin is typing or has a form field focused in it, and the
+// scroll position of its lists is kept.
+(() => {
+  "use strict";
+
+  const sections = () => [...document.querySelectorAll("[data-refresh][id]")];
+  if (!sections().length) return;
+  const INTERVAL_MS = 20000;
+  let timer = null;
+  const dirty = new Set();
+
+  document.addEventListener("input", (event) => {
+    const section = event.target.closest && event.target.closest("[data-refresh][id]");
+    if (section) dirty.add(section.id);
+  });
+
+  const busy = (section) => {
+    if (dirty.has(section.id)) return true;
+    const active = document.activeElement;
+    return Boolean(active && section.contains(active) && !active.matches(".live-button") && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName));
+  };
+
+  const markLive = (section, stale) => {
+    const heading = section.querySelector("h2");
+    if (!heading) return;
+    let live = heading.querySelector(".live[data-auto]");
+    if (!live) {
+      // The auto-refresh icon: spins on each refresh; press it to refresh now.
+      live = document.createElement("button");
+      live.type = "button";
+      live.className = "live live-button";
+      live.dataset.auto = "";
+      const icon = document.createElement("span");
+      icon.className = "refresh-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "⟳";
+      live.append(icon, " auto-refresh");
+      live.addEventListener("click", () => refresh());
+      heading.append(live); // spaced by CSS (.live margin), so the heading text is unchanged
+    }
+    live.classList.toggle("stale", stale);
+    const when = stale ? "Connection problem; retrying" : `Updated ${new Date().toLocaleTimeString()}`;
+    live.title = `${when}. Refreshes every ${INTERVAL_MS / 1000} seconds; press to refresh now.`;
+    live.setAttribute("aria-label", `Auto-refresh on. ${when}. Refresh now`);
+  };
+
+  const spin = (on) => document.querySelectorAll(".live").forEach((node) => node.classList.toggle("spinning", on));
+
+  const refresh = async () => {
+    spin(true);
+    window.setTimeout(() => spin(false), 900);
+    try {
+      const response = await fetch("/admin/live", {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (response.status === 401 || response.status === 403) {
+        // Signed out, the admin session expired, or the live grant is missing.
+        stop();
+        window.location.reload();
+        return;
+      }
+      if (!response.ok) throw new Error(String(response.status));
+      const payload = await response.json();
+      // Server-rendered and escaped by app.admin; parsed inertly (no scripts run).
+      const doc = new DOMParser().parseFromString(Object.values(payload.sections || {}).join(""), "text/html");
+      const freshById = (id) => doc.getElementById(id);
+      for (const section of sections()) {
+        const fresh = freshById(section.id);
+        if (!fresh || busy(section)) { markLive(section, false); continue; }
+        // Compare without the auto-refresh icon this script added.
+        const strip = (node) => { const copy = node.cloneNode(true); copy.querySelectorAll(".live[data-auto]").forEach((live) => live.remove()); return copy; };
+        if (!strip(fresh).isEqualNode(strip(section))) {
+          const scrolls = [...section.querySelectorAll(".scroll-box")].map((box) => box.scrollTop);
+          section.replaceChildren(...[...fresh.childNodes].map((node) => document.importNode(node, true)));
+          section.querySelectorAll(".scroll-box").forEach((box, index) => { box.scrollTop = scrolls[index] || 0; });
+        }
+        markLive(section, false);
+      }
+    } catch {
+      sections().forEach((section) => markLive(section, true));
+    }
+  };
+
+  const start = () => {
+    if (timer === null) timer = window.setInterval(refresh, INTERVAL_MS);
+  };
+  const stop = () => {
+    if (timer !== null) {
+      window.clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  document.addEventListener("submit", (event) => {
+    const section = event.target.closest && event.target.closest("[data-refresh][id]");
+    if (section) dirty.delete(section.id);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+    else { refresh(); start(); }
+  });
+  if (!document.hidden) { sections().forEach((section) => markLive(section, false)); start(); }
 })();

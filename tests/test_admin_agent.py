@@ -108,8 +108,8 @@ def test_admin_agent_script_acts_out_each_action_safely() -> None:
     for act in ("welcome", "desk", "notes", "mail", "filing", "approve", "reject", "pin", "scan", "goodbye"):
         assert f'"{act}"' in AGENT_JS, act
         assert f".act-{act}" in ADMIN_CSS, act
-    # The latest 50 responses come from his notes on the live chat log.
-    assert "latest 50 responses" in AGENT_JS
+    # The latest 60 conversations come from his notes on the live chat log.
+    assert "latest 60 conversations" in AGENT_JS
     # Each form gets its own act before it is sent.
     for action in ('"/admin/resume"', "/approve$/", "/reject$/", '"/admin/certificates/extract"', '"/admin/certificates"', '"/admin/logout"'):
         assert action in AGENT_JS, action

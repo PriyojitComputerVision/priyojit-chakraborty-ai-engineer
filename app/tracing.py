@@ -48,6 +48,38 @@ def export_tracing_environment(env_file: Path = PROJECT_ROOT / ".env") -> list[s
     return exported
 
 
+def default_project() -> str | None:
+    """The LangSmith project, when LANGSMITH_PROJECT is not set: "<agent id>-<environment>".
+
+    The projects are named after the agent and where it runs (resume-production,
+    resume-staging, resume-development, resume-local). Without a project, runs
+    would go to LangSmith's "default" project instead.
+    """
+    if os.environ.get("LANGSMITH_PROJECT", "").strip():
+        return None
+    agent = os.environ.get("LANGSMITH_AGENT_ID", "").strip()
+    environment = os.environ.get("LANGSMITH_AGENT_ENVIRONMENT", "").strip()
+    if not agent or not environment:
+        return None
+    project = f"{agent}-{environment}"
+    os.environ["LANGSMITH_PROJECT"] = project
+    return project
+
+
+def tracing_status() -> str:
+    """For /api/health: "on", "off" (configured, but the startup check failed),
+    "checking" (startup check not finished) or "not configured". Never the key."""
+    if not tracing_enabled():
+        with _lock:
+            return "off" if _available is False else "not configured"
+    with _lock:
+        return "checking" if _available is None else ("on" if _available else "off")
+
+
+def tracing_project() -> str:
+    return os.environ.get("LANGSMITH_PROJECT", "").strip() or "default"
+
+
 def tracing_enabled() -> bool:
     return os.environ.get("LANGSMITH_TRACING", "").strip().lower() == "true" and bool(
         os.environ.get("LANGSMITH_API_KEY", "").strip()
@@ -80,10 +112,14 @@ def check_tracing_connection(timeout: float = 5.0) -> bool:
     with _lock:
         _available = ok
     if ok:
-        logger.info("LangSmith tracing is on.")
+        logger.info("LangSmith tracing is on (project %s).", tracing_project())
     else:
         disable_tracing()
-        logger.warning("LangSmith tracing is off for this run (%s); chat is unaffected.", reason)
+        logger.warning(
+            "LangSmith tracing is off for this run (%s%s); chat is unaffected.",
+            reason,
+            ": check LANGSMITH_API_KEY" if reason in {"HTTP 401", "HTTP 403"} else "",
+        )
     return ok
 
 
@@ -100,7 +136,10 @@ def disable_tracing() -> None:
 
 def start_tracing_check() -> None:
     if not tracing_enabled():
+        if os.environ.get("LANGSMITH_TRACING", "").strip().lower() == "true":
+            logger.warning("LANGSMITH_TRACING is true but LANGSMITH_API_KEY is empty: no traces are sent.")
         return
+    default_project()
     # The uploader retries on its own; keep its per-batch warnings out of the log.
     logging.getLogger("langsmith.client").setLevel(logging.ERROR)
     threading.Thread(target=check_tracing_connection, name="langsmith-check", daemon=True).start()

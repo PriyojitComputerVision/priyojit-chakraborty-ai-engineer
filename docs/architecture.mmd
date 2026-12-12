@@ -47,7 +47,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 

@@ -89,7 +89,7 @@ def test_agent_family_includes_the_new_agents() -> None:
         'id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent"',
     ):
         assert member in family
-    assert len(re.findall(r'\bid: "', family)) == 15
+    assert len(re.findall(r'\bid: "', family)) == 17
     assert ".family-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));" in STYLES
 
 

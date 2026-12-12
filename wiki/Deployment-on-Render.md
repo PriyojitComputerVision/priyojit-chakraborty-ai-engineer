@@ -37,7 +37,7 @@ only enter the secrets.
    | --- | --- |
    | `DATABASE_URL` | Neon **direct** connection string (not the `-pooler` one) |
    | `OPENROUTER_API_KEY_1`, `_2`, `_3` | From `.env` (key pool; each key 50 free requests per UTC day) |
-   | `LANGSMITH_API_KEY` | Optional; tracing (`LANGSMITH_TRACING`, `LANGSMITH_PROJECT=priyojit-resume`) is already set in the Blueprint |
+   | `LANGSMITH_API_KEY` | Optional; tracing is already set in the Blueprint (`LANGSMITH_TRACING=true`, `LANGSMITH_ENDPOINT`, `LANGSMITH_AGENT_ID=resume`, `LANGSMITH_AGENT_ENVIRONMENT=production`), so traces go to the project `resume-production`. Don't set `LANGSMITH_PROJECT` unless you want another project |
    | `AWS_ENDPOINT_URL_S3` | Neon storage endpoint |
    | `S3_BUCKET` | `resume` |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage keys |
@@ -190,7 +190,11 @@ settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
 
 1. Add `OPENROUTER_API_KEY_1`, `OPENROUTER_API_KEY_2`, `OPENROUTER_API_KEY_3`
    (one key per OpenRouter account or key, 50 free requests each per UTC day).
-2. Add `LANGSMITH_API_KEY` (optional; tracing turns itself off without it).
+2. Add `LANGSMITH_API_KEY` (optional; tracing turns itself off without it), and
+   delete any old `LANGSMITH_PROJECT` (such as `priyojit-resume`, which never
+   existed in LangSmith), so traces go to `resume-production`. After deploying,
+   `/api/health` shows `"tracing": "on"` and `"tracing_project": "resume-production"`;
+   `"off"` means the key was rejected (see the logs).
 3. Delete the old `OPENROUTER_LLM_API_KEY` and `OPENROUTER_EMBEDDING_API_KEY`.
 4. Check `PUBLIC_BASE_URL` is exactly the live origin (`https://…onrender.com`, no
    trailing slash): the chat WebSocket only accepts that origin.
