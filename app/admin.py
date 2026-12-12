@@ -58,6 +58,7 @@ from app.certificates import (
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
 from app.feedback import list_feedback
+from app.langsmith_view import tracing_overview
 from app.link_clicks import RESUME, TARGETS, link_counts
 from app.settings import Settings
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
@@ -812,6 +813,85 @@ def _messages_section(settings: Settings, principal: Principal) -> str:
     return f"<section class='card' id='messages' data-refresh><h2>Contact messages</h2>{messages_html}</section>"
 
 
+TRACING_STATUS_TEXT = {
+    "on": "On",
+    "checking": "Checking…",
+    "off": "Off",
+    "not configured": "Not configured",
+}
+
+
+def _tracing_section() -> str:
+    """LangSmith: tracing status and the newest traces, with links (app.langsmith_view)."""
+    overview = tracing_overview()
+    details = overview.details
+    state = overview.status if overview.status in TRACING_STATUS_TEXT else "off"
+    light = {"on": "green", "checking": "yellow"}.get(state, "red")
+    errors = int(details.get("tracing_upload_errors", 0) or 0)
+    facts = [
+        (
+            f"<li><span>Tracing</span><b><span class='light {light}' aria-hidden='true'></span> "
+            f"{escape(TRACING_STATUS_TEXT[state])}</b></li>"
+        ),
+        f"<li><span>Destination</span><b>{escape(str(details.get('tracing_destination', '—')))}</b></li>",
+        f"<li><span>Project</span><b>{escape(overview.project)}</b></li>",
+        f"<li><span>Upload errors</span><b>{errors}"
+        + (f" ({escape(str(details.get('tracing_last_error', '')))})" if errors else "")
+        + "</b></li>",
+    ]
+    link = (
+        f"<p><a href='{escape(overview.project_url)}' target='_blank' rel='noopener noreferrer'>"
+        "Open the project in LangSmith ↗</a> <span class='hint'>(sign in with the account "
+        "that owns the API key; if LangSmith says “No access to that workspace”, stay in the "
+        f"workspace it opens and choose Tracing projects → {escape(overview.project)})</span></p>"
+        if overview.project_url
+        else ""
+    )
+    if overview.runs:
+        rows = "".join(
+            "<tr>"
+            f"<td>{escape(_ist(run['started'])) if run['started'] else '—'}</td>"
+            f"<td>{escape(run['name'])}</td>"
+            f"<td><span class='badge {'blocked' if run['error'] or run['status'] == 'error' else 'answered' if run['status'] == 'success' else ''}'>"
+            f"{escape(run['status'])}</span></td>"
+            f"<td>{'' if run['seconds'] is None else f'{run["seconds"]} s'}</td>"
+            f"<td>{'' if run['tokens'] is None else f'{run["tokens"]:,}'}</td>"
+            + (
+                f"<td><a href='{escape(run['url'])}' target='_blank' rel='noopener noreferrer'>View ↗</a></td>"
+                if run["url"]
+                else "<td></td>"
+            )
+            + "</tr>"
+            for run in overview.runs
+        )
+        runs_html = (
+            "<div class='scroll-box table-scroll' tabindex='0' aria-label='Recent LangSmith traces'>"
+            "<table class='traces'><thead><tr><th>Started</th><th>Run</th><th>Status</th>"
+            f"<th>Took</th><th>Tokens</th><th>Trace</th></tr></thead><tbody>{rows}</tbody></table></div>"
+        )
+    elif not overview.problem:
+        runs_html = (
+            "<p>No traces yet: they appear after the next answer the agent writes.</p>"
+        )
+    else:
+        runs_html = ""
+    problem = (
+        f"<p class='error'>{escape(overview.problem)}</p>" if overview.problem else ""
+    )
+    return (
+        "<section class='card' id='tracing' data-refresh>"
+        "<h2>LangSmith tracing</h2>"
+        f"<ul class='sources tracing-facts'>{''.join(facts)}</ul>"
+        f"{link}{problem}"
+        f"<h3>Latest traces <span class='hint'>· newest {len(overview.runs)}</span></h3>{runs_html}"
+        "<p class='hint'>Each answer the agent writes is one trace (greetings, stored and cached "
+        "answers don't call the model, so they aren't traced). Only run details are shown here; "
+        "the question and answer are in LangSmith. Read through LangSmith's API, refreshed at most "
+        "every 30 seconds.</p>"
+        "</section>"
+    )
+
+
 def live_sections(settings: Settings, principal: Principal, csrf: str) -> dict[str, str]:
     """The dashboard sections that refresh on their own, by element id.
 
@@ -823,6 +903,8 @@ def live_sections(settings: Settings, principal: Principal, csrf: str) -> dict[s
         sections["messages"] = _messages_section(settings, principal)
     if is_authorized(principal, "admin:read_feedback", ADMIN_RESOURCE):
         sections["feedback"] = _feedback_section(settings)
+    if is_authorized(principal, "admin:view_tracing", ADMIN_RESOURCE):
+        sections["tracing"] = _tracing_section()
     if is_authorized(principal, "admin:manage_certificates", ADMIN_RESOURCE):
         sections["certificates"] = (
             f"<div id='certificates' data-refresh>{_certificates_section(settings, csrf)}</div>"
@@ -846,7 +928,7 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
             [("manager", AGENT_WELCOME if welcome else AGENT_BACK)],
             welcome=welcome,
         )
-        + "".join(sections.get(key, "") for key in ("resume", "messages", "feedback"))
+        + "".join(sections.get(key, "") for key in ("resume", "messages", "feedback", "tracing"))
         + (
             _chats_section(settings)
             if is_authorized(principal, "admin:read_chats", ADMIN_RESOURCE)

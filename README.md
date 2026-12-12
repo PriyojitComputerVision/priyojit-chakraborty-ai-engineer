@@ -642,6 +642,14 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   first: the visitor's reason, the question exactly as typed (and the redacted version
   when it differs), the answer, its outcome, and the guardrail reasons when the
   question was blocked. Needs the `admin:read_feedback` grant.
+- **LangSmith tracing (live):** whether tracing is on, where traces go (agent
+  Resume / production, i.e. the project `resume-production`), upload errors, a link to
+  the project, and the newest 100 traces in a scrolling table (time in IST, run, status, duration, tokens,
+  and a link to each trace). It reads LangSmith's API server-side with the app's own
+  key (never sent to the browser), reads run details only (the question and answer
+  stay in LangSmith), and caches for 30 seconds. Needs the `admin:view_tracing` grant.
+  If LangSmith says *No access to that workspace*, stay in the workspace it opens
+  (the free plan has one, *Workspace 1*) and choose Tracing projects → `resume-production`.
 - **Visitor chats (live):** the newest 60 conversations (`CHAT_LOG_MAX_CONVERSATIONS`;
   older ones are deleted on every new turn to keep the database small),
   each with its questions, answers, outcome and cited pages, refreshing every
@@ -649,7 +657,7 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   prompts are not stored, and sessions appear only as a one-way hash.
 - **Auto-refresh everywhere:** every section updates on its own and shows a ⟳
   auto-refresh icon that spins on each refresh (press it to refresh now). Feedback,
-  messages, resume status and certificates come from `GET /admin/live`, which needs its
+  LangSmith traces, messages, resume status and certificates come from `GET /admin/live`, which needs its
   own `admin:live_refresh` grant (RBAC admin role + ABAC maintenance purpose, internal
   clearance, a real login under 8 hours old), and each section in it is checked against
   that section's own policy too. A section is not swapped while you are typing in it.

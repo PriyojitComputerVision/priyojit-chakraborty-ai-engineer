@@ -100,7 +100,7 @@ flowchart TD
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
 | `app/index_sync.py` | Re-index when the PDF's SHA-256 changes |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
-| `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, and `GET /admin/live` for the auto-refresh |
+| `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, LangSmith tracing (status + newest traces, via `app/langsmith_view.py`), and `GET /admin/live` for the auto-refresh |
 | `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |
 | `app/link_clicks.py` | Resume PDF downloads (any URL, by `?from=` tag or referring site) and LinkedIn/GitHub/email/phone clicks (`POST /api/clicks`) in `link_clicks`, split into website and chatbot; admin only |
 | `app/feedback.py` | Thumbs up/down: answer ids issued per answer (6 h, same session only), the required reason for a thumbs down, and the `answer_feedback` table (question as typed and redacted, even when blocked; newest 1000 kept) |
