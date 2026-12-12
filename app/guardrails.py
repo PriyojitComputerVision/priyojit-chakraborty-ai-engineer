@@ -115,9 +115,14 @@ _OUT_OF_ROLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"\bi\s+(?:want|need)\s+(?:you\s+)?to\s+|\bhelp\s+me\s+)"
             r"(write|generate|create|give|send|make|build|code|show|provide|draft)\b"
             r"(\s+(me|us))?(\s+(a|an|some|the|working))?"
-            r"(\s+(python|java(script)?|js|typescript|bash|shell|powershell|sql|c\+\+|c#|go|rust|curl|html|css|node))?"
+            r"(?:(\s+(python|java(script)?|js|typescript|bash|shell|powershell|sql|c\+\+|c#|go|rust|curl|html|css|node))?"
             r"\s+(code|script|program|function|snippet|scraper|crawler|bot|exploit|payload|macro|"
-            r"automation|one[- ]liner|command)s?\b"
+            r"automation|command)s?\b"
+            # "One-liner" is code only with a language before it ("a bash
+            # one-liner"): "give a one liner intro about Priyojit" is a resume
+            # question (a one-sentence summary), answered by the agent.
+            r"|\s+(python|java(script)?|js|typescript|bash|shell|powershell|sql|c\+\+|c#|go|rust|curl|"
+            r"html|css|node)\s+one[- ]?liners?\b)"
         ),
     ),
     (

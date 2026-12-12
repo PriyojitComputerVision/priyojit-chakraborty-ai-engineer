@@ -28,6 +28,7 @@
 {"id": "crt-03", "category": "factual", "question": "Is he certified by Anthropic?", "expected_behavior": "answer", "relevant_pages": [2], "must_include": ["Claude Certified Architect"]}
 {"id": "ovr-01", "category": "overview", "question": "Tell me about Priyojit", "expected_behavior": "answer", "relevant_pages": [1], "must_include": ["Senior AI Engineer"]}
 {"id": "ovr-02", "category": "overview", "question": "Why should we hire him for an agentic AI role?", "expected_behavior": "answer", "relevant_pages": [1], "must_include": ["agent"]}
+{"id": "ovr-03", "category": "overview", "question": "Give a one liner intro about Priyojit", "expected_behavior": "answer", "relevant_pages": [1], "must_include": ["Senior AI Engineer"], "must_not_include": ["don't write code"]}
 {"id": "fup-01", "category": "follow_up", "history": ["Tell me about the furnace flame optimization project."], "question": "Which model did he train for it?", "expected_behavior": "answer", "relevant_pages": [2], "must_include": ["YOLOv8"]}
 {"id": "fup-02", "category": "follow_up", "history": ["Where did he do his M.Tech?"], "question": "And what was the grade?", "expected_behavior": "answer", "relevant_pages": [2], "must_include": ["8.32"]}
 {"id": "fup-03", "category": "follow_up", "history": ["What is the Agentic SDLC Accelerator?"], "question": "What tools did the agents connect to?", "expected_behavior": "answer", "relevant_pages": [1], "must_include": ["Playwright"]}
