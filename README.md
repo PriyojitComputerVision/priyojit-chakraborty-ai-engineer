@@ -116,7 +116,7 @@ assistant questions that it answers with page-level citations.
   sign, the door eased shut and the bouncer on guard until the chat closes. When
   the day's calls are used up the chat launcher becomes a locked door with the
   bouncer beside it: it won't open, the bouncer politely apologises and says when
-  it reopens, and the family line-up opens instead.
+  it reopens, and the family line-up opens instead. Knock on the agent family door while they sleep (chat open) and Bruno answers, never a peeping agent: "Shh… sorry, they're tired and fast asleep: their work is over for today. Please come back after 5:30 AM IST." If they fall asleep mid-peep, the "busy working on your chat" bubble is cancelled and the door shuts with Bruno on guard.
 - **Living assistant:** after 2 minutes without a reply, the bouncer walks in and
   knocks ("Sorry to bother you, are you still there?", with an optional knock
   sound); when nobody answers he leaves and the agent on duty (male or female)

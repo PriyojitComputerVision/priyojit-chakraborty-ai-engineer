@@ -215,6 +215,7 @@ and personal details never make it into the summary.
   - Day's calls used up: the chat launcher becomes a locked door with the bouncer
     beside it. The chat won't open (launcher, header link or suggested
     questions); the bouncer apologises, says when it reopens and invites you to meet the team.
+    Knock on the agent family door while they sleep (chat open) and Bruno answers, never a peeping agent: "Shh… sorry, they're tired and fast asleep: their work is over for today. Please come back after 5:30 AM IST." If they fall asleep mid-peep, the "busy working on your chat" bubble is cancelled and the door shuts with Bruno on guard.
 - **Idle and limits:** after 2 minutes the bouncer walks in and politely knocks;
   with no reply he leaves and the agent on duty (male or female) waits patiently
   (it never naps while calls are left); when the
