@@ -677,6 +677,7 @@
       </button>
       <span class="door-bouncer" aria-hidden="true"></span>
       <p class="door-bubble" id="agent-door-bubble" role="status" aria-live="polite" hidden></p>
+      <button type="button" class="awards-sign" id="awards-sign" aria-controls="agent-family-dialog">🏆 Agent Awards · 10 PM IST</button>
     </div>
 
     <dialog class="login-dialog family-dialog" id="agent-family-dialog" aria-labelledby="agent-family-title">
@@ -685,8 +686,36 @@
         <button type="button" class="login-close" id="agent-family-close" aria-label="Close the agent family">×</button>
       </div>
       <p class="family-intro">Everyone who works behind the chat. Tap someone to hear what they do, in their own voice.</p>
+      <section class="awards" id="agent-awards" aria-labelledby="agent-awards-title">
+        <h3 id="agent-awards-title">🏆 The Agent Awards</h3>
+        <div class="awards-host">
+          <span class="awards-host-figure" aria-hidden="true"></span>
+          <p class="awards-advert" id="awards-advert" aria-live="polite"></p>
+        </div>
+        <button type="button" class="button button-primary awards-watch" id="awards-watch" hidden>🎬 Watch the show</button>
+        <ul class="awards-board" id="awards-board"></ul>
+      </section>
       <ul class="family-line" id="agent-family-line"></ul>
       <button type="button" class="button button-primary family-all" id="agent-family-all">▶ Hear them all</button>
+    </dialog>
+
+    <dialog class="login-dialog awards-show" id="awards-show" aria-labelledby="awards-show-title">
+      <div class="login-head">
+        <h2 id="awards-show-title">🎬 The Agent Awards, live</h2>
+        <button type="button" class="login-close" id="awards-show-close" aria-label="Close the show">×</button>
+      </div>
+      <div class="show-stage" id="show-stage" aria-hidden="true">
+        <span class="show-curtain show-curtain-left"></span>
+        <span class="show-curtain show-curtain-right"></span>
+        <span class="show-spotlight"></span>
+        <span class="show-host"></span>
+        <span class="show-podium"></span>
+        <span class="show-winner"></span>
+        <span class="show-trophy">🏆</span>
+        <span class="show-bonus">+10K tokens</span>
+        <span class="show-confetti"></span>
+      </div>
+      <p class="show-caption" id="show-caption" role="status" aria-live="polite"></p>
     </dialog>
 
     <dialog class="login-dialog" id="admin-login-dialog" aria-labelledby="admin-login-title">
