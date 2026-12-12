@@ -182,6 +182,7 @@ from app.tracing import (
     tracing_status,
 )
 from app.usage import (
+    current_reset,
     daily_limit_message,
     daily_usage,
     is_daily_limit_error,
@@ -990,6 +991,13 @@ def _session_id(session: dict[str, Any]) -> str:
         session.pop("chat_calls_used", None)
         session.pop("chat_call_limit", None)
         session["session_restarted"] = "idle"
+    # At the daily refill (5:30 AM IST) every visitor starts a fresh session: 0/10.
+    day = current_reset().isoformat()
+    if session.get("chat_day") != day:
+        session.pop("session_id", None)
+        session.pop("chat_calls_used", None)
+        session.pop("chat_call_limit", None)
+        session["chat_day"] = day
     return session.setdefault("session_id", secrets.token_urlsafe(18))
 
 
@@ -1217,10 +1225,16 @@ def session_status(
     digest = visit_to_record(request.session, request.headers.get("user-agent", ""), today)
     if digest and background_tasks is not None:  # None when called by session_end
         background_tasks.add_task(record_visit, settings.database_url, digest, today)
-    session_id, used = _session_usage(request.session)
-    limit = _session_limit(request.session)
-    restarted = request.session.pop("session_restarted", None)
     daily = daily_usage(settings)
+    if daily.available:
+        session_id, used = _session_usage(request.session)
+        limit = _session_limit(request.session)
+    else:
+        # No calls left today: no allowance to show (never "0/10"), and none fixed
+        # yet, so the session gets the full allowance after the 5:30 AM IST refill.
+        session_id = _session_id(request.session)
+        limit = used = 0
+    restarted = request.session.pop("session_restarted", None)
     return SessionStatus(
         limit=limit,
         used=used,
@@ -1559,7 +1573,8 @@ def _answer_chat(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=RESUME_UPDATING_MESSAGE,
         )
-    if provider_exhausted():
+    # The day's calls are spent (our count or the provider's): not one more question.
+    if provider_exhausted() or not daily_usage(settings).available:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=daily_limit_message()
         )
@@ -1893,7 +1908,7 @@ async def chat_stream(websocket: WebSocket) -> None:
         await websocket.send_json({"type": "error", "message": RESUME_UPDATING_MESSAGE})
         await websocket.close(code=1013)
         return
-    if provider_exhausted():
+    if provider_exhausted() or not daily_usage(settings).available:
         await websocket.send_json(
             {"type": "error", "message": daily_limit_message(), "chatbot_available": False}
         )

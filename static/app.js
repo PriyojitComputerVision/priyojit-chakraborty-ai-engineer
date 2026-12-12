@@ -1049,6 +1049,28 @@ function playBedtime(scene) {
   }, 4500);
 }
 
+// At the daily refill (5:30 AM IST) an open page wakes up by itself, with no
+// refresh from the visitor: once the server says the calls are back, the page
+// reloads and the agents return with a fresh 0/10 session.
+let wakeTimer = 0;
+function scheduleWakeUp(wait) {
+  if (wakeTimer) return;
+  const resetAt = Date.parse(chatState.resetIso || "");
+  const untilReset = Number.isFinite(resetAt) && resetAt > Date.now() ? resetAt - Date.now() + 5000 : 60000;
+  wakeTimer = setTimeout(checkWakeUp, Math.min(wait ?? untilReset, 2 ** 31 - 1));
+}
+
+function checkWakeUp() {
+  wakeTimer = 0;
+  fetch("/api/session")
+    .then((response) => response.json())
+    .then((status) => {
+      if (status.chatbot_available) window.location.reload();
+      else scheduleWakeUp(60000); // not refilled yet: look again in a minute
+    })
+    .catch(() => scheduleWakeUp(60000));
+}
+
 function setChatbotAvailable(available, message) {
   if (available) return;
   const { ist, local } = wakeTimes();
@@ -1060,6 +1082,14 @@ function setChatbotAvailable(available, message) {
   chatForm.querySelector('button[type="submit"]').disabled = true;
   faqList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   document.documentElement.classList.add("assistant-asleep");
+  // The day's calls are spent: no session count (never "0/10"), just asleep.
+  chatState.limit = 0;
+  chatState.used = 0;
+  setAll("[data-session-usage]", "Agents sleeping");
+  setAll("[data-session-usage-short]", "Agents sleeping");
+  setAll("[data-session-usage-long]", `Today's free calls are used up, so no questions can be asked until ${ist}.`);
+  document.querySelectorAll(".header-usage").forEach((chip) => { chip.classList.add("is-spent"); });
+  scheduleWakeUp();
   if (typeof lockChatDoor === "function") lockChatDoor();
   if (typeof settleDoorAsleep === "function") settleDoorAsleep();
   if (bedtimeShown) return;
@@ -1171,7 +1201,9 @@ function refreshSession() {
 }
 
 refreshSession().then(() => {
-  if (!chatState.limit) setAll("[data-session-usage]", "Chat");
+  if (!chatState.limit && !document.documentElement.classList.contains("assistant-asleep")) {
+    setAll("[data-session-usage]", "Chat");
+  }
 });
 
 // A note in the chat when the session ended (idle) and a new one began.

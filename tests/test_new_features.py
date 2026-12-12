@@ -255,6 +255,57 @@ def test_chatbot_shuts_down_when_daily_llm_limit_is_hit() -> None:
         reset_provider_exhausted()
 
 
+def test_no_question_at_all_once_the_days_calls_are_counted_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 150/150 by our own count, before the provider has said so: not even one message,
+    # and the session shows no allowance (never "0/10").
+    from app.usage import DailyUsage
+
+    spent = DailyUsage(
+        limit=150, used=150, remaining=0, available=False, keys=3,
+        resets_at="2026-12-14T00:00:00+00:00", resets_at_label="5:30 AM IST, 14 Dec",
+    )
+    monkeypatch.setattr(main_module, "daily_usage", lambda _settings: spent)
+    reset_provider_exhausted()
+    client = TestClient(main_module.app)
+    status = client.get("/api/session").json()
+    assert status["chatbot_available"] is False
+    assert (status["limit"], status["used"], status["remaining"]) == (0, 0, 0)
+    response = client.post("/api/chat", json={"question": "What is his role?"})
+    assert response.status_code == 429
+    assert response.json()["detail"] == daily_limit_message()
+    with client.websocket_connect("/api/chat/stream", headers={"origin": "http://testserver"}) as socket:
+        socket.send_json({"question": "What is his role?"})
+        reply = socket.receive_json()
+    assert reply["type"] == "error" and reply["chatbot_available"] is False
+
+
+def test_at_the_daily_refill_a_sleeping_visitor_gets_a_fresh_full_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import UTC, datetime
+
+    from app.usage import DailyUsage
+
+    def usage(available: bool) -> DailyUsage:
+        return DailyUsage(
+            limit=150, used=0 if available else 150, remaining=150 if available else 0,
+            available=available, keys=3, resets_at="", resets_at_label="",
+        )
+
+    reset_provider_exhausted()
+    day = [datetime(2026, 12, 14, tzinfo=UTC)]
+    monkeypatch.setattr(main_module, "current_reset", lambda: day[0])
+    monkeypatch.setattr(main_module, "daily_usage", lambda _settings: usage(False))
+    client = TestClient(main_module.app)
+    asleep = client.get("/api/session").json()
+    assert (asleep["limit"], asleep["used"]) == (0, 0)
+    # 5:30 AM IST: the calls refill and the next day begins: 0/10, a new session.
+    day[0] = datetime(2026, 12, 15, tzinfo=UTC)
+    monkeypatch.setattr(main_module, "daily_usage", lambda _settings: usage(True))
+    awake = client.get("/api/session").json()
+    assert (awake["limit"], awake["used"], awake["remaining"]) == (10, 0, 10)
+    assert awake["chatbot_available"] is True
+    assert awake["session_id"] != asleep["session_id"]
+
+
 def test_health_reports_render_commit_for_cd(monkeypatch: pytest.MonkeyPatch) -> None:
     client = TestClient(main_module.app)
     monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)

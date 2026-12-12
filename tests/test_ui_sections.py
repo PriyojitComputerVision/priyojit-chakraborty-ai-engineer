@@ -354,3 +354,15 @@ def test_the_door_never_says_they_are_working_while_the_team_is_asleep() -> None
     # Falling asleep cancels a working peep still on screen and fixes the label.
     assert "settleDoorAsleep();" in SCRIPT[SCRIPT.index("function setChatbotAvailable(") :]
     assert "the team is asleep until" in door
+
+
+def test_the_session_chip_says_agents_sleeping_when_the_days_calls_are_spent() -> None:
+    asleep = SCRIPT[SCRIPT.index("function setChatbotAvailable(") : SCRIPT.index("const chatState = {")]
+    assert 'setAll("[data-session-usage]", "Agents sleeping");' in asleep
+    assert 'setAll("[data-session-usage-short]", "Agents sleeping");' in asleep
+    assert "chatState.limit = 0;" in asleep  # never "0/10" while asleep
+    # At 5:30 AM IST an open page reloads itself: the agents wake with 0/10.
+    assert "scheduleWakeUp();" in asleep
+    wake = SCRIPT[SCRIPT.index("function scheduleWakeUp(") : SCRIPT.index("function setChatbotAvailable(")]
+    assert "if (status.chatbot_available) window.location.reload();" in wake
+    assert "else scheduleWakeUp(60000);" in wake
