@@ -967,8 +967,9 @@ chatExportButton.addEventListener("click", () => {
 const chatOffline = document.querySelector("#chat-offline");
 
 // Shut the chatbot down for everyone once today's site-wide LLM budget is used:
-// "Work's over for the day!", the agent pulls its bed in, tucks in and falls
-// asleep next to an alarm clock set to the refill time.
+// the agent says its work is over and it's too tired, asks to talk tomorrow after
+// the refill time, pulls its bed in, tucks in and falls asleep next to an alarm
+// clock set to that time. Then Bruno the bouncer walks in: "Sorry, they're tired."
 let bedtimeShown = false;
 
 function el(tag, className, text) {
@@ -989,7 +990,12 @@ function buildBedtimeScene() {
   const { ist, local, clockTime, clockPeriod } = wakeTimes();
   const scene = el("div", "chat-message bedtime is-signoff");
   scene.setAttribute("role", "status");
-  const banner = el("p", "bedtime-banner", "Work's over for the day! 🌙");
+  const banner = el(
+    "p",
+    "bedtime-banner",
+    `My work is over and I'm too tired. Can we talk tomorrow, after ${ist}` +
+      `${local ? ` (${local} your time)` : ""}? 🌙`,
+  );
   const stage = el("div", "bedtime-stage");
   stage.setAttribute("aria-hidden", "true");
   const bed = el("span", "bed");
@@ -1007,14 +1013,18 @@ function buildBedtimeScene() {
   clockFace.append(el("b", "alarm-time", clockTime), el("small", "alarm-period", clockPeriod));
   clock.append(el("span", "alarm-bell alarm-bell-left"), el("span", "alarm-bell alarm-bell-right"),
     clockFace, el("span", "alarm-foot alarm-foot-left"), el("span", "alarm-foot alarm-foot-right"));
-  stage.append(el("span", "bedtime-stars"), el("span", "bedtime-moon"), nightstand, bed, agent, zs, clock);
+  // Once the agent is asleep, Bruno the bouncer walks in to keep the room quiet.
+  const bouncer = el("span", "bed-bouncer");
+  bouncer.append(cartoonFigure("bouncer"));
+  stage.append(el("span", "bedtime-stars"), el("span", "bedtime-moon"), nightstand, bed, agent, zs, clock, bouncer);
+  const bouncerLine = el("p", "bedtime-bouncer");
+  bouncerLine.append(el("b", "", "Bruno, the bouncer: "), document.createTextNode("Sorry, they're tired. 🤫"));
   const caption = el(
     "p",
     "bedtime-caption",
-    `Today's free model calls are all used up, so I'm off to bed. Alarm set for ${ist}` +
-      `${local ? ` (${local} your time)` : ""}. Meanwhile, please contact Priyojit directly.`,
+    "Today's free model calls are all used up. Meanwhile, please contact Priyojit directly.",
   );
-  scene.append(banner, stage, caption);
+  scene.append(banner, stage, bouncerLine, caption);
   return scene;
 }
 
@@ -3785,92 +3795,120 @@ async function loadVisitorTally() {
   } catch { /* offline: Tilly says her clicker is warming up */ }
 }
 
+// Salaries, in tokens: the manager earns the most (100K), the resume agents who
+// do the real model work come next, and the helpers are paid by responsibility.
+// The same role pays the same, whoever does it. Priyojit pays everyone.
+function payLine(member) {
+  return member.pay ? `Paid ${member.pay}K tokens` : "Pays everyone's salary";
+}
+
+function paySpoken(member) {
+  return member.pay ? `I'm paid ${member.pay} thousand tokens.` : "And I pay everyone's salary, in tokens.";
+}
+
 function agentFamily() {
   const brother = chatState.agentName && BROTHER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(BROTHER_AGENTS);
   const sister = chatState.agentName && SISTER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(SISTER_AGENTS);
   return [
     {
       id: "head", kind: "photo", name: "Priyojit", role: "Head of the family",
+      pay: 0,
       voice: { kind: "male", pitch: 1, rate: 0.95 },
       says: "Hello, I'm Priyojit, the head of this agent family. I built every one of them, and they answer from my resume. Please meet the team, and for anything personal, do reach out to me directly. Thank you for visiting!",
     },
     {
       id: "manager", kind: "manager", name: "Admin agent", role: "Manager",
+      pay: 100,
       voice: { kind: "male", pitch: 0.9, rate: 0.96 },
       says: "Good day, I'm the Admin agent, the family's manager, second only to Priyojit, and the rest of the family reports to me. I work behind the admin door and answer to Priyojit alone: when he signs in I welcome him, pull up my desk and open my notes on calls, visitors, messages and the latest chats. If anyone else tries the door with the wrong password, I call Bruno the bouncer.",
     },
     {
       id: "cop", kind: "cop", name: "Officer Signal", role: "Traffic police",
+      pay: 50,
       voice: { kind: "male", pitch: 0.8, rate: 1.06 },
       says: "I'm Officer Signal, the traffic police. I check every question at the gate: too long, off topic, or trying a trick, and I wave it away. Green light means it goes through.",
     },
     {
       id: "listener", kind: "listener", name: "Echo", role: "News reporter",
+      pay: 30,
       voice: { kind: "male", pitch: 1.0, rate: 1.04 },
       says: "Echo here, the family's news reporter, live from the chat! Press the microphone and I'll snap a quick photo for the front page, hold my microphone out, listen carefully, in English only, and write your question down in my notebook as you speak. When you pause, I show you my note and wait: press Enter or click Send, even while you're still talking, and I hand the story to Percy the postman. I report from Chrome, Edge and Safari, and if your browser hasn't given me permission to use the microphone, I can't hear you, so I'll tell you how to allow it.",
     },
     {
       id: "postman", kind: "postman", name: "Percy", role: "Postman",
+      pay: 25,
       voice: { kind: "male", pitch: 1.2, rate: 1.12 },
       says: "Hi, I'm Percy the postman. Questions wait in line, first come, first served, and I carry each one to the agents. If a letter can't be delivered, I put it in the dead letter box and tell you.",
     },
     {
       id: "brother", kind: "agent", female: false, name: brother, role: "Resume agent",
+      pay: 80,
       voice: { kind: "male", pitch: 0.95, rate: 0.98 },
       says: `I'm ${brother}, one of the brother agents. I read your question, search Priyojit's resume and answer with sources. When I'm tired, one of my brothers takes over.`,
     },
     {
       id: "sister", kind: "agent", female: true, name: sister, role: "Resume agent",
+      pay: 80,
       voice: { kind: "female", pitch: 1.1, rate: 0.98 },
       says: `And I'm ${sister}, one of the sister agents. Same job, same resume, different voice. If something goes wrong I'll tell you honestly, and your question won't be counted.`,
     },
     {
       id: "coder", kind: "coder", name: "Cody", role: "Coder agent",
+      pay: 70,
       voice: { kind: "male", pitch: 1.05, rate: 1.08 },
       says: "Hi, I'm Cody, the coder agent. I take an approved task and its acceptance criteria and turn them into one focused code change, then hand it to the tester. Nothing ships straight from my desk.",
     },
     {
       id: "tester", kind: "tester", name: "Tessa", role: "Tester agent",
+      pay: 60,
       voice: { kind: "female", pitch: 1.15, rate: 1.02 },
       says: "Hello, I'm Tessa, the tester agent. I check that every change does what it should, try the edge cases, and make sure nothing that worked before is broken. If a check fails, it goes back to Cody.",
     },
     {
       id: "certifier", kind: "certifier", name: "Vera", role: "Certificate agent",
+      pay: 40,
       voice: { kind: "female", pitch: 1.05, rate: 0.98 },
       says: "Hello, I'm Vera, the certificate agent. I read the certifications in Priyojit's resume and send each new one to him for review. Only the certificates he approves appear on the site, each linking to the issuer so you can check it yourself.",
     },
     {
       id: "zoomer", kind: "zoomer", name: "Max", role: "Zoom-in agent",
+      pay: 15,
       voice: { kind: "male", pitch: 1.1, rate: 1.05 },
       says: "Hi, I'm Max, the zoom-in agent, and I never go anywhere without my magnifying glass. Press A plus at the top of the page, or in the chat, and I hold it up so everything grows bigger and easier to read. Your size is remembered for next time.",
     },
     {
       id: "shrinker", kind: "shrinker", name: "Mini", role: "Zoom-out agent",
+      pay: 15,
       voice: { kind: "female", pitch: 1.25, rate: 1.08 },
       says: "And I'm Mini, the zoom-out agent. Press A minus and I fire my shrink light, so more fits on your screen. Press the percentage in between and everything goes back to normal size.",
     },
     {
       id: "stylist", kind: "stylist", name: "Stella", role: "Font stylist",
+      pay: 15,
       voice: { kind: "female", pitch: 1.12, rate: 1.0 },
       says: "Bonjour, I'm Stella, the font stylist. Press Aa and I dress the whole site in a new font style: the page, the chat, even this family. Choose Classic serif, Easy reading, Friendly or Typewriter, or come back to the Original. I'll remember your favourite.",
     },
     {
       id: "counter", kind: "counter", name: "Tilly", role: "Visitor counter",
+      pay: 20,
       voice: { kind: "female", pitch: 1.18, rate: 1.04 },
       says: tillySays(),
     },
     {
       id: "feedback-he", kind: "feedback", female: false, name: "Felix", role: "Feedback agent",
+      pay: 35,
       voice: { kind: "male", pitch: 1.0, rate: 1.02 },
       says: FELIX_SAYS,
     },
     {
       id: "feedback-she", kind: "feedback", female: true, name: "Fern", role: "Feedback agent",
+      pay: 35,
       voice: { kind: "female", pitch: 1.08, rate: 1.0 },
       says: FERN_SAYS,
     },
     {
       id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent",
+      pay: 60,
       voice: { kind: "male", pitch: 0.55, rate: 0.88 },
       says: "Hello, I'm Bruno, the bouncer and the security agent. I review permissions and risky changes, and I look after the door. When the team is busy, or the day's free calls are used up, I kindly ask visitors to wait. Thank you for understanding.",
     },
@@ -3893,7 +3931,7 @@ let familySpeaking = 0; // bumped to cancel a running "hear them all"
 function familySay(member, index, done) {
   if (!("speechSynthesis" in window)) { if (done) done(); return; }
   const voice = familyVoice(member.voice.kind, index);
-  const utterance = new SpeechSynthesisUtterance(speechText(member.says, voiceStyle(voice)));
+  const utterance = new SpeechSynthesisUtterance(speechText(`${member.says} ${paySpoken(member)}`, voiceStyle(voice)));
   if (voice) utterance.voice = voice;
   // No voice of the right kind: the pitch carries the difference.
   const matched = voice && voiceKind(voice) === member.voice.kind;
@@ -3915,7 +3953,7 @@ function renderFamily() {
     const item = el("li", `family-member family-${member.id}`);
     const button = el("button", "family-card");
     button.type = "button";
-    button.setAttribute("aria-label", `${member.name}, ${member.role}: hear what they do`);
+    button.setAttribute("aria-label", `${member.name}, ${member.role}, ${payLine(member)}: hear what they do`);
     let figure;
     if (member.kind === "photo") {
       figure = el("img", "family-photo");
@@ -3930,7 +3968,8 @@ function renderFamily() {
     }
     const stage = el("span", "family-figure");
     stage.append(figure);
-    button.append(stage, el("strong", "family-name", member.name), el("span", "family-role", member.role));
+    button.append(stage, el("strong", "family-name", member.name), el("span", "family-role", member.role),
+      el("span", `family-pay${member.pay ? "" : " is-payer"}`, `💰 ${payLine(member)}`));
     const words = el("p", "family-says", member.says);
     item.append(button, words);
     button.addEventListener("click", () => {

@@ -268,3 +268,15 @@ def test_tilly_the_visitor_counter_joins_the_family() -> None:
     assert "I started tracking on ${VISITORS_SINCE_LABEL}" in SCRIPT
     assert 'fetch("/api/visitors"' in SCRIPT and "loadVisitorTally();" in SCRIPT
     assert ".cartoon-counter .cartoon-shirt" in STYLES
+
+
+def test_every_family_member_has_a_fair_salary() -> None:
+    family = SCRIPT[SCRIPT.index("function agentFamily()") : SCRIPT.index("function familyVoice")]
+    pay = dict(re.findall(r'id: "([a-z-]+)".*?\n\s*pay: (\d+),', family))
+    assert len(pay) == 17
+    assert pay["manager"] == "100" and pay["head"] == "0"  # Priyojit pays everyone
+    assert max(int(value) for key, value in pay.items() if key != "manager") < 100
+    # The same role pays the same, whoever does it.
+    assert pay["brother"] == pay["sister"] and pay["feedback-he"] == pay["feedback-she"]
+    assert pay["zoomer"] == pay["shrinker"]
+    assert "Paid ${member.pay}K tokens" in SCRIPT and "family-pay" in SCRIPT

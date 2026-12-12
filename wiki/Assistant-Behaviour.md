@@ -201,7 +201,7 @@ and personal details never make it into the summary.
     agent), Max (zoom-in agent), Mini (zoom-out agent), Stella (font stylist),
     **Tilly (visitor counter)**, **Felix and Fern (the feedback agents, a male and a
     female voice)** and Bruno (bouncer and security agent), in a
-    three-column grid (two on phones). Tilly holds a tally clicker and reports
+    three-column grid (two on phones). Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. Tilly holds a tally clicker and reports
     how many people have visited the site, live from `/api/visitors` (counted
     since 12 Dec 2026). Felix and Fern hold a clipboard with a thumbs up and a
     thumbs down. Tap one to
