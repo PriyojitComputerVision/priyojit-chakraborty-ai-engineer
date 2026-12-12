@@ -243,10 +243,10 @@ not how old the resume is (you don't need to update it regularly):
 - **In sync:** the index was built from exactly this PDF (same SHA-256 and
   chunking).
 - **Refreshing:** an upload is being re-indexed now.
-- **Refresh pending:** the index comes from an earlier copy of the PDF. The
-  app re-indexes on its own at the next restart; if it stays, the free
-  embedding quota ran out during the re-index, so upload the PDF again after
-  5:30 AM IST.
+- **Using … chunks from an earlier copy:** the index comes from an earlier
+  copy of the PDF or chunk size. Restarts keep it (they only build an empty
+  index); upload the resume to rebuild it. If the rebuild fails, the free
+  embedding quota ran out, so upload it again after 5:30 AM IST.
 
 Upload a PDF (max 10 MB, text-based, not encrypted). The app:
 

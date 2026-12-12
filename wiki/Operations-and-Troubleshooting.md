@@ -3,7 +3,7 @@
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | Every answer is "I can't verify that from Priyojit's resume" | The search tool's input schema rejects the injected runtime (`extra="forbid"`), so every search fails | Keep `ResumeSearchInput` at `extra="ignore"`; `tests/test_agent.py` covers it |
-| "Resume chat is temporarily unavailable" locally | `DATABASE_URL` empty or the database is unreachable | Point `DATABASE_URL` at Neon (see [Local setup](Local-Setup)); set `AUTO_REINDEX=false` to skip the start-up re-index |
+| "Resume chat is temporarily unavailable" locally | `DATABASE_URL` empty or the database is unreachable | Point `DATABASE_URL` at Neon (see [Local setup](Local-Setup)); set `AUTO_REINDEX=false` to skip the start-up index check |
 | Read-aloud mispronounces a term | Term missing from the voice's list | Add it in `static/app.js`: `NATURAL_SAY_AS` (Edge/Apple natural voices), `SAY_AS` (older desktop voices; Android derives `PHONE_SAY_AS` from it) |
 | Site won't load on a phone, but works in incognito | A `Clear-Site-Data: "cache"` header sent to returning visitors after a deploy; Chrome can stall the load while clearing | Never send `Clear-Site-Data` (`_reset_stale_visitor` only resets cookies; a test guards it). `Cache-Control: no-cache` already refreshes files |
 | Nothing works on an older iPhone (chat won't open) | A regex lookbehind (`(?<=…)`, `(?<!…)`) in `static/app.js`; Safari before iOS 16.4 can't parse it, so the whole script fails | Use a captured leading character instead; a test keeps lookbehinds out of the front-end scripts |
@@ -18,6 +18,7 @@
 | Resume download answers 503; no citations or certificates after a deploy | The PDF isn't in the image and storage couldn't be reached at startup | Check the storage settings (`AWS_ENDPOINT_URL_S3`, keys, bucket) and restart, or upload the PDF in `/admin` |
 | `/admin` upload says the resume "couldn't be saved to storage" | The storage upload failed, so the new PDF was not published (the previous one is still live) | Check the storage settings and the server logs, then upload again |
 | `/admin` upload says "Only PDF files can be uploaded" | The file wasn't sent as `application/pdf` or its name doesn't end in `.pdf` | Export the resume as a PDF and upload that file |
+| Re-index fails: `Access to non-application tables: ['pg_attribute']` (or `Command statements are not allowed`) | The SQL guard refused a schema-setup statement | Fixed: the guard allows the exact setup statements during maintenance only (see [Security → SQL guard](Security#sql-guard)). Restarts no longer rebuild a non-empty index; upload the resume to rebuild |
 | Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
 | Chatbot asleep: "Work's over for the day!" | 150 site calls used (3 keys × 50), or OpenRouter's free quota exhausted | Wait for the refill time shown (00:00 UTC, 5:30 AM IST), or add OpenRouter credits |
 | "I'm a little swamped right now" | All three keys returned a per-minute 429 | Wait a minute; keys rest 60 s each. Frequent: lower traffic or add credits |

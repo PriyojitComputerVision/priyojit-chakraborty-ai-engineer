@@ -93,12 +93,12 @@ flowchart TD
 | `app/key_pool.py` | Three OpenRouter keys: picks the one with most left, rotates on 429, persists counts |
 | `app/usage_store.py` | `openrouter_key_usage` table: requests per key per UTC day |
 | `app/retrieval.py` | Hybrid search (pgvector cosine + full text, RRF, top 8 passages), semantic cache |
-| `app/index_sync.py` | Chunking (1,200 characters, 200 overlap) and re-indexing when the PDF or the chunking changes |
+| `app/index_sync.py` | Chunking (1,200 characters, 200 overlap) and re-indexing on a resume upload, or at startup only when the index is empty |
 | `app/message_queue.py` | FIFO broker: one queue, N consumers, per-session order, offsets, backpressure, dead-letter queue |
 | `app/guardrails.py` | Pre-, retrieval- and post-guardrails |
 | `app/sql_guard.py` | sqlglot AST check on every SQL statement |
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
-| `app/index_sync.py` | Re-index when the PDF's SHA-256 changes |
+| `app/index_sync.py` | Keep existing chunks at startup; rebuild on a resume upload or when the index is empty |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
 | `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, LangSmith tracing (status + newest traces, via `app/langsmith_view.py`), and `GET /admin/live` for the auto-refresh |
 | `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |

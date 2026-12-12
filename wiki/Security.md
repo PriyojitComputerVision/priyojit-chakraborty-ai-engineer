@@ -59,6 +59,12 @@ Every statement is parsed with sqlglot before it runs:
 - one statement only, app tables only, no dangerous functions;
 - `DROP`, `TRUNCATE`, `CREATE` and `ALTER` only inside the ingestion
   maintenance context;
+- during maintenance only, the re-index setup also needs: `CREATE EXTENSION IF
+  NOT EXISTS vector` and the two read-only `pg_attribute` lookups of the
+  embedding column's size (each matched exactly; any other catalog read is
+  refused), and `DROP INDEX` of the app's own indexes (names starting with an
+  app table, e.g. `resume_chunks_…`; system indexes are refused). An index's
+  operator class (`halfvec_cosine_ops`) is not read as a table name;
 - `DELETE` and `UPDATE` need a `WHERE` clause.
 
 ## Crawlers and scraping

@@ -81,11 +81,24 @@ class DestructiveSQLError(PermissionError):
     pass
 
 
-# Maintenance statements sqlglot cannot model (it parses them as a generic
-# Command, which is refused everywhere else). Only these exact statements, and
-# only in the maintenance context: ingestion needs pgvector before it can
-# create resume_chunks, and without this every re-index failed at its first line.
-MAINTENANCE_COMMANDS = frozenset({"create extension if not exists vector"})
+# Exact maintenance statements the general rules would refuse, each with its
+# kind. Only these statements, matched in full (whitespace and case aside), and
+# only in the maintenance context:
+# * CREATE EXTENSION: sqlglot parses it as a generic Command, refused everywhere
+#   else; ingestion needs pgvector before it can create resume_chunks.
+# * the read-only pg_attribute lookups of resume_chunks.embedding's and
+#   semantic_cache.embedding's declared dimension (a system catalog, outside
+#   APP_TABLES), used to migrate an old fixed-size vector column.
+# Without these, every re-index failed.
+_DIMENSION_LOOKUP = (
+    "select atttypmod from pg_attribute where attrelid = '{table}'::regclass "
+    "and attname = 'embedding' and not attisdropped"
+)
+MAINTENANCE_COMMANDS: dict[str, str] = {
+    "create extension if not exists vector": "create_extension",
+    _DIMENSION_LOOKUP.format(table="resume_chunks"): "select",
+    _DIMENSION_LOOKUP.format(table="semantic_cache"): "select",
+}
 
 
 def _normalized(sql: str) -> str:
@@ -93,7 +106,21 @@ def _normalized(sql: str) -> str:
 
 
 def _tables(node: exp.Expression) -> set[str]:
-    return {table.name.casefold() for table in node.find_all(exp.Table) if table.name}
+    """Table names the statement touches.
+
+    An index's operator class (``... USING hnsw (col halfvec_cosine_ops)``) is
+    parsed as a Table under an Opclass node; it names no table, so it is skipped.
+    """
+    return {
+        table.name.casefold()
+        for table in node.find_all(exp.Table)
+        if table.name and not isinstance(table.parent, exp.Opclass)
+    }
+
+
+def _is_app_index(name: str) -> bool:
+    """Index names follow ``<app table>_<suffix>`` (e.g. resume_chunks_search_gin)."""
+    return any(name.startswith(f"{table}_") for table in APP_TABLES)
 
 
 def _target_table(statement: exp.Expression) -> str:
@@ -119,8 +146,8 @@ def _function_names(statement: exp.Expression) -> set[str]:
 @lru_cache(maxsize=256)
 def check_sql(sql: str, context: Context = "request") -> str:
     """Validate ``sql`` for ``context``; return the statement kind or raise."""
-    if context == "maintenance" and _normalized(sql) in MAINTENANCE_COMMANDS:
-        return "create_extension"
+    if context == "maintenance" and (kind := MAINTENANCE_COMMANDS.get(_normalized(sql))):
+        return kind
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except sqlglot.errors.ParseError as error:
@@ -134,6 +161,13 @@ def check_sql(sql: str, context: Context = "request") -> str:
         raise DestructiveSQLError(f"Blocked dangerous SQL function(s): {sorted(dangerous)}.")
     if isinstance(statement, (exp.Grant, exp.Copy, exp.Set, exp.Command)):
         raise DestructiveSQLError(f"{type(statement).__name__} statements are not allowed.")
+
+    if isinstance(statement, exp.Drop) and str(statement.args.get("kind") or "").upper() == "INDEX":
+        # DROP INDEX names indexes, not tables: only the app's own, only in maintenance.
+        names = _tables(statement)
+        if context == "maintenance" and names and all(_is_app_index(name) for name in names):
+            return "drop_index"
+        raise DestructiveSQLError(f"DROP INDEX of {sorted(names)} is not allowed.")
 
     unknown = _tables(statement) - APP_TABLES
     # Pseudo-tables such as CURRENT_DATE never appear as exp.Table, so any other

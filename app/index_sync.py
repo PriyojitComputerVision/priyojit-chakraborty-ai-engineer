@@ -26,8 +26,9 @@ logger = logging.getLogger(__name__)
 _sync_lock = threading.Lock()
 _verified_fingerprint: tuple[str, int, int, str] | None = None
 
-# How the resume is split (app.ingest). Each chunk stores CHUNKING, so changing
-# the size or overlap re-indexes on the next request, like a new PDF does.
+# How the resume is split (app.ingest). Each chunk stores CHUNKING, so the
+# admin panel can tell an index cut with other settings; it is rebuilt only when
+# a resume is uploaded (see ensure_index_current).
 # About a third of a page per chunk: a citation highlights the passage that
 # backs the claim, not half the page. app.retrieval.TOP_K (8) passages give the
 # model about as much text as five 2000-character chunks did.
@@ -91,7 +92,12 @@ def read_index_status(settings: Settings) -> IndexStatus:
 
 
 def ensure_index_current(settings: Settings, force: bool = False) -> str:
-    """Re-ingest when the PDF changed. Returns "current", "reindexed", or "skipped"."""
+    """Make sure the search index has chunks. Returns "current", "reindexed", or "skipped".
+
+    At startup (``force=False``) existing chunks are kept as they are, even when
+    they came from an earlier PDF or chunk size: the index is rebuilt only when
+    it is empty. A resume uploaded in /admin rebuilds it with ``force=True``.
+    Rebuilding embeds the whole resume, so restarts never pay for it."""
     global _verified_fingerprint
     if not settings.auto_reindex and not force:
         return "skipped"
@@ -105,14 +111,20 @@ def ensure_index_current(settings: Settings, force: bool = False) -> str:
         fingerprint = _fingerprint(settings)
         if not force and fingerprint == _verified_fingerprint:
             return "current"
-        status = read_index_status(settings)
-        if status.is_current and not force:
-            _verified_fingerprint = fingerprint
-            return "current"
-        logger.info(
-            "Resume PDF changed or index empty (chunks=%d); rebuilding the index.",
-            status.chunk_count,
-        )
+        if not force:
+            status = read_index_status(settings)
+            if status.chunk_count > 0:
+                if not status.is_current:
+                    logger.info(
+                        "Search index has %d chunks from an earlier resume PDF or chunk "
+                        "size; keeping them (upload the resume in /admin to rebuild).",
+                        status.chunk_count,
+                    )
+                _verified_fingerprint = fingerprint
+                return "current"
+            logger.info("Search index is empty; building it from the resume PDF.")
+        else:
+            logger.info("Resume uploaded; rebuilding the search index.")
         from app.ingest import ingest_resume
 
         count = ingest_resume(settings)

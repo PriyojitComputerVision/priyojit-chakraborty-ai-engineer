@@ -748,18 +748,17 @@ def _resume_section(settings: Settings, csrf: str) -> str:
     try:
         index = read_index_status(settings)
         # Not about age: "current" means the search index was built from exactly
-        # this PDF (same SHA-256 and chunking). The app re-indexes on its own at
-        # startup and after an upload; a mismatch that stays usually means the
-        # embedding model's daily free quota ran out during that re-index.
+        # this PDF (same SHA-256 and chunking). Startup keeps existing chunks; only
+        # an upload (or an empty index) rebuilds it.
         if index.is_current:
             index_line = f"In sync: {index.chunk_count} chunks, built from the current resume PDF."
         elif UPDATE_STATE.in_progress:
             index_line = f"Refreshing: re-indexing the current resume PDF ({index.chunk_count} chunks so far)…"
         else:
             index_line = (
-                f"Refresh pending: {index.chunk_count} chunks, from an earlier copy of the PDF. "
-                "It catches up on its own at the next restart (if it doesn't, the free "
-                "embedding quota ran out: upload the PDF again after 5:30 AM IST)."
+                f"Using {index.chunk_count} chunks from an earlier copy of the PDF or chunk size. "
+                "Upload the resume below to rebuild it (if the rebuild fails, the free "
+                "embedding quota ran out: upload it again after 5:30 AM IST)."
             )
     except (psycopg.Error, OSError) as error:
         index_line = f"Unavailable ({type(error).__name__})."
