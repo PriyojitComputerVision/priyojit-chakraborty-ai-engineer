@@ -1,0 +1,72 @@
+flowchart TD
+    %% ---------- Delivery ----------
+    subgraph DEV["Build and deploy"]
+        direction LR
+        GIT["Pull request merged into main<br/>(direct pushes blocked)"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
+        CI -- "green" --> CD["GitHub Actions CD<br/>Render deploy hook (ref = sha)<br/>wait for /api/health commit"]
+        CD --> RENDER_BUILD["Render builds Dockerfile"]
+    end
+
+    %% ---------- Edge ----------
+    V(["Visitor browser"]) -- "HTTPS / WSS" --> EDGE
+    A(["Admin browser"]) -- "HTTPS" --> EDGE
+    RENDER_BUILD -.-> EDGE
+
+    subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
+        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
+        EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
+        EDGE --> PDF["/api/resume/download?from=…<br/>presigned URL or local PDF<br/>counted by source"]
+        EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]
+        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF<br/>Admin agent · Bruno"]
+        EDGE --> WS["/api/chat/stream"]
+
+        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
+        GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
+        GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
+        PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
+        Q --> SOCIAL{"Greeting or<br/>personal topic?"}
+        SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
+        SOCIAL -- "no" --> FAQ{"Stored answer?<br/>resume FAQs (cited)<br/>profile notes (P#)"}
+        FAQ -- "yes" --> STREAM
+        FAQ -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
+        SCOPE -- "no" --> REFUSE["Out-of-scope refusal"]
+        SCOPE -- "yes" --> CACHE{"TTL cache /<br/>semantic cache hit?"}
+        CACHE -- "hit" --> STREAM
+        CACHE -- "miss" --> AGENT["LangChain agent<br/>prompt + stored answers<br/>summarization · PII · call limits"]
+        AGENT -- "tool: search_resume<br/>(RBAC/ABAC)" --> HYBRID["Hybrid retrieval<br/>pgvector cosine + full text → RRF<br/>poisoning sanitizer"]
+        HYBRID --> AGENT
+        AGENT --> POST["Post-guardrails<br/>prompt-leak block · citation check"]
+        POST --> STREAM["Stream tokens + thought steps<br/>to the browser"]
+        STREAM --> V
+
+        ADMIN --> GLANCE["Today at a glance<br/>LLM calls (traffic light) · visitors<br/>PDF downloads · link clicks<br/>website vs chatbot"]
+        ADMIN --> UPLOAD["Upload PDF → atomic swap<br/>→ background re-index → rollback on failure"]
+        ADMIN --> REVIEW["Messages · visitor chats<br/>certificate approval"]
+    end
+
+    %% ---------- External services ----------
+    subgraph EXT["Managed services"]
+        OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
+        S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
+    end
+
+    SCOPE -. "embed question" .-> OR
+    AGENT -. "chat completion" .-> OR
+    HYBRID -.-> PG
+    CACHE -.-> PG
+    COUNT -.-> PG
+    PDF -.-> PG
+    GLANCE -.-> PG
+    REVIEW -.-> PG
+    UPLOAD -.-> S3
+    UPLOAD -.-> PG
+    PDF -.-> S3
+
+    %% ---------- Offline quality loop ----------
+    subgraph EVAL["Evaluation and drift (offline)"]
+        GOLD["Golden datasets<br/>resume answers + stored notes<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
+        DRIFT --> VERDICT["NO DRIFT / EMBEDDING / DATA / MODEL drift<br/>exit code 0 / 4 / 8 / 16"]
+    end
+    PG -.-> DRIFT
+    OR -.-> GOLD

@@ -102,6 +102,14 @@ html[data-font="typewriter"] body { font-family: "Courier New", Courier, monospa
 .legend .light { width: 10px; height: 10px; margin: 0 2px 0 8px; box-shadow: none; }
 .legend .light:first-child { margin-left: 0; }
 .tally-mark { font-size: 1.3rem; }
+/* Resume PDF downloads by source (link or referring site), busiest first. */
+.sources { display: grid; gap: 3px; margin: 8px 0 0; padding: 0; list-style: none; font-size: .86rem; }
+.sources:empty { display: none; }
+.sources li { display: flex; justify-content: space-between; gap: 10px; padding-top: 3px; border-top: 1px dashed var(--line); }
+.sources li span { min-width: 0; overflow-wrap: anywhere; color: var(--muted, #9aa8a0); }
+.sources li b { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
+.split { justify-self: start; margin-top: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .sources li { flex-wrap: wrap; } .sources li b { margin-left: auto; } }
 
 /* ---- The Admin agent (manager) and Bruno the bouncer ---------------------------- */
 .office { display: flex; align-items: flex-end; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #142019; }

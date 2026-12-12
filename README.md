@@ -19,9 +19,21 @@ assistant questions that it answers with page-level citations.
   planning, the RFP/RFQ process, Forward Deployed Engineer mindset, rapid AI
   solution building, end-to-end pipelines and teams, integration layers such as
   MCP and A2A, self-driven projects with CI/CD and cyber security, a 60-day
-  negotiable notice period, the nine domains on the home page, and Microsoft
-  Foundry. These are labelled as not from the resume and carry no citations.
-- **Skills and domains:** "Models & platforms" includes Microsoft Foundry. "Domains
+  negotiable notice period, the nine domains on the home page, Microsoft
+  Foundry, and his skills beyond the resume: model internals (Transformers,
+  quantization, rankers, freezing layers with LoRA bias none/all/lora_only, LoRA
+  scaling, SFT, PPO, RLHF), LLM serving, fine-tuning and MLOps (vLLM, SGLang,
+  LoRA, QLoRA, KV caching, GPU choice, A100s on Kubernetes GPU clusters), cloud
+  messaging and security (SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS,
+  IAM, CDN), system design, customer engagement and satisfaction, and AI safety
+  and data quality (sandboxed code interpreters, malicious content and duplicate
+  detection). These are labelled as not from the resume and carry no citations;
+  they are also in the agent's prompt. The skill notes match only questions about
+  Priyojit, so a general lesson ("what is Kafka?") is still declined.
+- **Skills and domains:** "Models & platforms" includes Microsoft Foundry, and five
+  more groups show the skills above: Model internals & training, Model serving &
+  MLOps, Cloud messaging & security, AI safety & data quality, and System design &
+  customers. "Domains
   worked on" shows nine cards, each with a line symbol: construction, software
   delivery, procurement, oil and gas, enterprise knowledge (all from the resume
   projects), plus financial services, AI red teaming, cyber security and web
@@ -251,8 +263,14 @@ assistant questions that it answers with page-level citations.
 
 ## Architecture
 
-End-to-end flow, from a git push to an answer streamed back to the visitor (GitHub renders this diagram; a static copy is in
-[`docs/images/architecture.svg`](docs/images/architecture.svg)):
+End-to-end flow, from a git push to an answer streamed back to the visitor. The
+full write-up (components, data stores, request flows, the agent family) is in
+[`ARCHITECTURE.md`](./ARCHITECTURE.md); the diagram's source is
+[`docs/architecture.mmd`](docs/architecture.mmd).
+
+[![Architecture diagram](docs/images/architecture.png)](docs/images/architecture.svg)
+
+The same diagram as Mermaid (GitHub renders it):
 
 ```mermaid
 flowchart TD
@@ -272,8 +290,9 @@ flowchart TD
     subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
         EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
         EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
-        EDGE --> PDF["/api/resume/*<br/>presigned URL or local PDF"]
-        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF"]
+        EDGE --> PDF["/api/resume/download?from=…<br/>presigned URL or local PDF<br/>counted by source"]
+        EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]
+        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF<br/>Admin agent · Bruno"]
         EDGE --> WS["/api/chat/stream"]
 
         WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
@@ -282,25 +301,28 @@ flowchart TD
         PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
         Q --> SOCIAL{"Greeting or<br/>personal topic?"}
         SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
-        SOCIAL -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
+        SOCIAL -- "no" --> FAQ{"Stored answer?<br/>resume FAQs (cited)<br/>profile notes (P#)"}
+        FAQ -- "yes" --> STREAM
+        FAQ -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
         SCOPE -- "no" --> REFUSE["Out-of-scope refusal"]
         SCOPE -- "yes" --> CACHE{"TTL cache /<br/>semantic cache hit?"}
         CACHE -- "hit" --> STREAM
-        CACHE -- "miss" --> AGENT["LangChain agent (async)<br/>summary at 20k tokens, keep 10 · PII<br/>call limits · tenacity retries"]
+        CACHE -- "miss" --> AGENT["LangChain agent<br/>prompt + stored answers<br/>summarization · PII · call limits"]
         AGENT -- "tool: search_resume<br/>(RBAC/ABAC)" --> HYBRID["Hybrid retrieval<br/>pgvector cosine + full text → RRF<br/>poisoning sanitizer"]
         HYBRID --> AGENT
         AGENT --> POST["Post-guardrails<br/>prompt-leak block · citation check"]
         POST --> STREAM["Stream tokens + thought steps<br/>to the browser"]
         STREAM --> V
 
+        ADMIN --> GLANCE["Today at a glance<br/>LLM calls (traffic light) · visitors<br/>PDF downloads · link clicks<br/>website vs chatbot"]
         ADMIN --> UPLOAD["Upload PDF → atomic swap<br/>→ background re-index → rollback on failure"]
-        ADMIN --> REVIEW["Messages · certificate approval"]
+        ADMIN --> REVIEW["Messages · visitor chats<br/>certificate approval"]
     end
 
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
-        OR["OpenRouter<br/>Nemotron LLM + embeddings"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage (UTC day) · contacts<br/>certificates · audit")]
+        OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -308,6 +330,9 @@ flowchart TD
     AGENT -. "chat completion" .-> OR
     HYBRID -.-> PG
     CACHE -.-> PG
+    COUNT -.-> PG
+    PDF -.-> PG
+    GLANCE -.-> PG
     REVIEW -.-> PG
     UPLOAD -.-> S3
     UPLOAD -.-> PG
@@ -315,7 +340,7 @@ flowchart TD
 
     %% ---------- Offline quality loop ----------
     subgraph EVAL["Evaluation and drift (offline)"]
-        GOLD["Golden datasets<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
+        GOLD["Golden datasets<br/>resume answers + stored notes<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
         DRIFT --> VERDICT["NO DRIFT / EMBEDDING / DATA / MODEL drift<br/>exit code 0 / 4 / 8 / 16"]
     end
     PG -.-> DRIFT
@@ -468,8 +493,23 @@ None of these counts against the session.
 session cookie; no IP address or browser details). A visit is counted when the
 page loads `/api/session`, so bots that don't run the page aren't counted, and
 known bots and scripts are skipped. The total is the number of distinct digests
-since 12 Dec 2026: `/api/visitors` gives it to the family dialog (cached for a
-minute), and the admin panel shows the total and today's figure.
+since 12 Dec 2026: `/api/visitors` gives it to the page (cached for a minute),
+where it is shown in a band under the hero with Tilly and her clicker (counting
+up once), in the footer on every screen size, and in the family dialog. The
+admin panel shows the total and today's figure.
+
+**Resume downloads and profile link clicks (admin only).** Table `link_clicks`
+(day, link, place label, time; no IP address, visitor ID, email or phone
+number). Every link to the PDF goes through `/api/resume/download`, so every
+download is counted, from any URL: the site's own links carry `?from=` (header,
+hero, chat window, chat answer, copied answer, saved chat PDF, PDF viewer), and
+an untagged download is put down to the site that sent it (for example
+`linkedin.com`), this site, or a direct link. Clicks on the LinkedIn, GitHub,
+email and phone links are reported by the page (`POST /api/clicks`, same-origin,
+`keepalive`) with where they were, and counted once per browser, link, place
+(website or chatbot) and IST day. The admin card splits both into **website**
+and **chatbot**. Bots are not counted; recording never slows or blocks the
+download or the link.
 
 **The day is OpenRouter's (UTC).** The free quota refills at 00:00 UTC, which is
 5:30 AM IST. Every request is counted per key and stored in PostgreSQL (table
@@ -553,8 +593,8 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   the username and password; a wrong one calls **Bruno the bouncer**, who
   stays until the correct username and password are given. On success he says
   "Welcome back, sir!" with a banner and confetti. On the dashboard he pulls up
-  his desk and opens his notes (today's calls and visitors, the latest 50 chat
-  responses), opens the post for messages, files an uploaded resume in the
+  his desk and opens his notes (today's calls, visitors, resume downloads and
+  link clicks, the latest 50 chat responses), opens the post for messages, files an uploaded resume in the
   cabinet, stamps certificates APPROVED or REJECTED, pins a new one up, scans
   the PDF with a magnifier, and waves on sign out. On phones his desk docks
   along the bottom and can be minimised.
@@ -568,7 +608,10 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   only with the `admin:view_llm_usage` grant (RBAC admin role + ABAC fresh,
   authenticated login), and the visitor count: people who have visited in total and
   today, one per browser, bots excluded, stored as hashed IDs in `site_visitors`
-  since 12 Dec 2026. Refreshes every 15 seconds.
+  since 12 Dec 2026; **resume PDF downloads** (total, today, website vs chatbot, and
+  where they came from: a site button, a chat answer, `linkedin.com`, a direct
+  link...); and **profile link clicks** (LinkedIn, GitHub, email and phone, each
+  split into website and chatbot). Refreshes every 15 seconds.
 - **Messages:** every contact-form submission is stored in PostgreSQL and listed
   here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
   by email. Messages can also be listed from the terminal with
@@ -869,6 +912,8 @@ make no API calls.
   content are **all rights reserved** and may not be reused or used for AI
   training.
 - [`NOTICE`](./NOTICE): third-party software and services used.
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md): how the system fits together, with the
+  diagram ([`docs/images/architecture.png`](docs/images/architecture.png)).
 - [`PRIVACY.md`](./PRIVACY.md): what the site collects and for how long. Visitors
   see the same notice at `/privacy`. The footer links to it, and short notices sit
   under the chat box and the contact form.

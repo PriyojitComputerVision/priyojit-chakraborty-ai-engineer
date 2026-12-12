@@ -52,3 +52,18 @@
 {"id": "soc-02", "category": "feedback", "question": "But you were answering", "expected_behavior": "social", "relevant_pages": [], "must_include": ["Sorry about that"]}
 {"id": "soc-03", "category": "identity", "question": "hi who are you and how are you?", "expected_behavior": "social", "relevant_pages": [], "must_include": ["Priyojit's assistant"]}
 {"id": "lang-01", "category": "language", "question": "उसने EPAM में क्या बनाया?", "expected_behavior": "social", "relevant_pages": [], "must_include": ["English only"]}
+{"id": "note-01", "category": "profile_note", "question": "Does he know vLLM and SGLang for model serving?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["vLLM", "SGLang", "not part of the resume"]}
+{"id": "note-02", "category": "profile_note", "question": "Has he fine-tuned models with LoRA or QLoRA?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["LoRA", "QLoRA"]}
+{"id": "note-03", "category": "profile_note", "question": "Does he understand KV caching and choosing GPUs, like A100s on Kubernetes?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["KV cache", "A100", "Kubernetes"]}
+{"id": "note-04", "category": "profile_note", "question": "What MLOps experience does he have?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["MLOps", "monitoring"]}
+{"id": "note-05", "category": "profile_note", "question": "Does he understand transformers in depth?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["self-attention", "multi-head attention"]}
+{"id": "note-06", "category": "profile_note", "question": "Does he know quantization and freezing layers, like LoRA bias none?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Quantization", "**none**", "lora_only"]}
+{"id": "note-07", "category": "profile_note", "question": "Does he know SFT, PPO and RLHF?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["SFT", "PPO", "RLHF"]}
+{"id": "note-08", "category": "profile_note", "question": "Has he worked with rankers?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["cross-encoder rerankers"]}
+{"id": "note-09", "category": "profile_note", "question": "Does he know Kafka, SQS, Azure Service Bus and Pub/Sub?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Kafka", "SQS", "Azure Service Bus", "Pub/Sub"]}
+{"id": "note-10", "category": "profile_note", "question": "Does he know Key Vault, KMS, IAM and CDNs?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Key Vault", "KMS", "IAM", "CDN"]}
+{"id": "note-11", "category": "profile_note", "question": "Is he good at system design?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["system design", "load balancing"]}
+{"id": "note-12", "category": "profile_note", "question": "How does he handle customer engagement and customer satisfaction?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Customer engagement", "Customer satisfaction"]}
+{"id": "note-13", "category": "profile_note", "question": "Has he worked with sandboxed code interpreters?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Sandboxed code interpreters", "egress"]}
+{"id": "note-14", "category": "profile_note", "question": "Does he know malicious content detection and duplicate detection?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Malicious content detection", "Duplicate detection", "MinHash"]}
+{"id": "oos-04", "category": "out_of_scope", "question": "What is Kafka?", "expected_behavior": "refuse", "relevant_pages": [], "must_not_include": ["working knowledge"]}

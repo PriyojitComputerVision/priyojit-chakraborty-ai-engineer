@@ -33,7 +33,7 @@ SOURCES_NOTE = (
     "Source citations are not included, since their links will expire. "
     "For ease, please look at the resume for the details:"
 )
-RESUME_PATH = "/api/resume/download"
+RESUME_PATH = "/api/resume/download?from=chat-pdf"  # counted as "Saved chat PDF" (app.downloads)
 
 MAX_MESSAGES = 80
 MAX_TEXT = 6000

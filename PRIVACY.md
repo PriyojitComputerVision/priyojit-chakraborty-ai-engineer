@@ -8,6 +8,7 @@ what the code collects, so the two can be kept in step.
 | --- | --- | --- | --- | --- |
 | Signed session cookie (random ID, question count, random visitor ID) | 5-question limit, conversation continuity, counting each visitor once | Browser | 30 days | — |
 | Visitor count (a one-way hash of the random visitor ID, and the day; bots not counted) | The visitor total Tilly reports in the agent family, and the admin panel; counted since 12 Dec 2026 | Neon Postgres (`site_visitors`) | Kept for the all-time total | — |
+| Resume downloads and profile link clicks (the link: resume PDF, LinkedIn, GitHub, email or phone; where it was clicked, e.g. "Header", "Chat answer", or the referring site's name such as linkedin.com; the day and time; bots not counted) | Admin panel: how often the resume is downloaded and the profile links are used, on the website and in the chatbot | Neon Postgres (`link_clicks`) | Kept for the all-time totals | — |
 | Conversation | Follow-up questions | Server memory only | Until restart; max 200 sessions (LRU) | `MAX_CONVERSATION_SESSIONS` |
 | Redacted question + answer | Semantic cache | Neon Postgres | 72 h | `SEMANTIC_CACHE_TTL_HOURS` |
 | Chat history (redacted question, answer, outcome, cited pages, time, hashed session ID; blocked prompts replaced by a placeholder) | Admin review of answer quality (admin panel, live view) | Neon Postgres | Latest 50 conversations | `CHAT_LOG_MAX_CONVERSATIONS` (0 = off) |
@@ -29,7 +30,8 @@ gives Priyojit's contact details from his resume. Do not type contact details
 you do not want stored with the question.
 
 **Not used:** analytics services, advertising, tracking pixels, third-party cookies.
-The visitor count is first-party: no IP address, user agent or page history is stored.
+The visitor count and the download and link-click counts are first-party: no IP
+address, user agent, visitor ID or page history is stored with them.
 
 **Requests:** to get a copy of, or delete, contact messages, use the email
 address in the site's contact section. Requests are handled

@@ -1,6 +1,11 @@
 # Architecture
 
-Static image: [architecture.svg](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/architecture.svg)
+Static image: [architecture.png](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/architecture.png)
+([SVG](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/architecture.svg)).
+The full write-up is [ARCHITECTURE.md](https://github.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/blob/main/ARCHITECTURE.md);
+the diagram's source is `docs/architecture.mmd`.
+
+![Architecture diagram](https://raw.githubusercontent.com/PriyojitComputerVision/priyojit-chakraborty-ai-engineer/main/docs/images/architecture.png)
 
 ```mermaid
 flowchart TD
@@ -20,8 +25,9 @@ flowchart TD
     subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
         EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
         EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
-        EDGE --> PDF["/api/resume/*<br/>presigned URL or local PDF"]
-        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF"]
+        EDGE --> PDF["/api/resume/download?from=…<br/>presigned URL or local PDF<br/>counted by source"]
+        EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]
+        EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF<br/>Admin agent · Bruno"]
         EDGE --> WS["/api/chat/stream"]
 
         WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
@@ -30,25 +36,28 @@ flowchart TD
         PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
         Q --> SOCIAL{"Greeting or<br/>personal topic?"}
         SOCIAL -- "yes" --> FIXED["Social reply / 'Priyojit is the right person'"]
-        SOCIAL -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
+        SOCIAL -- "no" --> FAQ{"Stored answer?<br/>resume FAQs (cited)<br/>profile notes (P#)"}
+        FAQ -- "yes" --> STREAM
+        FAQ -- "no" --> SCOPE{"Scope gate<br/>similarity ≥ 0.12?"}
         SCOPE -- "no" --> REFUSE["Out-of-scope refusal"]
         SCOPE -- "yes" --> CACHE{"TTL cache /<br/>semantic cache hit?"}
         CACHE -- "hit" --> STREAM
-        CACHE -- "miss" --> AGENT["LangChain agent<br/>summarization · PII · call limits"]
+        CACHE -- "miss" --> AGENT["LangChain agent<br/>prompt + stored answers<br/>summarization · PII · call limits"]
         AGENT -- "tool: search_resume<br/>(RBAC/ABAC)" --> HYBRID["Hybrid retrieval<br/>pgvector cosine + full text → RRF<br/>poisoning sanitizer"]
         HYBRID --> AGENT
         AGENT --> POST["Post-guardrails<br/>prompt-leak block · citation check"]
         POST --> STREAM["Stream tokens + thought steps<br/>to the browser"]
         STREAM --> V
 
+        ADMIN --> GLANCE["Today at a glance<br/>LLM calls (traffic light) · visitors<br/>PDF downloads · link clicks<br/>website vs chatbot"]
         ADMIN --> UPLOAD["Upload PDF → atomic swap<br/>→ background re-index → rollback on failure"]
-        ADMIN --> REVIEW["Messages · certificate approval"]
+        ADMIN --> REVIEW["Messages · visitor chats<br/>certificate approval"]
     end
 
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
-        OR["OpenRouter<br/>Nemotron LLM + embeddings"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage (UTC day) · contacts<br/>certificates · audit")]
+        OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -56,6 +65,9 @@ flowchart TD
     AGENT -. "chat completion" .-> OR
     HYBRID -.-> PG
     CACHE -.-> PG
+    COUNT -.-> PG
+    PDF -.-> PG
+    GLANCE -.-> PG
     REVIEW -.-> PG
     UPLOAD -.-> S3
     UPLOAD -.-> PG
@@ -63,7 +75,7 @@ flowchart TD
 
     %% ---------- Offline quality loop ----------
     subgraph EVAL["Evaluation and drift (offline)"]
-        GOLD["Golden datasets<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
+        GOLD["Golden datasets<br/>resume answers + stored notes<br/>LLM judge 1–10, pass ≥ 8<br/>Precision@5 · Recall@5 · MRR"] --> DRIFT{"check_drift"}
         DRIFT --> VERDICT["NO DRIFT / EMBEDDING / DATA / MODEL drift<br/>exit code 0 / 4 / 8 / 16"]
     end
     PG -.-> DRIFT
@@ -88,8 +100,10 @@ flowchart TD
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
 | `app/index_sync.py` | Re-index when the PDF's SHA-256 changes |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
-| `app/admin.py` | Admin panel, including today's LLM calls (traffic light) and the visitor count |
-| `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped |
+| `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot) |
+| `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |
+| `app/link_clicks.py` | Resume PDF downloads (any URL, by `?from=` tag or referring site) and LinkedIn/GitHub/email/phone clicks (`POST /api/clicks`) in `link_clicks`, split into website and chatbot; admin only |
+| `app/faq.py` | Stored answers: resume FAQs (cited) and profile notes Priyojit shared (`[P#]`), including LLM serving, fine-tuning and MLOps, model internals (Transformers, quantization, rankers, LoRA, SFT/PPO/RLHF), cloud messaging and security, system design and customer engagement; also appended to the agent's prompt |
 | `app/certificates.py` | Pydantic v2 extraction, approval, safe icon proxy |
 | `app/usage.py` | Daily budget (UTC day), provider-exhausted state |
 | `app/load_shedding.py` | Memory-aware HTTP 429 |
@@ -103,7 +117,7 @@ flowchart TD
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), contacts, certificates, audit events | Yes |
+| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), resume downloads and link clicks (`link_clicks`), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
 | Container disk | The resume PDF, downloaded from storage on start (not in git or the image) | No |

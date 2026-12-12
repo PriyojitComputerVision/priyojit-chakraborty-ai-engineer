@@ -132,6 +132,11 @@ def _stub_counts(monkeypatch: pytest.MonkeyPatch, used: int = 80) -> None:
     monkeypatch.setattr(
         admin_module, "visitor_counts", lambda url, day, fresh=False: visitors_module.VisitorCounts(total=1234, today=17)
     )
+    from app.link_clicks import TARGET_LABELS, LinkCounts
+
+    monkeypatch.setattr(
+        admin_module, "link_counts", lambda url, day: {target: LinkCounts(0, 0, []) for target in TARGET_LABELS}
+    )
 
 
 def test_stats_card_shows_calls_light_and_visitors(monkeypatch: pytest.MonkeyPatch) -> None:
