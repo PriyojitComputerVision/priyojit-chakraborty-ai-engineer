@@ -1766,3 +1766,71 @@ html[data-font="typewriter"] { --sans: "Courier New", Courier, monospace; --seri
 @media (prefers-reduced-motion: reduce) {
   .zoom-cameo-stylist .stylist-swirl { opacity: .8; }
 }
+
+/* Tilly, the visitor counter: usher's cap, lanyard badge and a tally clicker. */
+.cartoon-counter .cartoon-shirt { fill: #2e7d6b; }
+.cartoon-counter .cartoon-collar { fill: #e9f5f1; }
+.cartoon-counter .cartoon-hair { fill: #6b3a1f; }
+.cartoon-counter .gesture-arm { stroke: #2e7d6b; }
+.counter-cap { fill: #b23a48; }
+.counter-cap-band { stroke: #f2c14e; stroke-width: 1.2; }
+.counter-lanyard { fill: none; stroke: #f2c14e; stroke-width: 1; }
+.counter-badge { fill: #fff; stroke: #b23a48; stroke-width: .6; }
+.counter-body { fill: #b8c2c8; stroke: #6c7a82; stroke-width: .7; }
+.counter-window { fill: #1d2428; }
+.counter-digits { fill: #7ef0a8; font: 700 3.6px var(--mono); }
+.counter-button { fill: #6c7a82; }
+.counter-plus { fill: #4caf50; font: 700 6px var(--mono); opacity: 0; }
+.counter-clicker { transform-box: view-box; transform-origin: 43px 37px; }
+.family-counter .counter-plus { opacity: .9; }
+.family-counter.is-speaking .counter-button { animation: counter-click .45s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+.family-counter.is-speaking .counter-plus { animation: counter-plus 1s ease-out infinite; }
+@keyframes counter-click { from { transform: scaleY(1); } to { transform: scaleY(.45); } }
+@keyframes counter-plus { from { opacity: 0; transform: translateY(2px); } 40% { opacity: 1; } to { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .family-counter.is-speaking .counter-button, .family-counter.is-speaking .counter-plus { animation: none; }
+}
+
+/* The Admin agent (the manager): navy suit, red tie, briefcase. */
+.cartoon-manager .cartoon-shirt { fill: #1f2f4f; }
+.cartoon-manager .cartoon-collar { fill: #f4f6fa; }
+.cartoon-manager .cartoon-hair { fill: #3a2a20; }
+.cartoon-manager .gesture-arm { stroke: #1f2f4f; }
+.manager-shirt { fill: #f4f6fa; }
+.manager-tie { fill: #c0392b; }
+.manager-lapel { fill: #16233d; }
+.manager-pocket { fill: #f2c14e; }
+.briefcase-handle { fill: none; stroke: #4a2f1d; stroke-width: 1.2; }
+.briefcase-body { fill: #7a4a2a; stroke: #4a2f1d; stroke-width: .6; }
+.briefcase-seam { stroke: #c9a227; stroke-width: .6; }
+
+/* The family tree: Priyojit on top, the Admin agent (manager) below him, then everyone else. */
+.family-member.family-head, .family-member.family-manager { grid-column: 1 / -1; justify-self: center; width: min(100%, 240px); }
+.family-member.family-manager { position: relative; padding-top: 14px; }
+.family-member.family-manager::before { content: ""; position: absolute; left: 50%; top: -10px; height: 22px; border-left: 2px dashed rgba(196,210,141,.45); }
+.family-member.family-manager .family-card { border-color: rgba(122,150,210,.55); background: linear-gradient(180deg, rgba(122,150,210,.14), rgba(255,255,255,.03)); }
+.family-member.family-manager + .family-member { margin-top: 6px; }
+.family-member.family-manager.is-speaking .briefcase-body { animation: briefcase-lift .6s ease-in-out infinite alternate; transform-box: fill-box; }
+@keyframes briefcase-lift { to { transform: translateY(-1.5px); } }
+@media (prefers-reduced-motion: reduce) { .family-member.family-manager.is-speaking .briefcase-body { animation: none; } }
+
+/* Admin sign-in popup: the Admin agent at the door, Bruno called in on a wrong password. */
+.login-agents { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin: 4px 22px 4px; min-height: 64px; }
+.login-agents[hidden] { display: none; }
+.login-agent { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.login-agent .cartoon { position: static; flex: none; display: block; width: 48px; height: 52px; }
+.login-agent .cartoon svg { width: 100%; height: 100%; }
+.login-agent .mouth-smile { opacity: 1; }
+.login-bubble { position: relative; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.04); color: var(--ink); font-size: 12px; line-height: 1.45; }
+.login-agent-bouncer { animation: bouncer-walk .45s ease-out both; }
+.login-agent-bouncer .login-bubble { border-color: rgba(217,83,79,.55); }
+.login-agent-bouncer.is-blocking .cartoon { animation: bouncer-block .5s ease-in-out; }
+.login-agents.has-bouncer .login-agent-manager .login-bubble { display: none; }
+.login-agents.is-welcome .login-agent-manager .cartoon svg { animation: cartoon-nod .8s ease-in-out 2; }
+@media (max-width: 420px) {
+  .login-agents { margin: 4px 18px; }
+  .login-agent { width: 100%; }
+  .login-agent .cartoon { width: 40px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .login-agent-bouncer, .login-agent-bouncer.is-blocking .cartoon { animation: none; } }
+.login-welcome-banner { flex: none; width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 8px 14px; border-radius: 999px; background: linear-gradient(90deg, #acbc82, #f2c14e); color: #111a19; font-weight: 800; text-align: center; animation: door-bubble-in .4s ease-out both; }

@@ -6,7 +6,8 @@ what the code collects, so the two can be kept in step.
 
 | Data | Purpose | Where | Retention | Setting |
 | --- | --- | --- | --- | --- |
-| Signed session cookie (random ID, question count) | 5-question limit, conversation continuity | Browser | 30 days | — |
+| Signed session cookie (random ID, question count, random visitor ID) | 5-question limit, conversation continuity, counting each visitor once | Browser | 30 days | — |
+| Visitor count (a one-way hash of the random visitor ID, and the day; bots not counted) | The visitor total Tilly reports in the agent family, and the admin panel; counted since 12 Dec 2026 | Neon Postgres (`site_visitors`) | Kept for the all-time total | — |
 | Conversation | Follow-up questions | Server memory only | Until restart; max 200 sessions (LRU) | `MAX_CONVERSATION_SESSIONS` |
 | Redacted question + answer | Semantic cache | Neon Postgres | 72 h | `SEMANTIC_CACHE_TTL_HOURS` |
 | Chat history (redacted question, answer, outcome, cited pages, time, hashed session ID; blocked prompts replaced by a placeholder) | Admin review of answer quality (admin panel, live view) | Neon Postgres | Latest 50 conversations | `CHAT_LOG_MAX_CONVERSATIONS` (0 = off) |
@@ -27,7 +28,8 @@ questions and answers): visitors share their own on purpose, and the assistant
 gives Priyojit's contact details from his resume. Do not type contact details
 you do not want stored with the question.
 
-**Not used:** analytics, advertising, tracking pixels, third-party cookies.
+**Not used:** analytics services, advertising, tracking pixels, third-party cookies.
+The visitor count is first-party: no IP address, user agent or page history is stored.
 
 **Requests:** to get a copy of, or delete, contact messages, use the email
 address in the site's contact section. Requests are handled

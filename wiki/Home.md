@@ -32,13 +32,20 @@ citations.
 - **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
   reads answers aloud, splits multi-part questions, and is started by a traffic
   policeman "agent harness". A postman delivers queued questions, a fever shows
-  failures, and an "agent family" door introduces the whole team (13 members),
+  failures, and an "agent family" door introduces the whole team (15 members: Priyojit,
+  the Admin agent as manager below him, then the rest, including Tilly the
+  visitor counter, who reports how many people have visited),
   with a bouncer guarding it while the chat is busy or closed for the day.
 - **Voice input:** a mic button in the chat (English only; Chrome, Edge and
   Safari) using the browser's own speech recognition. Echo, the news reporter,
-  snaps an arrival photo, writes the question down as the visitor speaks and
-  hands it to the postman; without microphone permission the mic is switched
+  snaps an arrival photo, writes the question down as the visitor speaks, shows
+  his note after the pause and waits for Enter or Send (Enter also sends while
+  still speaking), then hands it to the postman; without microphone permission the mic is switched
   off and Echo explains how to allow it.
+- **Admin panel:** the Admin agent (manager) keeps the sign-in door with Bruno
+  the bouncer, welcomes the admin back with a banner, and acts out each admin
+  action; today's LLM calls show a green / yellow / red light. See
+  [Admin panel](Admin-Panel).
 - **Text settings:** "Aa" in the header sets the page size and the font style;
   the chat has its own text size and Aa. Max (magnifying glass) and Mini
   (shrink light) act out every zoom, Stella the font stylist every style change.

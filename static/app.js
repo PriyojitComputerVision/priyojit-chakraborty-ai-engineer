@@ -221,6 +221,22 @@ function cartoonFigure(kind) {
       svgPart("path", { d: "M17 43.6 L22 47 M31 43.6 L26 47" }, "bouncer-fold"),
       svgPart("path", { d: "M18 40.5 L21 40.5 M27 40.5 L30 40.5" }, "bouncer-badge"),
     );
+  } else if (kind === "manager") {
+    // The Admin agent (the manager): navy suit with lapels, a white shirt, a red tie,
+    // a pocket square and his briefcase of admin notes.
+    parts.push(
+      svgPart("path", { d: "M18.4 37.6 L24 49 L29.6 37.6 L27.6 37 L24 41.6 L20.4 37 Z" }, "manager-shirt"),
+      svgPart("path", { d: "M23 41.2 L25 41.2 L25.8 48.4 L24 50.4 L22.2 48.4 Z" }, "manager-tie"),
+      svgPart("path", { d: "M17.6 37.8 L21.6 46.6 L19 47.4 L15.4 39.4 Z M30.4 37.8 L26.4 46.6 L29 47.4 L32.6 39.4 Z" }, "manager-lapel"),
+      svgPart("path", { d: "M31.6 43.4 L34.8 43.4 L34.4 45 L32 45 Z" }, "manager-pocket"),
+    );
+    const briefcase = svgPart("g", {}, "manager-briefcase");
+    briefcase.append(
+      svgPart("path", { d: "M39 44 L39 42.4 C39 41.4 43 41.4 43 42.4 L43 44" }, "briefcase-handle"),
+      svgPart("rect", { x: "36", y: "44", width: "10", height: "7.6", rx: "1.2" }, "briefcase-body"),
+      svgPart("path", { d: "M36 47 L46 47" }, "briefcase-seam"),
+    );
+    parts.push(briefcase);
   } else if (kind === "coder") {
     // Round glasses, a laptop seen from behind, hands on the keys, code floating up.
     parts.push(
@@ -381,6 +397,29 @@ function cartoonFigure(kind) {
     );
     const swirl = svgPart("path", { d: "M47.6 21 q4 -3 6.4 1 q1.6 3.4 -2.4 4.4" }, "stylist-swirl");
     parts.push(card, brush, swirl);
+  } else if (kind === "counter") {
+    // Tilly, the visitor counter: an usher's pillbox cap, a lanyard badge, and a
+    // hand tally clicker she presses for every new visitor.
+    parts.push(
+      svgPart("path", { d: "M15 13.6 C15 8.4 33 8.4 33 13.6 L33 15.6 L15 15.6 Z" }, "counter-cap"),
+      svgPart("path", { d: "M15 15 L33 15" }, "counter-cap-band"),
+      svgPart("path", { d: "M20 37.5 L24 46 L28 37.5" }, "counter-lanyard"),
+      svgPart("rect", { x: "21.4", y: "45", width: "5.2", height: "6", rx: "1" }, "counter-badge"),
+    );
+    const clicker = svgPart("g", {}, "counter-clicker");
+    const digits = svgPart("text", { x: "43", y: "37.4", "text-anchor": "middle" }, "counter-digits");
+    digits.textContent = "0042";
+    clicker.append(
+      svgPart("path", { d: "M34.6 51 C37.4 47.6 38.6 44 38.2 40.6" }, "gesture-arm"),
+      svgPart("circle", { cx: "43", cy: "37", r: "6.6" }, "counter-body"),
+      svgPart("rect", { x: "38.6", y: "34.6", width: "8.8", height: "4.2", rx: ".8" }, "counter-window"),
+      digits,
+      svgPart("rect", { x: "41.4", y: "27.4", width: "3.2", height: "3.4", rx: ".8" }, "counter-button"),
+      svgPart("circle", { cx: "38.4", cy: "41.6", r: "2.4" }, "gesture-hand"),
+    );
+    const plus = svgPart("text", { x: "51", y: "26" }, "counter-plus");
+    plus.textContent = "+1";
+    parts.push(clicker, plus);
   } else {
     // A raised hand: the visitor is asking.
     parts.push(svgPart("path", { d: "M40 52 L40 40 C40 37 41.5 34 43.5 34 C45.5 34 46.5 36 46 39 L44.5 52 Z" }, "cartoon-skin cartoon-hand"));
@@ -1909,7 +1948,8 @@ chatForm.addEventListener("submit", (event) => {
 // ---- Voice input (English only) ---------------------------------------------------
 // The browser's own speech recognition (Chrome, Edge, Safari; Firefox has none).
 // Words appear in the box as they are heard; it stops after a pause, tidies the
-// text, and never sends on its own, so the visitor can check it first.
+// text, and Echo shows his note and waits. Nothing is sent until the visitor
+// presses Enter (also while still speaking) or the Send button.
 const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
 const micButton = document.querySelector("#chat-mic");
 const voiceNote = document.querySelector("#chat-voice-note");
@@ -1980,7 +2020,7 @@ function bestAlternative(result) {
   return best.transcript;
 }
 
-const voice = { recognition: null, listening: false, before: "", heard: "", silenceTimer: 0, startedAt: 0, locale: voiceLocale(), retriedLocale: false, blocked: false };
+const voice = { recognition: null, listening: false, before: "", heard: "", interim: "", silenceTimer: 0, startedAt: 0, locale: voiceLocale(), retriedLocale: false, blocked: false };
 
 function setVoiceHint(text) {
   if (inputHint) inputHint.textContent = text;
@@ -2102,6 +2142,9 @@ function armSilenceTimer() {
 function stopListening({ cancel = false, quiet = false } = {}) {
   if (!voice.listening) return;
   voice.listening = false;
+  // Sent mid-sentence: keep the words still being recognised.
+  if (!cancel && voice.interim) voice.heard = [voice.heard, voice.interim].filter(Boolean).join(" ");
+  voice.interim = "";
   clearTimeout(voice.silenceTimer);
   try { voice.recognition?.stop(); } catch { /* already stopped */ }
   micButton.classList.remove("is-listening");
@@ -2115,7 +2158,7 @@ function stopListening({ cancel = false, quiet = false } = {}) {
   } else if (!quiet) {
     const noted = tidyTranscript(voice.heard);
     if (noted) {
-      echoSays(`Got the story: “${noted}” Check it in the box, then press Send and I'll hand it to Percy the postman.`, "noted");
+      echoSays(`Got the story: “${noted}” Check it in the box, then press Enter or Send and I'll hand it to Percy the postman.`, "noted");
     } else {
       echoSays("No story yet: I couldn't hear anything. Try again a little closer to the microphone, in English.", "missed");
     }
@@ -2142,6 +2185,7 @@ function startListening({ retry = false } = {}) {
   voice.listening = true;
   voice.before = chatInput.value.trim();
   voice.heard = "";
+  voice.interim = "";
   voice.startedAt = Date.now();
   micButton.classList.add("is-listening");
   micButton.setAttribute("aria-pressed", "true");
@@ -2162,7 +2206,9 @@ function startListening({ retry = false } = {}) {
       if (result.isFinal) voice.heard = [voice.heard, bestAlternative(result).trim()].filter(Boolean).join(" ");
       else interim += result[0].transcript;
     }
-    showVoiceText(interim.trim());
+    interim = interim.trim();
+    voice.interim = interim; // kept if Enter sends before these words are final
+    showVoiceText(interim);
     armSilenceTimer();
   };
   recognition.onerror = async (event) => {
@@ -2232,6 +2278,15 @@ if (micButton && SpeechRecognitionApi && window.isSecureContext) {
       stopListening({ cancel: true });
     }
   });
+  // Enter sends while the microphone is live: in the box, on the mic button
+  // (where focus is after pressing it), or with nothing focused.
+  document.addEventListener("keydown", (event) => {
+    if (!voice.listening || event.key !== "Enter" || event.isComposing || event.shiftKey) return;
+    const target = event.target;
+    if (target !== chatInput && target !== micButton && target !== document.body) return;
+    event.preventDefault();
+    chatForm.requestSubmit();
+  }, true);
   // Typing takes over from the microphone.
   chatInput.addEventListener("beforeinput", () => { if (voice.listening) stopListening(); });
   // Runs before the send handler: finish listening, then Echo hands his note
@@ -2677,6 +2732,49 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
   let opener = null;
 
   const showLoginError = (text) => { loginError.textContent = text; };
+
+  // The Admin agent (the manager), keeps the door; a wrong username or password
+  // calls Bruno the bouncer, who stays until the right ones are given.
+  const loginAgents = document.querySelector("#admin-login-agents");
+  const AGENT_ASKS = "Admin agent here, the family's manager. I answer to Priyojit alone: username and password, please.";
+  const loginAgent = (kind, text) => {
+    const wrap = el("div", `login-agent login-agent-${kind}`);
+    wrap.append(cartoonFigure(kind), el("p", "login-bubble", text));
+    return wrap;
+  };
+  const showDoorkeeper = () => {
+    loginAgents.hidden = false;
+    loginAgents.classList.remove("has-bouncer", "is-welcome");
+    loginAgents.replaceChildren(loginAgent("manager", AGENT_ASKS));
+  };
+  const callBouncer = (tooMany) => {
+    const text = tooMany
+      ? "Bruno, security. That's too many wrong tries: this door stays shut for this browser session. Start a new browser session to try again."
+      : "Bruno, security. That username or password is wrong. Give me the correct username and password, or I'm not going anywhere.";
+    let bouncer = loginAgents.querySelector(".login-agent-bouncer");
+    if (!bouncer) {
+      bouncer = loginAgent("bouncer", text);
+      loginAgents.append(bouncer);
+      playSfx("step");
+    } else {
+      bouncer.querySelector(".login-bubble").textContent = text;
+      bouncer.classList.remove("is-blocking");
+      void bouncer.offsetWidth; // replay the block
+    }
+    bouncer.classList.add("is-blocking");
+    loginAgents.classList.add("has-bouncer");
+  };
+  const welcomeAdmin = () => {
+    loginAgents.querySelector(".login-agent-bouncer")?.remove();
+    loginAgents.classList.remove("has-bouncer");
+    loginAgents.classList.add("is-welcome");
+    loginAgents.querySelector(".login-agent-manager .login-bubble").textContent =
+      "Welcome back, sir! Bruno has stepped aside. Opening your office…";
+    const banner = el("p", "login-welcome-banner", "🎉 Welcome back, sir! 🎉");
+    banner.setAttribute("role", "status");
+    loginAgents.prepend(banner);
+    playSfx("step");
+  };
   const closeLogin = () => {
     loginDialog.close();
     if (opener) opener.focus();
@@ -2695,6 +2793,7 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     signedInPanel.hidden = true;
     loginForm.hidden = false;
     loginTitle.textContent = "Admin sign in";
+    loginAgents.hidden = true;
     loginSubmit.disabled = true;
     if (!loginDialog.open) loginDialog.showModal();
     loginUser.focus();
@@ -2720,6 +2819,7 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
         return;
       }
       loginCsrf.value = session.csrf;
+      showDoorkeeper();
       loginSubmit.disabled = false;
     } catch {
       showLoginError("Couldn't reach the server. Please try again.");
@@ -2749,9 +2849,11 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
       });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.ok) {
-        window.location.assign("/admin");
+        welcomeAdmin();
+        setTimeout(() => window.location.assign("/admin"), 900);
         return;
       }
+      if (response.status === 401 || response.status === 429) callBouncer(response.status === 429);
       showLoginError(
         typeof result.error === "string" ? result.error : "Sign in failed. Please try again.",
       );
@@ -3473,6 +3575,33 @@ const familyAllButton = document.querySelector("#agent-family-all");
 const randomName = (names) => names[Math.floor(Math.random() * names.length)];
 
 // Who is in the family, what they do, and how they sound.
+// Tilly, the visitor counter: the total from /api/visitors (app.visitors, kept
+// in PostgreSQL). One count per browser; bots are not counted.
+const VISITORS_SINCE_LABEL = "12 Dec 2026";
+const visitorTally = { total: null };
+
+function tillySays() {
+  const total = visitorTally.total;
+  const count = typeof total === "number"
+    ? `So far I've counted ${total.toLocaleString("en-IN")} visitor${total === 1 ? "" : "s"}, you included.`
+    : "My clicker is still warming up, so check back with me in a moment.";
+  return `Hi, I'm Tilly, the visitor counter. I stand at the door with my clicker and count each new visitor once, one browser at a time, and I never count bots. ${count} I started tracking on ${VISITORS_SINCE_LABEL}.`;
+}
+
+async function loadVisitorTally() {
+  try {
+    const response = await fetch("/api/visitors", { headers: { Accept: "application/json" } });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!data.available || typeof data.total !== "number") return;
+    visitorTally.total = data.total;
+    const words = familyLine.querySelector(".family-counter .family-says");
+    if (words) words.textContent = tillySays();
+    const digits = familyLine.querySelector(".family-counter .counter-digits");
+    if (digits) digits.textContent = String(data.total % 10000).padStart(4, "0");
+  } catch { /* offline: Tilly says her clicker is warming up */ }
+}
+
 function agentFamily() {
   const brother = chatState.agentName && BROTHER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(BROTHER_AGENTS);
   const sister = chatState.agentName && SISTER_AGENTS.includes(chatState.agentName) ? chatState.agentName : randomName(SISTER_AGENTS);
@@ -3483,6 +3612,11 @@ function agentFamily() {
       says: "Hello, I'm Priyojit, the head of this agent family. I built every one of them, and they answer from my resume. Please meet the team, and for anything personal, do reach out to me directly. Thank you for visiting!",
     },
     {
+      id: "manager", kind: "manager", name: "Admin agent", role: "Manager",
+      voice: { kind: "male", pitch: 0.9, rate: 0.96 },
+      says: "Good day, I'm the Admin agent, the family's manager, second only to Priyojit, and the rest of the family reports to me. I work behind the admin door and answer to Priyojit alone: when he signs in I welcome him, pull up my desk and open my notes on calls, visitors, messages and the latest chats. If anyone else tries the door with the wrong password, I call Bruno the bouncer.",
+    },
+    {
       id: "cop", kind: "cop", name: "Officer Signal", role: "Traffic police",
       voice: { kind: "male", pitch: 0.8, rate: 1.06 },
       says: "I'm Officer Signal, the traffic police. I check every question at the gate: too long, off topic, or trying a trick, and I wave it away. Green light means it goes through.",
@@ -3490,7 +3624,7 @@ function agentFamily() {
     {
       id: "listener", kind: "listener", name: "Echo", role: "News reporter",
       voice: { kind: "male", pitch: 1.0, rate: 1.04 },
-      says: "Echo here, the family's news reporter, live from the chat! Press the microphone and I'll snap a quick photo for the front page, hold my microphone out, listen carefully, in English only, and write your question down in my notebook as you speak. When you send it, I hand the story to Percy the postman. I report from Chrome, Edge and Safari, and if your browser hasn't given me permission to use the microphone, I can't hear you, so I'll tell you how to allow it.",
+      says: "Echo here, the family's news reporter, live from the chat! Press the microphone and I'll snap a quick photo for the front page, hold my microphone out, listen carefully, in English only, and write your question down in my notebook as you speak. When you pause, I show you my note and wait: press Enter or click Send, even while you're still talking, and I hand the story to Percy the postman. I report from Chrome, Edge and Safari, and if your browser hasn't given me permission to use the microphone, I can't hear you, so I'll tell you how to allow it.",
     },
     {
       id: "postman", kind: "postman", name: "Percy", role: "Postman",
@@ -3536,6 +3670,11 @@ function agentFamily() {
       id: "stylist", kind: "stylist", name: "Stella", role: "Font stylist",
       voice: { kind: "female", pitch: 1.12, rate: 1.0 },
       says: "Bonjour, I'm Stella, the font stylist. Press Aa and I dress the whole site in a new font style: the page, the chat, even this family. Choose Classic serif, Easy reading, Friendly or Typewriter, or come back to the Original. I'll remember your favourite.",
+    },
+    {
+      id: "counter", kind: "counter", name: "Tilly", role: "Visitor counter",
+      voice: { kind: "female", pitch: 1.18, rate: 1.04 },
+      says: tillySays(),
     },
     {
       id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent",
@@ -3633,6 +3772,7 @@ function hearThemAll() {
 
 function openFamily() {
   renderFamily();
+  loadVisitorTally();
   if (typeof familyDialog.showModal === "function") familyDialog.showModal();
   else familyDialog.setAttribute("open", "");
   agentDoor.classList.add("is-open-wide");

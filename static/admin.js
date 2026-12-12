@@ -138,3 +138,85 @@
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   if (!document.hidden) start();
 })();
+
+// Today at a glance: calls made today (green / yellow / red light) and the
+// visitor count from Tilly, refreshed while the tab is visible.
+(() => {
+  "use strict";
+
+  const body = document.getElementById("stats-body");
+  if (!body) return;
+  const live = document.getElementById("stats-live");
+  const INTERVAL_MS = 15000;
+  const LIGHTS = ["green", "yellow", "red"];
+  let timer = null;
+  const number = (value) => Number(value).toLocaleString("en-IN");
+  const set = (name, text) => {
+    const node = body.querySelector(`[data-stat="${name}"]`);
+    if (node) node.textContent = text;
+  };
+
+  const render = (payload) => {
+    const { calls, visitors } = payload;
+    // calls is null unless the admin holds admin:view_llm_usage (RBAC + ABAC).
+    const light = body.querySelector('[data-stat="light"]');
+    if (calls && light) {
+      const colour = calls.level === "stopped" ? "red" : calls.level;
+      LIGHTS.forEach((name) => light.classList.toggle(name, name === colour));
+      light.setAttribute("aria-label", calls.level_text);
+    }
+    if (calls) {
+      set("calls", `${number(calls.used)} / ${number(calls.limit)}`);
+      set("calls-note", `${calls.level_text} · ${number(calls.remaining)} left · resets ${calls.resets_at_label}`);
+    }
+    if (visitors.status === "ok") {
+      set("visitors-total", number(visitors.total));
+      set("visitors-today", `${number(visitors.today)} today · counting since ${visitors.since}`);
+    }
+  };
+
+  const refresh = async () => {
+    try {
+      const response = await fetch(body.dataset.src, {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (response.status === 401 || response.status === 403) {
+        stop();
+        return;
+      }
+      if (!response.ok) throw new Error(String(response.status));
+      render(await response.json());
+      if (live) {
+        live.hidden = false;
+        live.classList.remove("stale");
+        live.title = `Updated ${new Date().toLocaleTimeString()}`;
+      }
+    } catch {
+      if (live) {
+        live.classList.add("stale");
+        live.title = "Connection problem; retrying";
+      }
+    }
+  };
+
+  const start = () => {
+    if (timer === null) {
+      timer = window.setInterval(refresh, INTERVAL_MS);
+      if (live) live.hidden = false;
+    }
+  };
+  const stop = () => {
+    if (timer !== null) {
+      window.clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+    else { refresh(); start(); }
+  });
+  if (!document.hidden) start();
+})();

@@ -44,7 +44,7 @@ from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from app.access_control import Principal, Resource, is_authorized
+from app.access_control import LLM_USAGE_RESOURCE, Principal, Resource, is_authorized
 from app.assets import asset_url
 from app.certificates import (
     CertificateIn,
@@ -58,7 +58,8 @@ from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
 from app.settings import Settings
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
-from app.usage import IST
+from app.usage import IST, daily_usage, ist_today
+from app.visitors import VISITORS_SINCE_LABEL, visitor_counts
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -303,16 +304,56 @@ def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
         f"<title>{escape(title)}</title>"
         f"<link rel='stylesheet' href='{asset_url('admin.css')}'>"
         f"<script src='{asset_url('admin.js')}' defer></script>"
+        f"<script src='{asset_url('admin-agent.js')}' defer></script>"
         "</head>"
         f"<body><main class='admin'>{ADMIN_NAV}{body}</main></body></html>"
     )
 
 
+# The Admin agent (the manager), answers to the admin alone: he appears only on the
+# admin pages. A wrong username or password calls Bruno the bouncer, who stays
+# until the right ones are given. admin-agent.js draws them and acts out every
+# admin action; the words are in the HTML, so they read fine without JavaScript.
+AGENT_NAMES = {"manager": "Admin agent · Manager", "bouncer": "Bruno · Security"}
+AGENT_ASKS = "Admin agent here, the family's manager. I answer to Priyojit alone: username and password, please."
+BRUNO_WRONG = (
+    "Bruno, security. That username or password is wrong. Give me the correct "
+    "username and password, or I'm not going anywhere."
+)
+BRUNO_TOO_MANY = (
+    "Bruno, security. That's too many wrong tries: this door stays shut for this "
+    "browser session. Start a new browser session to try again."
+)
+
+
+def _office(scene: str, lines: list[tuple[str, str]], welcome: bool = False) -> str:
+    figures = "".join(
+        f"<span class='office-figure office-{kind}' data-figure='{kind}'></span>"
+        for kind in dict.fromkeys(kind for kind, _ in lines)
+    )
+    bubbles = "".join(
+        f"<p class='office-line office-line-{kind}'><strong>{escape(AGENT_NAMES[kind])}</strong>"
+        f"<span class='office-text'>{escape(text)}</span></p>"
+        for kind, text in lines
+    )
+    return (
+        f"<aside class='office office-{scene}' id='office' data-scene='{scene}'"
+        f"{' data-welcome' if welcome else ''} aria-live='polite' aria-label='Admin agents'>"
+        f"<div class='office-stage'>{figures}<span class='office-props' aria-hidden='true'></span></div>"
+        f"<div class='office-bubbles'>{bubbles}</div>"
+        "</aside>"
+    )
+
+
 def _login_page(request: Request, error: str = "") -> HTMLResponse:
     note = f"<p class='error'>{escape(error)}</p>" if error else ""
+    lines = [("manager", AGENT_ASKS)]
+    if error:
+        lines.append(("bouncer", BRUNO_TOO_MANY if error == TOO_MANY_FAILURES_MESSAGE else BRUNO_WRONG))
     return _page(
         "Admin sign in",
         "<h1>Admin sign in</h1>"
+        f"{_office('login', lines)}"
         f"{note}"
         "<form method='post' action='/admin/login' class='card'>"
         f"<input type='hidden' name='csrf' value='{escape(_csrf_token(request))}'>"
@@ -415,16 +456,135 @@ def _chats_section(settings: Settings) -> str:
     )
 
 
+# Traffic light for today's calls: share of the daily limit used.
+CALLS_YELLOW_AT = 0.5
+CALLS_RED_AT = 0.8
+CALL_LEVEL_TEXT = {
+    "green": "Plenty left",
+    "yellow": "Over half used",
+    "red": "Nearly used up",
+    "stopped": "Limit reached: chatbot paused",
+}
+
+
+def call_level(used: int, limit: int, available: bool = True) -> str:
+    """green under 50% of the day's limit, yellow from 50%, red from 80%."""
+    if not available or limit <= 0 or used >= limit:
+        return "stopped"
+    share = used / limit
+    if share >= CALLS_RED_AT:
+        return "red"
+    if share >= CALLS_YELLOW_AT:
+        return "yellow"
+    return "green"
+
+
+def stats_payload(settings: Settings, principal: Principal) -> dict[str, Any]:
+    """Today's OpenRouter calls and the visitor counts, for the dashboard card.
+
+    The call count is included only for principals granted admin:view_llm_usage
+    (RBAC: admin role; ABAC: maintenance purpose, internal clearance, fresh login).
+    """
+    calls: dict[str, Any] | None = None
+    if is_authorized(principal, "admin:view_llm_usage", LLM_USAGE_RESOURCE):
+        usage = daily_usage(settings)
+        level = call_level(usage.used, usage.limit, usage.available)
+        calls = {
+            "used": usage.used,
+            "limit": usage.limit,
+            "remaining": usage.remaining,
+            "level": level,
+            "level_text": CALL_LEVEL_TEXT[level],
+            "resets_at_label": usage.resets_at_label,
+        }
+    try:
+        counts = visitor_counts(settings.database_url, ist_today(), fresh=True)
+        visitors: dict[str, Any] = {"status": "ok", "total": counts.total, "today": counts.today}
+    except psycopg.Error:
+        visitors = {"status": "error", "total": None, "today": None}
+    return {
+        "calls": calls,
+        "visitors": {**visitors, "since": VISITORS_SINCE_LABEL},
+    }
+
+
+def _stats_html(payload: dict[str, Any]) -> str:
+    calls = payload["calls"]
+    visitors = payload["visitors"]
+    if visitors["status"] == "ok":
+        visitor_html = (
+            f"<span class='stat-value' data-stat='visitors-total'>{visitors['total']:,}</span>"
+            "<span class='stat-label'>visitors in total</span>"
+            f"<span class='hint' data-stat='visitors-today'>{visitors['today']:,} today · "
+            f"counting since {escape(visitors['since'])}</span>"
+        )
+    else:
+        visitor_html = "<span class='error' data-stat='visitors-total'>Visitor count unavailable (database error).</span>"
+    calls_html = ""
+    if calls is not None:
+        light_class = "red" if calls["level"] == "stopped" else calls["level"]
+        calls_html = (
+            "<div class='stat' id='stat-calls'>"
+            "<span class='stat-head'>"
+            f"<span class='light {light_class}' data-stat='light' role='img' "
+            f"aria-label='{escape(calls['level_text'])}'></span>"
+            f"<span class='stat-value' data-stat='calls'>{calls['used']:,} / {calls['limit']:,}</span></span>"
+            "<span class='stat-label'>LLM calls made today</span>"
+            f"<span class='hint' data-stat='calls-note'>{escape(calls['level_text'])} · "
+            f"{calls['remaining']:,} left · resets {escape(calls['resets_at_label'])}</span>"
+            "</div>"
+        )
+    return (
+        calls_html
+        + f"<div class='stat' id='stat-visitors'><span class='stat-head'>"
+        "<span class='tally-mark' aria-hidden='true'>👥</span></span>"
+        f"{visitor_html}</div>"
+    )
+
+
+def _stats_section(settings: Settings, principal: Principal) -> str:
+    payload = stats_payload(settings, principal)
+    return (
+        "<section class='card' id='stats'>"
+        "<h2>Today at a glance <span class='live' id='stats-live' hidden>● live</span></h2>"
+        f"<div class='stats' id='stats-body' data-src='/admin/stats'>{_stats_html(payload)}</div>"
+        "<p class='hint legend'><span class='light green'></span> under 50% of the day's limit "
+        "<span class='light yellow'></span> 50–80% <span class='light red'></span> over 80% or paused. "
+        "Calls are every OpenRouter request (answers, embeddings, retries), counted per OpenRouter day "
+        "(from 5:30 AM IST). Visitors are counted by Tilly, the visitor counter: one per browser, "
+        "bots excluded.</p>"
+        "</section>"
+    )
+
+
+AGENT_WELCOME = (
+    "Welcome back, sir! Your Admin agent, at your service. Everything on "
+    "this desk answers to you alone. Let me pull up today's notes."
+)
+AGENT_BACK = "Admin agent at the desk. Click any section and I'll pull out my notes on it."
+
+
 def _dashboard(request: Request, settings: Settings, principal: Principal) -> HTMLResponse:
     from app.index_sync import read_index_status
 
     csrf = escape(_csrf_token(request))
+    welcome = bool(request.session.pop("admin_welcome", False))
     try:
         index = read_index_status(settings)
-        index_line = (
-            f"{index.chunk_count} chunks indexed; "
-            + ("up to date with the current PDF." if index.is_current else "OUT OF DATE.")
-        )
+        # Not about age: "current" means the search index was built from exactly
+        # this PDF (same SHA-256 and chunking). The app re-indexes on its own at
+        # startup and after an upload; a mismatch that stays usually means the
+        # embedding model's daily free quota ran out during that re-index.
+        if index.is_current:
+            index_line = f"In sync: {index.chunk_count} chunks, built from the current resume PDF."
+        elif UPDATE_STATE.in_progress:
+            index_line = f"Refreshing: re-indexing the current resume PDF ({index.chunk_count} chunks so far)…"
+        else:
+            index_line = (
+                f"Refresh pending: {index.chunk_count} chunks, from an earlier copy of the PDF. "
+                "It catches up on its own at the next restart (if it doesn't, the free "
+                "embedding quota ran out: upload the PDF again after 5:30 AM IST)."
+            )
     except (psycopg.Error, OSError) as error:
         index_line = f"Unavailable ({type(error).__name__})."
 
@@ -466,7 +626,13 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
         "<header><h1>Resume admin</h1>"
         f"<form method='post' action='/admin/logout'><input type='hidden' name='csrf' value='{csrf}'>"
         f"<button type='submit' class='quiet'>Sign out {escape(principal.subject)}</button></form></header>"
-        "<section class='card'><h2>Resume</h2>"
+        f"{_stats_section(settings, principal)}"
+        + _office(
+            "desk",
+            [("manager", AGENT_WELCOME if welcome else AGENT_BACK)],
+            welcome=welcome,
+        )
+        + "<section class='card' id='resume'><h2>Resume</h2>"
         f"<p>Current file: {escape(settings.resume_pdf_path.name)}</p>"
         f"<p>Index: {escape(index_line)}</p><p>Update: {update_line}</p>"
         "<form method='post' action='/admin/resume' enctype='multipart/form-data'>"
@@ -591,6 +757,7 @@ def admin_login(
     request.session["admin_subject"] = settings.admin_username
     request.session["admin_login_at"] = time.time()
     request.session["admin_csrf"] = secrets.token_urlsafe(24)  # rotate on login
+    request.session["admin_welcome"] = True  # the Admin agent welcomes the admin once
     response: Any = (
         JSONResponse({"ok": True, "redirect": "/admin"})
         if as_json
@@ -603,7 +770,7 @@ def admin_login(
 @router.post("/admin/logout", include_in_schema=False)
 def admin_logout(request: Request, csrf: Annotated[str, Form(max_length=64)]) -> RedirectResponse:
     _check_csrf(request, csrf)
-    for key in ("admin_subject", "admin_login_at", "admin_csrf"):
+    for key in ("admin_subject", "admin_login_at", "admin_csrf", "admin_welcome"):
         request.session.pop(key, None)
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -652,6 +819,15 @@ def admin_chats(request: Request, settings: SettingsDep) -> JSONResponse:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     _require_admin(request, "admin:read_chats")
     return JSONResponse(chat_payload(settings), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/admin/stats", include_in_schema=False)
+def admin_stats(request: Request, settings: SettingsDep) -> JSONResponse:
+    """Today's calls and the visitor counts (polled by static/admin.js)."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    principal = _require_admin(request, "admin:view_dashboard")
+    return JSONResponse(stats_payload(settings, principal), headers={"Cache-Control": "no-store"})
 
 
 # --- certificates ----------------------------------------------------------------

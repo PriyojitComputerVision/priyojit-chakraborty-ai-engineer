@@ -23,6 +23,8 @@
 | "I'm a little swamped right now" | All three keys returned a per-minute 429 | Wait a minute; keys rest 60 s each. Frequent: lower traffic or add credits |
 | Fever agent: "couldn't open Priyojit's resume" | Search failed after `TOOL_RETRY_ATTEMPTS` | Check the database (`/api/health`) and server log |
 | Fever agent: "under the weather" | Agent error or dead-lettered question | Server log; `/api/queue` shows `dead_letter.recent` (no question text) |
+| Visitor count stays at 0 or the admin card says "unavailable" | `site_visitors` not created (DB down at startup), or only bots/scripts visited | Restart once the DB is up; open the site in a normal browser (bots are not counted) |
+| No LLM call count on the admin card | The admin session lacks `admin:view_llm_usage` (stale login) | Sign out and in again |
 | Daily counter back at 0 after a deploy | `openrouter_key_usage` not created (DB down at startup) | Restart once the DB is up; counts are re-sent after an outage |
 | HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |
 | Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) or `WORKER_THREADS`; keep `MALLOC_ARENA_MAX=2` in the Dockerfile |

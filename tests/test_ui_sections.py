@@ -89,7 +89,7 @@ def test_agent_family_includes_the_new_agents() -> None:
         'id: "bouncer", kind: "bouncer", name: "Bruno", role: "Bouncer and security agent"',
     ):
         assert member in family
-    assert len(re.findall(r'\bid: "', family)) == 13
+    assert len(re.findall(r'\bid: "', family)) == 15
     assert ".family-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));" in STYLES
 
 
@@ -155,9 +155,11 @@ def test_voice_input_is_english_only_and_says_which_browsers_support_it() -> Non
     # English recognition only, with the accent predicted from the browser.
     assert "function voiceLocale()" in SCRIPT and 'return "en-IN";' in SCRIPT
     assert "recognition.lang = voice.locale" in SCRIPT
-    # Never sends on its own; stops when the box is disabled or typing starts.
+    # Never sends on its own: only Enter (also while speaking) or the Send button.
     voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
-    assert "askQuestion(" not in voice_block and "requestSubmit" not in voice_block
+    assert "askQuestion(" not in voice_block
+    assert voice_block.count("chatForm.requestSubmit()") == 1  # Enter while the mic is live
+    assert "SEND_COMMAND" not in voice_block  # no spoken send command
 
 
 def test_the_page_may_use_the_microphone_but_not_the_camera() -> None:
@@ -246,3 +248,23 @@ def test_stella_restyles_every_area_and_joins_the_family() -> None:
         assert '<script src="/static/text-prefs.js"></script>' in (ROOT / "templates" / page).read_text(encoding="utf-8")
     for css in ("admin.css", "viewer.css"):
         assert 'html[data-font="classic"] body' in (ROOT / "static" / css).read_text(encoding="utf-8")
+
+
+def test_enter_sends_while_the_microphone_is_live() -> None:
+    voice_block = SCRIPT.split("// ---- Voice input", 1)[1].split("// The chat lives", 1)[0]
+    handler = voice_block.split('document.addEventListener("keydown"', 1)[1].split("}, true);", 1)[0]
+    assert '!voice.listening || event.key !== "Enter" || event.isComposing' in handler
+    assert "target !== chatInput && target !== micButton" in handler
+    assert "event.preventDefault();" in handler and "chatForm.requestSubmit();" in handler
+    # After the pause Echo shows his note and waits for Enter or the Send button.
+    assert "then press Enter or Send and I'll hand it to Percy the postman" in voice_block
+
+
+def test_tilly_the_visitor_counter_joins_the_family() -> None:
+    family = SCRIPT[SCRIPT.index("function agentFamily()") : SCRIPT.index("function familyVoice")]
+    assert 'id: "counter", kind: "counter", name: "Tilly", role: "Visitor counter"' in family
+    assert 'kind === "counter"' in SCRIPT and '"counter-clicker"' in SCRIPT
+    assert 'const VISITORS_SINCE_LABEL = "12 Dec 2026";' in SCRIPT
+    assert "I started tracking on ${VISITORS_SINCE_LABEL}" in SCRIPT
+    assert 'fetch("/api/visitors"' in SCRIPT and "loadVisitorTally();" in SCRIPT
+    assert ".cartoon-counter .cartoon-shirt" in STYLES
