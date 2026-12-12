@@ -94,6 +94,8 @@ flowchart TD
 | `app/load_shedding.py` | Memory-aware HTTP 429 |
 | `app/crawl_protection.py` | robots.txt, sitemap, X-Robots-Tag, bot blocking |
 | `app/drift.py` | Embedding, data and model drift checks and verdict |
+| `static/app.js` | The page: chat over WebSocket, the cartoon agents, read-aloud, voice input (browser speech recognition, English only, Echo), zoom (Max, Mini) and font styles (Stella) |
+| `static/text-prefs.js` | Applies the visitor's saved font style and page size on the privacy, viewer and updating pages, before they draw |
 
 ## Data stores
 
@@ -106,6 +108,10 @@ flowchart TD
 
 ## Request flow for one question
 
+0. A spoken question is turned into text in the browser (its own speech
+   recognition) and lands in the input box for the visitor to check and send;
+   from here on it is an ordinary typed question. The server never receives
+   audio.
 1. The WebSocket accepts a question and checks the update, daily-limit and memory
    states. A refusal at this point costs the visitor nothing.
 2. One of the session's 10 questions is reserved (given back if the question is refused), and the input is screened.
