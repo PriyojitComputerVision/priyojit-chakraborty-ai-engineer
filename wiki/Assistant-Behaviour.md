@@ -127,7 +127,11 @@ and personal details never make it into the summary.
   default), falling back to en-US if the engine lacks it. Words show live, a
   pause of about 2 s ends it, and the text is tidied (capitals, "?", spoken
   "comma"/"question mark", resume terms like LangChain and EPAM). It never
-  sends by itself. Echo, the news reporter (fedora with a PRESS card, hand-held
+  sends by itself: after the pause Echo shows his note ("Got the story…") and
+  waits for **Enter** or the **Send** button. Enter also sends while the
+  visitor is still speaking (from the box, the mic button, or with nothing
+  focused), keeping the words still being recognised. There is no spoken send
+  command. Echo, the news reporter (fedora with a PRESS card, hand-held
   microphone, notebook), appears in the chat: he snaps an arrival photo with his
   cartoon press camera (flash and shutter click; the visitor's camera is never
   used and stays blocked by Permissions-Policy), starts writing in his notebook
@@ -181,13 +185,17 @@ and personal details never make it into the summary.
   shown with an ice pack, a thermometer and a sweat drop, and reads out the
   apology.
 - **Agent family door:** a door at the bottom left.
-  - Chat closed: it opens on the team lined up, headed by Priyojit (his photo with
-    a crown, "Head of the family"), then Officer Signal (traffic police),
-    Echo (news reporter), Percy (postman), a brother and a sister agent, Cody
-    (coder agent), Tessa (tester agent), Vera (certificate agent), Max (zoom-in
-    agent), Mini (zoom-out agent), Stella (font stylist) and Bruno (bouncer and
-    security agent): 13 in a three-column grid, the last in the middle of the
-    bottom row. Tap one to
+  - Chat closed: it opens on the family tree, 15 members: Priyojit on top (his
+    photo with a crown, "Head of the family"), the **Admin agent** (the manager,
+    in a navy suit with a red tie and a briefcase) on his own row below him,
+    joined by a dashed line, and everyone else below the manager: Officer Signal
+    (traffic police), Echo (news reporter), Percy (postman), a brother and a
+    sister agent, Cody (coder agent), Tessa (tester agent), Vera (certificate
+    agent), Max (zoom-in agent), Mini (zoom-out agent), Stella (font stylist),
+    **Tilly (visitor counter)** and Bruno (bouncer and security agent), in a
+    three-column grid (two on phones). Tilly holds a tally clicker and reports
+    how many people have visited the site, live from `/api/visitors` (counted
+    since 12 Dec 2026). Tap one to
     hear their job, or **Hear them all**; each has their own voice (male or female
     device voice, pitch and rate).
   - Chat open: the door stands ajar. A knock gets an agent peeping out ("Shh… sorry,

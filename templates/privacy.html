@@ -21,9 +21,16 @@
         <table>
           <thead><tr><th>Data</th><th>Why</th><th>Kept for</th></tr></thead>
           <tbody>
-            <tr><td>A signed session cookie (random ID, question count)</td>
-              <td>Enforce 5 questions per session; keep the conversation going</td>
+            <tr><td>A signed session cookie (random ID, question count, random visitor ID)</td>
+              <td>Enforce 5 questions per session; keep the conversation going; count
+                each visitor once</td>
               <td>Up to 30 days in your browser</td></tr>
+            <tr><td>Visitor count: a one-way hash of the random visitor ID and the day
+                (bots are not counted)</td>
+              <td>The number of people who have visited, reported by Tilly in the agent
+                family. No IP address, browser details or pages viewed are stored.
+                Counting started on 12 Dec 2026.</td>
+              <td>Kept, so the all-time total stays right</td></tr>
             <tr><td>Your chat questions</td>
               <td>Answer them. Card numbers are removed first. Email addresses and phone
                 numbers are kept as you type them, so only share ones you are happy to have

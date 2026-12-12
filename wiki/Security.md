@@ -20,6 +20,14 @@ RBAC/ABAC applies only where it matters:
   resume-question purpose.
 - **Admin level:** dashboard, messages, upload and certificates require the admin
   role, an authenticated session, and a login younger than 8 hours.
+- **LLM call count:** today's call count on the dashboard has its own grant,
+  `admin:view_llm_usage`, on the internal `llm_call_usage` resource: admin role
+  (RBAC) plus maintenance purpose, internal clearance and a fresh authenticated
+  login (ABAC). Visitors and stale sessions never get it.
+- **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
+  CSRF tokens and password hashing are unchanged. The agent's notes are read
+  from the signed-in dashboard's own page, so nothing reaches visitors, and
+  the sign-in errors carry no data (JSON `{ok, error}` only).
 
 Access is denied by default.
 

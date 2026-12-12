@@ -22,6 +22,7 @@ import psycopg
 import requests
 from botocore.exceptions import BotoCoreError
 from fastapi import (
+    BackgroundTasks,
     Depends,
     FastAPI,
     HTTPException,
@@ -163,11 +164,19 @@ from app.usage import (
     daily_limit_message,
     daily_usage,
     is_daily_limit_error,
+    ist_today,
     key_pool,
     mark_provider_exhausted,
     provider_exhausted,
 )
 from app.usage_store import UsageStore
+from app.visitors import (
+    VISITORS_SINCE,
+    ensure_visitors_table,
+    record_visit,
+    visit_to_record,
+    visitor_counts,
+)
 
 export_tracing_environment()
 
@@ -383,6 +392,7 @@ def _startup_maintenance(settings: Settings) -> None:
         ensure_contact_table(settings.database_url)
         ensure_certificates_table(settings.database_url)
         ensure_chat_log_table(settings.database_url)
+        ensure_visitors_table(settings.database_url)
         # Queue certificates found in the PDF for admin review (never auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
@@ -1072,6 +1082,22 @@ def home() -> Response:
     )
 
 
+@app.get("/api/visitors")
+def visitors(settings: SettingsDependency) -> JSONResponse:
+    """Distinct visitors so far, for Tilly the visitor counter in the agent family."""
+    try:
+        counts = visitor_counts(settings.database_url, ist_today())
+    except psycopg.Error:
+        return JSONResponse(
+            {"available": False, "total": None, "since": VISITORS_SINCE},
+            headers={"Cache-Control": "no-store"},
+        )
+    return JSONResponse(
+        {"available": True, "total": counts.total, "since": VISITORS_SINCE},
+        headers={"Cache-Control": "public, max-age=60"},
+    )
+
+
 @app.get("/privacy", include_in_schema=False)
 def privacy_page() -> FileResponse:
     return FileResponse(TEMPLATES_DIR / "privacy.html")
@@ -1143,8 +1169,17 @@ def legacy_security_txt() -> RedirectResponse:
 
 
 @app.get("/api/session", response_model=SessionStatus)
-def session_status(request: Request) -> SessionStatus:
+def session_status(
+    request: Request, background_tasks: BackgroundTasks = None  # type: ignore[assignment]
+) -> SessionStatus:
     settings = get_settings()
+    # Tilly, the visitor counter: the page calls this on load, so only browsers
+    # that run the page are counted (one row per browser per IST day,
+    # app.visitors), written after the reply so the database never slows it down.
+    today = ist_today()
+    digest = visit_to_record(request.session, request.headers.get("user-agent", ""), today)
+    if digest and background_tasks is not None:  # None when called by session_end
+        background_tasks.add_task(record_visit, settings.database_url, digest, today)
     session_id, used = _session_usage(request.session)
     limit = _session_limit(request.session)
     restarted = request.session.pop("session_restarted", None)

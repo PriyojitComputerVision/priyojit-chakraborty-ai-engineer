@@ -39,6 +39,7 @@ APP_TABLES = frozenset(
         "certificates",
         "chat_transcripts",
         "openrouter_key_usage",
+        "site_visitors",
     }
 )
 REQUEST_WRITABLE = frozenset(
@@ -50,6 +51,7 @@ REQUEST_WRITABLE = frozenset(
         "certificates",
         "chat_transcripts",
         "openrouter_key_usage",
+        "site_visitors",
     }
 )
 DANGEROUS_FUNCTIONS = frozenset(

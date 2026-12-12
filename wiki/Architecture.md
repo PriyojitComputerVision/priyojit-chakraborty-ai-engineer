@@ -88,20 +88,22 @@ flowchart TD
 | `app/access_control.py` | RBAC/ABAC at the tool and admin level |
 | `app/index_sync.py` | Re-index when the PDF's SHA-256 changes |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
-| `app/admin.py` | Admin panel |
+| `app/admin.py` | Admin panel, including today's LLM calls (traffic light) and the visitor count |
+| `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped |
 | `app/certificates.py` | Pydantic v2 extraction, approval, safe icon proxy |
 | `app/usage.py` | Daily budget (UTC day), provider-exhausted state |
 | `app/load_shedding.py` | Memory-aware HTTP 429 |
 | `app/crawl_protection.py` | robots.txt, sitemap, X-Robots-Tag, bot blocking |
 | `app/drift.py` | Embedding, data and model drift checks and verdict |
 | `static/app.js` | The page: chat over WebSocket, the cartoon agents, read-aloud, voice input (browser speech recognition, English only, Echo), zoom (Max, Mini) and font styles (Stella) |
+| `static/admin-agent.js` | The Admin agent and Bruno on the admin pages: sign-in door, welcome banner, one act per admin action |
 | `static/text-prefs.js` | Applies the visitor's saved font style and page size on the privacy, viewer and updating pages, before they draw |
 
 ## Data stores
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), contacts, certificates, audit events | Yes |
+| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
 | Container disk | The resume PDF, downloaded from storage on start (not in git or the image) | No |
@@ -109,7 +111,8 @@ flowchart TD
 ## Request flow for one question
 
 0. A spoken question is turned into text in the browser (its own speech
-   recognition) and lands in the input box for the visitor to check and send;
+   recognition) and lands in the input box for the visitor to check and send
+   (Enter, also while still speaking, or the Send button; never on its own);
    from here on it is an ordinary typed question. The server never receives
    audio.
 1. The WebSocket accepts a question and checks the update, daily-limit and memory

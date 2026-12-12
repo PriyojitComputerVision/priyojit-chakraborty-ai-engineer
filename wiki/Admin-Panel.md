@@ -40,6 +40,70 @@ uv run python -m scripts.set_admin_password --username you@example.com
 Access requires the admin role and a login younger than 8 hours (ABAC). Login
 locks after 5 failures. Every form carries a CSRF token.
 
+## The Admin agent and Bruno the bouncer
+
+The Admin agent is the family's manager (navy suit, red tie, briefcase). He works
+only on the admin pages and only for the admin: nothing he says appears on the
+public site, and his notes are read from the signed-in dashboard itself.
+
+- **Sign in** (`/admin` and the homepage popup): he asks for the username and
+  password. A wrong username or password calls **Bruno the bouncer**, who
+  stands beside him ("Give me the correct username and password, or I'm not
+  going anywhere") and stays through every further wrong try. After 5 failures
+  Bruno says the door stays shut for that browser session. The words are in
+  the page's HTML, so they read without JavaScript too.
+- **Welcome back:** a successful sign-in sends Bruno away; the agent says
+  "Welcome back, sir!" with a banner and confetti (once per sign-in; the
+  session flag `admin_welcome` is used up by the first dashboard view).
+- **At his desk** (bottom right; docked along the bottom on phones, with a
+  minimise button), he acts out every admin action with its own props:
+
+  | Action | What he does |
+  | --- | --- |
+  | Arriving, or clicking **Today at a glance** | Pulls up his desk, opens his notes, reads today's LLM calls and visitors |
+  | Clicking **Visitor chats** or opening a conversation | Desk and notes on the latest 50 responses, or on that conversation |
+  | A new chat arriving live | Opens the post and adds it to his notes |
+  | Clicking **Contact messages** | Opens the post: how many, and when the newest came |
+  | **Replace resume** | Carries the PDF folder to the filing cabinet, then the upload goes |
+  | **Approve** / **Reject** a certificate | Stamps it APPROVED (green) or REJECTED (red) |
+  | **Add** a certificate | Pins the new card to the board |
+  | **Re-scan** the PDF | Scans the page with a magnifier |
+  | **Sign out** | Waves goodbye and locks the office |
+
+  Each form is sent about a second later, after his act (a quarter of a second
+  with reduced motion, where the animations are off). Without JavaScript the
+  forms work as before.
+
+The code: `_office()` and the agent's lines in `app/admin.py`,
+`static/admin-agent.js` (figures, props and acts, built with `createElement`,
+never HTML strings) and the `.office` rules in `static/admin.css`.
+
+## Today at a glance (live)
+
+The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
+(JSON, `Cache-Control: no-store`; paused while the tab is hidden):
+
+- **LLM calls made today:** every OpenRouter request (answers, embeddings,
+  summaries, retries) against the day's limit, for example `80 / 150`, with a
+  traffic light:
+
+  | Light | Meaning |
+  | --- | --- |
+  | 🟢 Green | Under 50% of the day's limit used |
+  | 🟡 Yellow | 50% to 80% used |
+  | 🔴 Red | Over 80% used, or the limit is reached and the chatbot is paused |
+
+  The count follows OpenRouter's day, so it resets at 00:00 UTC (5:30 AM IST).
+  It needs its own permission, `admin:view_llm_usage` (admin role, maintenance
+  purpose, internal clearance, authenticated login younger than 8 hours, against
+  the internal `llm_call_usage` resource). Without it, the card and the JSON leave
+  the call count out.
+- **Visitors:** how many people have visited the site in total, and how many
+  today, counted by Tilly, the visitor counter agent, since 12 Dec 2026. One count
+  per browser (a random visitor ID in the session cookie, stored only as a
+  SHA-256 hash in the `site_visitors` table, one row per visitor per IST day).
+  Bots, crawlers and scripted clients are not counted.
+
 ## Messages
 
 Every contact-form submission is stored in Postgres and listed here. The form
@@ -80,6 +144,17 @@ session expires, the page reloads to the sign-in form. Visitor text is rendered
 with `textContent`, never as HTML.
 
 ## Replace the resume
+
+The **Index** line says how the search index relates to the PDF on the server,
+not how old the resume is (you don't need to update it regularly):
+
+- **In sync:** the index was built from exactly this PDF (same SHA-256 and
+  chunking).
+- **Refreshing:** an upload is being re-indexed now.
+- **Refresh pending:** the index comes from an earlier copy of the PDF. The
+  app re-indexes on its own at the next restart; if it stays, the free
+  embedding quota ran out during the re-index, so upload the PDF again after
+  5:30 AM IST.
 
 Upload a PDF (max 10 MB, text-based, not encrypted). The app:
 

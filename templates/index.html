@@ -651,6 +651,7 @@
         <p>You're already signed in as admin.</p>
         <a class="button button-primary login-submit" href="/admin">Open admin panel <span>↗</span></a>
       </div>
+      <div class="login-agents" id="admin-login-agents" aria-live="polite" hidden></div>
       <form class="login-form" id="admin-login-form" method="post" action="/admin/login" novalidate>
         <input type="hidden" name="csrf" id="admin-login-csrf">
         <label for="admin-login-username">Username</label>

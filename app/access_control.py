@@ -83,7 +83,13 @@ ADMIN_POLICIES: dict[str, ToolPolicy] = {
     "admin:read_chats": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:upload_resume": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:manage_certificates": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    # Today's LLM call count (OpenRouter requests across the keys): its own
+    # grant, so seeing the dashboard alone never shows it.
+    "admin:view_llm_usage": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
 }
+
+# The LLM call count is internal: admin clearance or higher (ABAC), never visitors.
+LLM_USAGE_RESOURCE = Resource(name="llm_call_usage", classification="internal")
 
 
 def is_authorized(principal: Principal, action: str, resource: Resource) -> bool:

@@ -92,10 +92,12 @@ assistant questions that it answers with page-level citations.
   least 10 px, nothing scrolls sideways, and the hover highlight is off on touch.
 - **Agent family door:** a small door at the bottom left. With the chat closed it
   opens on the whole team lined up, headed by Priyojit himself (photo, crown,
-  "Head of the family"), then the traffic police, Echo the news reporter, the postman, a brother and a
+  "Head of the family"), the Admin agent (the manager in a suit) on his own row below him, and everyone
+  else below the manager: the traffic police, Echo the news reporter, the postman, a brother and a
   sister agent, Cody the coder agent, Tessa the tester agent, Vera the certificate
   agent, Max the zoom-in agent (magnifying glass), Mini the zoom-out agent (shrink
-  light), Stella the font stylist, and Bruno the bouncer and security agent; each explains their job in their own
+  light), Stella the font stylist, Tilly the visitor counter (how many people have visited, counted since
+  12 Dec 2026), and Bruno the bouncer and security agent; each explains their job in their own
   voice, one by one or all in turn. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
@@ -208,8 +210,13 @@ assistant questions that it answers with page-level citations.
   words" counter, and every answer's thought process starts with the input check.
 - **Retrieval:** PostgreSQL + pgvector hybrid search (cosine vector search and
   full-text search fused with reciprocal rank fusion).
-- **Admin panel:** read contact messages, replace the resume PDF (re-indexed
-  automatically), and review certificates.
+- **Admin panel:** the Admin agent (the family's manager) who answers to the
+  admin alone: he keeps the sign-in door (a wrong password calls Bruno the
+  bouncer, who stays until the right one is given), says "Welcome back, sir!"
+  with a banner and confetti, and acts out every admin action at his desk.
+  Today's LLM calls with a green / yellow / red light, the
+  visitor count, contact messages, replacing the resume PDF (re-indexed
+  automatically), and certificate review.
 - **Built for a 512 MB host** (Render free tier): memory-aware HTTP 429 load
   shedding, bounded queues and caches.
 
@@ -524,6 +531,27 @@ defaults above. Lower `MEMORY_SOFT_LIMIT_MB` if you still see restarts.
 Open `/admin` and sign in with the credentials set in step 4. Login is locked after
 5 failures.
 
+- **The Admin agent:** the family's manager (navy suit, red tie, briefcase),
+  shown only on the admin pages and only to the admin. At sign-in he asks for
+  the username and password; a wrong one calls **Bruno the bouncer**, who
+  stays until the correct username and password are given. On success he says
+  "Welcome back, sir!" with a banner and confetti. On the dashboard he pulls up
+  his desk and opens his notes (today's calls and visitors, the latest 50 chat
+  responses), opens the post for messages, files an uploaded resume in the
+  cabinet, stamps certificates APPROVED or REJECTED, pins a new one up, scans
+  the PDF with a magnifier, and waves on sign out. On phones his desk docks
+  along the bottom and can be minimised.
+- **Index status:** *In sync* (built from the current PDF), *Refreshing*
+  (re-indexing now) or *Refresh pending* (built from an earlier copy; it
+  catches up at the next restart). It is about the index matching the PDF, not
+  about how old the resume is.
+
+- **Today at a glance (live):** LLM calls made today against the day's limit with
+  a traffic light (green under 50%, yellow 50-80%, red over 80% or paused), shown
+  only with the `admin:view_llm_usage` grant (RBAC admin role + ABAC fresh,
+  authenticated login), and the visitor count: people who have visited in total and
+  today, one per browser, bots excluded, stored as hashed IDs in `site_visitors`
+  since 12 Dec 2026. Refreshes every 15 seconds.
 - **Messages:** every contact-form submission is stored in PostgreSQL and listed
   here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
   by email. Messages can also be listed from the terminal with
