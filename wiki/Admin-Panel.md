@@ -98,6 +98,9 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   purpose, internal clearance, authenticated login younger than 8 hours, against
   the internal `llm_call_usage` resource). Without it, the card and the JSON leave
   the call count out.
+  This is the only place the count appears: the public page shows visitors only
+  when the free calls refill, and `/api/session` no longer carries
+  `daily_limit`, `daily_used`, `daily_remaining` or `daily_keys`.
 - **Visitors:** how many people have visited the site in total, and how many
   today, counted by Tilly, the visitor counter agent, since 12 Dec 2026. One count
   per browser (a random visitor ID in the session cookie, stored only as a

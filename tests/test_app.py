@@ -541,7 +541,9 @@ def test_session_quota_is_ten_questions_and_is_displayed(client: TestClient) -> 
         "used": 10,
         "remaining": 0,
     }
-    assert body["daily_limit"] == 50 and body["chatbot_available"] is True
+    assert body["chatbot_available"] is True
+    # The day's call count is admin-only: never in the public session status.
+    assert not {"daily_limit", "daily_used", "daily_remaining", "daily_keys"} & set(body)
     assert over_quota.status_code == 429
 
 

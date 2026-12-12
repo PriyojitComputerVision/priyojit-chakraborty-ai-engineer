@@ -50,14 +50,14 @@ assistant questions that it answers with page-level citations.
   or typing is in progress.
 - **Chat widget:** the assistant opens from a chat button at the bottom right
   (full screen on phones). The header and the widget show "n/10 calls used this
-  session"; the widget also shows the site-wide count for the day, when it refills
-  (in IST and in the visitor's own time zone, read from the browser), that the
+  session"; the widget also shows when the free calls refill (the day's site-wide
+  count is admin-only, on the admin panel) (in IST and in the visitor's own time zone, read from the browser), that the
   site runs on a freemium LLM, that every session starts with a new context, and
   "AI can make mistakes, so do recheck the answers."
 - **Three OpenRouter keys:** every chat and embedding request goes to the key
   with the most free requests left (`OPENROUTER_API_KEY_1..3`, 50 per key per UTC
   day, 150 in all). Each request is counted, and the counts are reconciled with
-  OpenRouter's own figures, so the site-wide counter follows real usage. A key
+  OpenRouter's own figures, so the admin panel's call count follows real usage. A key
   that answers 429 is skipped at once and the same request is retried on the next
   key; a per-minute 429 rests the key for 60 s, a per-day 429 retires it until
   00:00 UTC. Only when all three are out does the visitor see a message.
@@ -447,7 +447,7 @@ None of these counts against the session.
 | Limit | Default | What the visitor sees |
 | --- | --- | --- |
 | Questions per session | up to 10, about 20 OpenRouter calls (`SESSION_QUESTION_LIMIT`, `OPENROUTER_REQUESTS_PER_QUESTION=2`), sized when the session starts: `min(10, requests left today / 2)`, at least 1 | "n/10 calls used this session" in the header and the chat. When used up, a tired agent asks you to start a new session and a brother agent takes over. |
-| Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Shown with the refill time (IST and the visitor's time). When used up: "Work's over for the day!" and the agent goes to bed until the refill. |
+| Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Visitors see only the refill time (IST and their own time); the count is admin-only. When used up: "Work's over for the day!" and the agent goes to bed until the refill. |
 | Idle session | 15 minutes (`SESSION_IDLE_TIMEOUT_SECONDS`) | The session ends and its context is dropped; the chat says a new session started |
 | No reply with the chat open | 2 minutes (`CHAT_NUDGE_SECONDS`) | The bouncer knocks ("are you still there?"), then the agent on duty waits patiently |
 | Question length | 3 characters to 100 words (`QUESTION_MIN_CHARACTERS`, `QUESTION_MAX_WORDS`, `QUESTION_MAX_CHARACTERS`) | Live counter under the input; Send stays disabled until the question is valid |

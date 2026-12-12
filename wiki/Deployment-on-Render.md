@@ -79,7 +79,7 @@ Then make the app and the uptime monitor use it:
 | Check | Expected |
 | --- | --- |
 | `https://<url>/api/health` | `{"status":"ok","commit":"<first 12 chars of the deployed sha>"}` |
-| Home page | Loads; the chat widget shows "0/10 calls used this session" and the daily count |
+| Home page | Loads; the chat widget shows "0/10 calls used this session" and the refill time (the daily count is admin-only) |
 | Ask "What does Priyojit work on?" | Streams an answer with `[S1]` citations |
 | **Download resume** | PDF downloads (served from Neon storage) |
 | `https://<url>/admin` | Login works with your admin credentials |
