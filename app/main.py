@@ -307,10 +307,8 @@ class SessionStatus(BaseModel):
     max_question_characters: int = MAX_QUESTION_CHARACTERS
     restarted: Literal["idle", "new"] | None = None  # set once after a session ended
     restarted_message: str | None = None
-    daily_limit: int = 0
-    daily_used: int = 0
-    daily_remaining: int = 0
-    daily_keys: int = 0
+    # The day's call count (used / limit / keys) is admin-only: the admin panel
+    # shows it behind admin:view_llm_usage. Visitors get availability and reset.
     daily_resets_at: str = ""
     daily_resets_label: str = ""
     chatbot_available: bool = True
@@ -1193,10 +1191,6 @@ def session_status(
         nudge_after_seconds=settings.chat_nudge_seconds,
         restarted="idle" if restarted == "idle" else None,
         restarted_message=_session_idle_message(settings) if restarted == "idle" else None,
-        daily_limit=daily.limit,
-        daily_used=daily.used,
-        daily_remaining=daily.remaining,
-        daily_keys=daily.keys,
         chatbot_available=daily.available,
         unavailable_message=None if daily.available else daily_limit_message(),
         daily_resets_at=daily.resets_at,

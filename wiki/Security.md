@@ -23,7 +23,9 @@ RBAC/ABAC applies only where it matters:
 - **LLM call count:** today's call count on the dashboard has its own grant,
   `admin:view_llm_usage`, on the internal `llm_call_usage` resource: admin role
   (RBAC) plus maintenance purpose, internal clearance and a fresh authenticated
-  login (ABAC). Visitors and stale sessions never get it.
+  login (ABAC). Visitors and stale sessions never get it, and the public
+  `/api/session` carries no call counts (only `chatbot_available` and the
+  refill time).
 - **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
   CSRF tokens and password hashing are unchanged. The agent's notes are read
   from the signed-in dashboard's own page, so nothing reaches visitors, and

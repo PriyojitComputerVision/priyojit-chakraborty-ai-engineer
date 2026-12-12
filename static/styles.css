@@ -554,7 +554,6 @@ html.chat-is-open .update-notice { bottom: calc(16px + env(safe-area-inset-botto
 .chat-teaser-open { justify-self: start; display: inline-flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 16px; border: 0; background: var(--accent); color: var(--dark); font: 600 12px var(--sans); cursor: pointer; }
 .chat-teaser-open:hover, .chat-teaser-open:focus-visible { background: var(--accent-strong); outline: none; }
 .freemium-note { display: grid; gap: 6px; padding: 12px; border: 1px dashed rgba(196,210,141,.3); color: #9aa79f; font-size: 11px; }
-.freemium-note .daily-usage { color: var(--ink); font-family: var(--mono); }
 .freemium-note .daily-reset { color: var(--accent); }
 
 @media (max-width: 700px) {

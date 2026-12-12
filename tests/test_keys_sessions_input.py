@@ -208,7 +208,7 @@ def test_session_status_exposes_only_a_hashed_session_id(client: TestClient) -> 
     body = client.get("/api/session").json()
     assert re.fullmatch(r"[0-9a-f]{16}", body["session_id"])
     assert body["idle_timeout_seconds"] == 900
-    assert body["daily_keys"] == 0
+    assert "daily_keys" not in body and "daily_used" not in body  # admin-only
 
 
 def test_agent_runs_carry_hashed_session_metadata_for_tracing() -> None:

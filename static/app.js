@@ -1107,24 +1107,19 @@ function updateCallUsage(status) {
   renderSessionUsage();
   updateInputMeter();
 
-  if (typeof status.daily_limit === "number" && status.daily_limit > 0) {
-    const used = status.daily_limit - status.daily_remaining;
+  // The day's call count is admin-only (admin panel); visitors see only when
+  // the free calls refill.
+  if (status.daily_resets_at) {
+    chatState.resetIso = status.daily_resets_at;
+    chatState.resetLabel = status.daily_resets_label;
+    const ist = status.daily_resets_label.replace(/, .*$/, "");
+    const local = formatLocalReset(status.daily_resets_at);
     setAll(
-      "[data-daily-usage]",
-      `Site-wide today: ${used}/${status.daily_limit} free-model calls used (searches and answers).`,
+      "[data-daily-reset]",
+      visitorIsInIndia || !local
+        ? `Calls refill daily at ${ist}.`
+        : `Calls refill daily at ${ist} (${local} your time).`,
     );
-    if (status.daily_resets_at) {
-      chatState.resetIso = status.daily_resets_at;
-      chatState.resetLabel = status.daily_resets_label;
-      const ist = status.daily_resets_label.replace(/, .*$/, "");
-      const local = formatLocalReset(status.daily_resets_at);
-      setAll(
-        "[data-daily-reset]",
-        visitorIsInIndia || !local
-          ? `Calls refill daily at ${ist}.`
-          : `Calls refill daily at ${ist} (${local} your time).`,
-      );
-    }
   }
   if (status.restarted === "idle" && status.restarted_message && chatState.asked) {
     showSessionNotice(status.restarted_message);

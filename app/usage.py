@@ -4,9 +4,9 @@ The budget is OpenRouter's own: each configured key may make a fixed number of
 free-model requests per UTC day (50), and chat completions and embeddings both
 count. With three keys that is 150 requests a day, capped further by
 OPENROUTER_DAILY_MAX_CALLS. The key pool (app.key_pool) counts every request as
-it is sent and reconciles with OpenRouter's figures, so the counter visitors see
-moves with real usage, not just with questions asked. The counts are stored in
-PostgreSQL per UTC day (app.usage_store), so deployments don't reset them, and
+it is sent and reconciles with OpenRouter's figures, so the count on the admin
+panel (admin-only) moves with real usage, not just with questions asked. The
+counts are stored in PostgreSQL per UTC day (app.usage_store), so deployments don't reset them, and
 the next day starts from zero at 00:00 UTC.
 
 Two signals shut the chatbot down until OpenRouter's reset at 00:00 UTC
