@@ -111,7 +111,7 @@ assistant questions that it answers with page-level citations.
   light), Stella the font stylist, Tilly the visitor counter (how many people have visited, counted since
   12 Dec 2026), Felix and Fern the feedback agents (a male and a female voice; they look after
   the thumbs up and down under every answer and ask what went wrong after a thumbs down), and Bruno the bouncer and security agent; each explains their job in their own
-  voice, one by one or all in turn. With the chat open the door stands ajar; a
+  voice, one by one or all in turn. Every card shows a salary in tokens, by responsibility (the same role pays the same): the manager 100K, the brother and sister resume agents 80K each, Cody 70K, Tessa and Bruno 60K, Officer Signal 50K, Vera 40K, Felix and Fern 35K each, Echo 30K, Percy 25K, Tilly 20K, and Max, Mini and Stella 15K each; Priyojit pays everyone. Each agent says their pay after their job. With the chat open the door stands ajar; a
   knock gets an agent peeping out ("Shh… sorry, we're all busy working on your chat. Could you please not disturb us?"), a Do Not Disturb
   sign, the door eased shut and the bouncer on guard until the chat closes. When
   the day's calls are used up the chat launcher becomes a locked door with the
@@ -123,8 +123,10 @@ assistant questions that it answers with page-level citations.
   waits patiently ("No worries, I'll wait right here"). The agent only sleeps
   when the day's calls are used up. When a session's calls are used up, a tired agent
   asks you to start a new session and hands over to one of ten brother agents.
-  When the day's calls run out, it announces "Work's over for the day!", pulls its
-  bed in and sleeps next to an alarm clock set to the refill time.
+  When the day's calls run out, it says "My work is over and I'm too tired. Can we
+  talk tomorrow, after 5:30 AM IST?", pulls its bed in and sleeps next to an alarm
+  clock set to the refill time; then Bruno the bouncer walks in: "Sorry, they're
+  tired."
 - **Cartoon agent:** a small animated person sits beside every message. The
   visitor asks; the assistant thinks (randomly: hand on chin, reading a book,
   pacing, or as Sherlock Holmes), gets an idea, talks, and smiles at the end. It is
@@ -487,7 +489,7 @@ None of these counts against the session.
 | Limit | Default | What the visitor sees |
 | --- | --- | --- |
 | Questions per session | up to 10, about 20 OpenRouter calls (`SESSION_QUESTION_LIMIT`, `OPENROUTER_REQUESTS_PER_QUESTION=2`), sized when the session starts: `min(10, requests left today / 2)`, at least 1 | "n/10 calls used this session" in the header and the chat. When used up, a tired agent asks you to start a new session and a brother agent takes over. |
-| Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Visitors see only the refill time (IST and their own time); the count is admin-only. When used up: "Work's over for the day!" and the agent goes to bed until the refill. |
+| Site-wide OpenRouter requests per day | 150 (`OPENROUTER_DAILY_MAX_CALLS`; 50 per key, `OPENROUTER_KEY_DAILY_REQUESTS`) | Chat and embedding requests both count. Visitors see only the refill time (IST and their own time); the count is admin-only. When used up, the agent says its work is over and it's too tired, asks to talk tomorrow after 5:30 AM IST and goes to bed; then Bruno the bouncer walks in: "Sorry, they're tired." |
 | Idle session | 15 minutes (`SESSION_IDLE_TIMEOUT_SECONDS`) | The session ends and its context is dropped; the chat says a new session started |
 | No reply with the chat open | 2 minutes (`CHAT_NUDGE_SECONDS`) | The bouncer knocks ("are you still there?"), then the agent on duty waits patiently |
 | Question length | 3 characters to 100 words (`QUESTION_MIN_CHARACTERS`, `QUESTION_MAX_WORDS`, `QUESTION_MAX_CHARACTERS`) | Live counter under the input; Send stays disabled until the question is valid |
