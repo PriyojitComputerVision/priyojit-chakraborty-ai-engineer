@@ -176,8 +176,10 @@ assistant questions that it answers with page-level citations.
 - **Versioned answer cache:** cached answers live under `ANSWER_CACHE_SCOPE`
   (`app/retrieval.py`, now `resume_public:v2`). Bump it whenever the rules that
   shape answers change, so answers cached under the old rules are never served.
-- **Photo and compact header:** Priyojit's photo is the favicon and the top-left
-  logo. The chat's info block is one line ("Every session starts…"); hover or tap
+- **Photo and compact header:** Priyojit's photo is the favicon, the top-left
+  logo, the footer logo, the profile card picture, the chat PDF's corner image
+  and the logo in the link-preview image (`static/og-image.png`); no "PC"
+  monogram is left anywhere. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.
 - **Header always on screen and back to top:** the header stays at the top
   while scrolling (it only turns compact), so its links, Download resume and
