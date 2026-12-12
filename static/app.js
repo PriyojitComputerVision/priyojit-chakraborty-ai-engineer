@@ -1041,11 +1041,35 @@ const INTERNAL_LINKS = new Set(["/api/resume/download"]);
 // only, like every answer link). Other text stays plain.
 const CONTACT_PATTERN = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(\+?\d(?:[ -]?\d){9,14})(?!\d)|((?:https?:\/\/|www\.)[^\s<>()\]]+|(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)\/[^\s<>()\]]*)/gi;
 
+// Link targets are rebuilt from these characters only (each one copied from
+// the constant string, never from the text): a link can't carry a scheme,
+// quotes, spaces or markup that the checks above did not allow.
+const LETTERS_DIGITS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const EMAIL_CHARS = `${LETTERS_DIGITS}.+-_@`;
+const PHONE_CHARS = "+0123456789";
+const URL_CHARS = `${LETTERS_DIGITS}-._~/%?=&#+:@!$,;*'()`;
+
+function fromAllowedChars(value, allowed) {
+  let rebuilt = "";
+  for (const character of String(value)) {
+    const position = allowed.indexOf(character);
+    if (position < 0) return null;
+    rebuilt += allowed.charAt(position);
+  }
+  return rebuilt;
+}
+
 function safeContactUrl(raw) {
   const email = raw.match(/^mailto:([\w.+-]+@[\w-]+(?:\.[\w-]+)+)$/i);
-  if (email) return `mailto:${email[1]}`;
+  if (email) {
+    const address = fromAllowedChars(email[1], EMAIL_CHARS);
+    return address ? `mailto:${address}` : null;
+  }
   const phone = raw.match(/^tel:(\+?[\d -]{10,20})$/i);
-  if (phone) return `tel:${phone[1].replace(/[ -]/g, "")}`;
+  if (phone) {
+    const number = fromAllowedChars(phone[1].replace(/[ -]/g, ""), PHONE_CHARS);
+    return number ? `tel:${number}` : null;
+  }
   return null;
 }
 
@@ -1085,7 +1109,9 @@ function appendTextWithContacts(container, text) {
 }
 
 function safeExternalUrl(raw) {
-  if (INTERNAL_LINKS.has(raw)) return raw;
+  // The same-site path is returned from the constant set, not from `raw`.
+  const internal = [...INTERNAL_LINKS].find((path) => path === raw);
+  if (internal) return internal;
   const contact = safeContactUrl(raw);
   if (contact) return contact;
   let parsed;
@@ -1096,8 +1122,12 @@ function safeExternalUrl(raw) {
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
   const host = parsed.hostname.toLowerCase();
-  if (!TRUSTED_LINK_HOSTS.has(host) && !certificateHosts.has(host)) return null;
-  return `https://${host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  // The host comes from the trusted lists and the rest is copied character by
+  // character from URL_CHARS, so the answer's own text never becomes the link.
+  const trusted = [...TRUSTED_LINK_HOSTS, ...certificateHosts].find((name) => name === host);
+  if (!trusted) return null;
+  const rest = fromAllowedChars(`${parsed.pathname}${parsed.search}${parsed.hash}`, URL_CHARS);
+  return rest === null ? null : `https://${trusted}${rest}`;
 }
 
 // Citation links always point at this site's own page route, rebuilt from the

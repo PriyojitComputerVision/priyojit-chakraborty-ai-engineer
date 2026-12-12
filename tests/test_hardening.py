@@ -188,3 +188,16 @@ def test_thought_process_has_no_cache_miss_step_or_internal_numbers() -> None:
     source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     assert "No cached answer" not in source
     assert "Relevance {decision" not in source and "TTL answer cache" not in source
+
+
+def test_answer_link_targets_are_rebuilt_from_allowed_characters() -> None:
+    """CodeQL js/client-side-unvalidated-url-redirection: answer text from the
+    chat stream must never be assigned to href as-is."""
+    source = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function fromAllowedChars(value, allowed)" in source
+    assert "rebuilt += allowed.charAt(position);" in source
+    assert "return rest === null ? null : `https://${trusted}${rest}`;" in source
+    assert "return `https://${host}${parsed.pathname}" not in source
+    assert "return address ? `mailto:${address}` : null;" in source
+    assert "return number ? `tel:${number}` : null;" in source
+    assert "if (INTERNAL_LINKS.has(raw)) return raw;" not in source
