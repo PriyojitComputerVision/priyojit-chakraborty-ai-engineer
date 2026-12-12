@@ -41,6 +41,7 @@ APP_TABLES = frozenset(
         "openrouter_key_usage",
         "site_visitors",
         "link_clicks",
+        "answer_feedback",
     }
 )
 REQUEST_WRITABLE = frozenset(
@@ -54,6 +55,7 @@ REQUEST_WRITABLE = frozenset(
         "openrouter_key_usage",
         "site_visitors",
         "link_clicks",
+        "answer_feedback",
     }
 )
 DANGEROUS_FUNCTIONS = frozenset(

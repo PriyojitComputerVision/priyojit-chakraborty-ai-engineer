@@ -26,6 +26,16 @@ RBAC/ABAC applies only where it matters:
   login (ABAC). Visitors and stale sessions never get it, and the public
   `/api/session` carries no call counts (only `chatbot_available` and the
   refill time).
+- **Live refresh:** the dashboard's auto-refresh call, `GET /admin/live`, has its
+  own grant, `admin:live_refresh` (admin role + maintenance purpose, internal
+  clearance, a fresh authenticated login), and every section it returns is
+  checked against that section's own policy as well (`admin:read_feedback`,
+  `admin:read_messages`, `admin:manage_certificates`, ...). Answer ratings need
+  `admin:read_feedback`.
+- **Thumbs up / down** is open to every visitor (no policy), but a vote names
+  only an `answer_id` the server issued for that session's answer (6 hours), it
+  is same-origin only, and the stored question and answer come from the server,
+  never from the page.
 - **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
   CSRF tokens and password hashing are unchanged. The agent's notes are read
   from the signed-in dashboard's own page, so nothing reaches visitors, and

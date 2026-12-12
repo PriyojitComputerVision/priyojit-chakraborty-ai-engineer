@@ -24,6 +24,9 @@
 | Fever agent: "couldn't open Priyojit's resume" | Search failed after `TOOL_RETRY_ATTEMPTS` | Check the database (`/api/health`) and server log |
 | Fever agent: "under the weather" | Agent error or dead-lettered question | Server log; `/api/queue` shows `dead_letter.recent` (no question text) |
 | Visitor count stays at 0 or the admin card says "unavailable" | `site_visitors` not created (DB down at startup), or only bots/scripts visited | Restart once the DB is up; open the site in a normal browser (bots are not counted) |
+| LangSmith shows no traces | `LANGSMITH_API_KEY` missing or wrong on Render, or an old `LANGSMITH_PROJECT` points at another project | Check `/api/health`: `tracing` should be `on` and `tracing_project` `resume-production`. `off` means the startup check failed (the log says why, e.g. HTTP 401: wrong key); `not configured` means no key |
+| Thumbs up/down says "This answer can no longer be rated" | The answer is older than 6 hours, the server restarted, or the cookie changed (new session) | Ask again and rate the new answer |
+| **Answer feedback** is empty or "unavailable" | No ratings yet, `answer_feedback` not created (DB down at startup), or `FEEDBACK_MAX_ROWS=0` | Restart once the DB is up; check the setting |
 | Downloads or link clicks stay at 0, or "unavailable" | `link_clicks` not created (DB down at startup), the clicks came from bots, or the same browser clicked the same link again that day | Restart once the DB is up; test in a normal browser; each link counts once per browser, place and day |
 | A download shows up as "Direct link" | No referring page: typed, bookmarked, or opened from an app, email or PDF | Expected. Share links with `?from=` only for the site's own buttons |
 | No LLM call count on the admin card | The admin session lacks `admin:view_llm_usage` (stale login) | Sign out and in again |

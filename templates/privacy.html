@@ -51,8 +51,18 @@
               <td>Lets Priyojit review how the assistant answers and improve it. Only Priyojit
                 can see it, in the password-protected admin panel. Blocked prompts are
                 not stored, and the history is not linked to your name or email.</td>
-              <td>Only the 50 most recent conversations are kept; older ones are
+              <td>Only the 60 most recent conversations are kept; older ones are
                 deleted automatically</td></tr>
+            <tr><td>Answer ratings, only if you press thumbs up or thumbs down: the rating,
+                your comment as you wrote it, your question exactly as you typed it
+                (before anything is removed, and even if it was blocked), the answer, the
+                time, and a one-way hash of the session ID</td>
+              <td>Lets Priyojit see why an answer was rated badly and fix it. A thumbs down
+                needs a short reason. Only Priyojit can see ratings, in the
+                password-protected admin panel. Because the question is kept as typed,
+                don't include card numbers or contact details in a question you rate.</td>
+              <td>Only the 1,000 most recent ratings are kept; older ones are deleted
+                automatically</td></tr>
             <tr><td>Contact form: name, email, message</td>
               <td>So Priyojit can read and reply</td>
               <td>Up to 12 months, then deleted</td></tr>

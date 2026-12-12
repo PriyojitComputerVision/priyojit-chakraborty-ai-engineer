@@ -45,6 +45,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.access_control import LLM_USAGE_RESOURCE, Principal, Resource, is_authorized
+from app.admin_markdown import markdown_html
 from app.assets import asset_url
 from app.certificates import (
     CertificateIn,
@@ -56,6 +57,7 @@ from app.certificates import (
 )
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
+from app.feedback import list_feedback
 from app.link_clicks import RESUME, TARGETS, link_counts
 from app.settings import Settings
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
@@ -419,7 +421,7 @@ def _chat_log_html(payload: dict[str, Any]) -> str:
         items = "".join(
             "<div class='chat-turn'>"
             f"<p class='q'>{escape(turn['question'])}</p>"
-            f"<p class='a'>{escape(turn['answer'])}</p>"
+            f"<div class='a md'>{markdown_html(turn['answer'])}</div>"
             "<div class='chat-meta'>"
             f"<span>{escape(turn['label'])}</span>"
             f"<span class='badge {escape(turn['outcome'].split(':')[0])}'>{escape(turn['outcome'].replace('_', ' '))}</span>"
@@ -447,12 +449,107 @@ def _chats_section(settings: Settings) -> str:
     return (
         "<section class='card' id='chats'>"
         f"<h2>Visitor chats <span class='hint'>· latest {payload['limit']} conversations</span>"
-        " <span class='live' id='chat-live' hidden>● live</span></h2>"
+        " <span class='live' id='chat-live' title='Refreshes on its own' hidden><span class='refresh-icon' aria-hidden='true'>⟳</span> auto-refresh</span></h2>"
         "<p class='hint'>Updates on its own every few seconds. Questions are stored after the input "
         "guardrails (emails, phone numbers and other personal data are already redacted; blocked "
         "prompts are not stored). Sessions are shown as a one-way hash. Older conversations are "
         "deleted automatically.</p>"
-        f"<div class='chat-log' id='chat-log' data-src='/admin/chats'>{_chat_log_html(payload)}</div>"
+        f"<div class='chat-log scroll-box' id='chat-log' data-src='/admin/chats' tabindex='0' "
+        f"aria-label='Visitor chats'>{_chat_log_html(payload)}</div>"
+        "</section>"
+    )
+
+
+FEEDBACK_SHOWN = 100
+
+
+def feedback_payload(settings: Settings) -> dict[str, Any]:
+    """Thumbs up/down votes as plain JSON data: used for the first render and live updates."""
+    limit = min(FEEDBACK_SHOWN, settings.feedback_max_rows)
+    if settings.feedback_max_rows <= 0:
+        return {"status": "off", "limit": 0, "up": 0, "down": 0, "items": []}
+    try:
+        data = list_feedback(settings.database_url, limit)
+    except psycopg.Error:
+        return {"status": "error", "limit": limit, "up": 0, "down": 0, "items": []}
+    return {
+        "status": "ok",
+        "limit": limit,
+        "kept": settings.feedback_max_rows,
+        "up": data["up"],
+        "down": data["down"],
+        "items": [
+            {
+                "label": _ist(item["created_at"]),
+                "session": item["session"],
+                "rating": item["rating"],
+                "comment": item["comment"],
+                "question_raw": item["question_raw"],
+                "question": item["question"],
+                "answer": item["answer"],
+                "outcome": item["outcome"],
+                "blocked": item["blocked"],
+                "block_reasons": item["block_reasons"],
+            }
+            for item in data["items"]
+        ],
+    }
+
+
+def _feedback_item_html(item: dict[str, Any]) -> str:
+    down = item["rating"] == "down"
+    blocked = (
+        "<span class='badge blocked'>blocked by guardrails"
+        + (f": {escape(', '.join(item['block_reasons']))}" if item["block_reasons"] else "")
+        + "</span>"
+        if item["blocked"]
+        else ""
+    )
+    return (
+        f"<article class='fb-item {'down' if down else 'up'}'>"
+        "<div class='chat-meta'>"
+        f"<span class='badge vote {'down' if down else 'up'}'>{'👎 Thumbs down' if down else '👍 Thumbs up'}</span>"
+        f"<span>{escape(item['label'])}</span>{blocked}"
+        f"<span class='badge {escape(item['outcome'].split(':')[0])}'>{escape(item['outcome'].replace('_', ' '))}</span>"
+        f"<span class='hint'>session {escape(item['session'])}</span></div>"
+        + (f"<p class='why'>{escape(item['comment'])}</p>" if item["comment"] else "")
+        + f"<p class='q'>{escape(item['question_raw'])}</p>"
+        + (
+            f"<p class='q-redacted'>{escape(item['question'])}</p>"
+            if item["question"] != item["question_raw"]
+            else ""
+        )
+        + f"<div class='a md'>{markdown_html(item['answer'])}</div></article>"
+    )
+
+
+def _feedback_log_html(payload: dict[str, Any]) -> str:
+    if payload["status"] == "off":
+        return "<p class='hint'>Feedback storage is turned off (FEEDBACK_MAX_ROWS=0).</p>"
+    if payload["status"] == "error":
+        return "<p class='error'>Feedback is unavailable (database error).</p>"
+    if not payload["items"]:
+        return "<p>No ratings yet.</p>"
+    return "".join(_feedback_item_html(item) for item in payload["items"])
+
+
+def _feedback_section(settings: Settings) -> str:
+    payload = feedback_payload(settings)
+    return (
+        "<section class='card' id='feedback' data-refresh>"
+        f"<h2>Answer feedback <span class='hint'>· newest {payload['limit']} ratings</span>"
+        "</h2>"
+        "<p class='fb-totals' id='feedback-totals'>"
+        f"<span class='badge vote up'>👍 {payload['up']:,}</span> "
+        f"<span class='badge vote down'>👎 {payload['down']:,}</span></p>"
+        "<p class='hint'>Thumbs up and down from visitors, collected by Felix and Fern, the "
+        "feedback agents. A thumbs down always comes with the visitor's reason. The question is "
+        "kept exactly as typed, before redaction and before any block (with the redacted "
+        "version under it when they differ), so you can see whether a block was right; the "
+        "comment is kept as written. Ratings are kept apart from the chat history and are not deleted with "
+        "older chats.</p>"
+        f"<div class='feedback-log scroll-box' id='feedback-log' tabindex='0' "
+        f"aria-label='Answer feedback'>{_feedback_log_html(payload)}</div>"
         "</section>"
     )
 
@@ -623,7 +720,7 @@ def _stats_section(settings: Settings, principal: Principal) -> str:
     payload = stats_payload(settings, principal)
     return (
         "<section class='card' id='stats'>"
-        "<h2>Today at a glance <span class='live' id='stats-live' hidden>● live</span></h2>"
+        "<h2>Today at a glance <span class='live' id='stats-live' title='Refreshes on its own' hidden><span class='refresh-icon' aria-hidden='true'>⟳</span> auto-refresh</span></h2>"
         f"<div class='stats' id='stats-body' data-src='/admin/stats'>{_stats_html(payload)}</div>"
         "<p class='hint legend'><span class='light green'></span> under 50% of the day's limit "
         "<span class='light yellow'></span> 50–80% <span class='light red'></span> over 80% or paused. "
@@ -644,11 +741,9 @@ AGENT_WELCOME = (
 AGENT_BACK = "Admin agent at the desk. Click any section and I'll pull out my notes on it."
 
 
-def _dashboard(request: Request, settings: Settings, principal: Principal) -> HTMLResponse:
+def _resume_section(settings: Settings, csrf: str) -> str:
     from app.index_sync import read_index_status
 
-    csrf = escape(_csrf_token(request))
-    welcome = bool(request.session.pop("admin_welcome", False))
     try:
         index = read_index_status(settings)
         # Not about age: "current" means the search index was built from exactly
@@ -677,7 +772,20 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
         update_line = f"Last update finished {_format_time(state.finished_at)} ({state.chunks} chunks)."
     else:
         update_line = "No uploads in this run."
+    return (
+        "<section class='card' id='resume' data-refresh><h2>Resume</h2>"
+        f"<p>Current file: {escape(settings.resume_pdf_path.name)}</p>"
+        f"<p>Index: {escape(index_line)}</p><p>Update: {update_line}</p>"
+        "<form method='post' action='/admin/resume' enctype='multipart/form-data'>"
+        f"<input type='hidden' name='csrf' value='{csrf}'>"
+        "<label>Upload a new resume PDF<input type='file' name='file' accept='application/pdf,.pdf' required></label>"
+        "<button type='submit'>Replace resume and re-index</button></form>"
+        "<p class='hint'>Visitors see a “new resume coming soon” page until re-indexing finishes "
+        "(usually under a minute; the embedding model's daily free quota applies).</p></section>"
+    )
 
+
+def _messages_section(settings: Settings, principal: Principal) -> str:
     messages_html = "<p>No messages yet.</p>"
     if is_authorized(principal, "admin:read_messages", ADMIN_RESOURCE):
         try:
@@ -697,9 +805,35 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
                 for item in messages
             )
             messages_html = (
+                "<div class='scroll-box table-scroll' tabindex='0' aria-label='Contact messages'>"
                 "<table><thead><tr><th>Received</th><th>Name</th><th>Email</th>"
-                f"<th>Message</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table>"
+                f"<th>Message</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div>"
             )
+    return f"<section class='card' id='messages' data-refresh><h2>Contact messages</h2>{messages_html}</section>"
+
+
+def live_sections(settings: Settings, principal: Principal, csrf: str) -> dict[str, str]:
+    """The dashboard sections that refresh on their own, by element id.
+
+    Each one is included only if its own admin policy (RBAC + ABAC) allows it, so
+    the live-refresh call (GET /admin/live) never returns more than the dashboard."""
+    sections: dict[str, str] = {}
+    if is_authorized(principal, "admin:view_dashboard", ADMIN_RESOURCE):
+        sections["resume"] = _resume_section(settings, csrf)
+        sections["messages"] = _messages_section(settings, principal)
+    if is_authorized(principal, "admin:read_feedback", ADMIN_RESOURCE):
+        sections["feedback"] = _feedback_section(settings)
+    if is_authorized(principal, "admin:manage_certificates", ADMIN_RESOURCE):
+        sections["certificates"] = (
+            f"<div id='certificates' data-refresh>{_certificates_section(settings, csrf)}</div>"
+        )
+    return sections
+
+
+def _dashboard(request: Request, settings: Settings, principal: Principal) -> HTMLResponse:
+    csrf = escape(_csrf_token(request))
+    welcome = bool(request.session.pop("admin_welcome", False))
+    sections = live_sections(settings, principal, csrf)
 
     return _page(
         "Admin",
@@ -712,26 +846,13 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
             [("manager", AGENT_WELCOME if welcome else AGENT_BACK)],
             welcome=welcome,
         )
-        + "<section class='card' id='resume'><h2>Resume</h2>"
-        f"<p>Current file: {escape(settings.resume_pdf_path.name)}</p>"
-        f"<p>Index: {escape(index_line)}</p><p>Update: {update_line}</p>"
-        "<form method='post' action='/admin/resume' enctype='multipart/form-data'>"
-        f"<input type='hidden' name='csrf' value='{csrf}'>"
-        "<label>Upload a new resume PDF<input type='file' name='file' accept='application/pdf,.pdf' required></label>"
-        "<button type='submit'>Replace resume and re-index</button></form>"
-        "<p class='hint'>Visitors see a “new resume coming soon” page until re-indexing finishes "
-        "(usually under a minute; the embedding model's daily free quota applies).</p></section>"
-        f"<section class='card' id='messages'><h2>Contact messages</h2>{messages_html}</section>"
+        + "".join(sections.get(key, "") for key in ("resume", "messages", "feedback"))
         + (
             _chats_section(settings)
             if is_authorized(principal, "admin:read_chats", ADMIN_RESOURCE)
             else ""
         )
-        + (
-            f"<div id='certificates'>{_certificates_section(settings, csrf)}</div>"
-            if is_authorized(principal, "admin:manage_certificates", ADMIN_RESOURCE)
-            else ""
-        ),
+        + sections.get("certificates", ""),
         script=True,
     )
 
@@ -901,6 +1022,24 @@ def admin_chats(request: Request, settings: SettingsDep) -> JSONResponse:
     return JSONResponse(chat_payload(settings), headers={"Cache-Control": "no-store"})
 
 
+@router.get("/admin/live", include_in_schema=False)
+def admin_live(request: Request, settings: SettingsDep) -> JSONResponse:
+    """Live refresh for the dashboard (polled by static/admin.js): answer feedback,
+    contact messages, resume status and certificates, as HTML by section id.
+
+    RBAC + ABAC: needs the admin:live_refresh grant (admin role, maintenance
+    purpose, internal clearance, a real login under 8 hours old), and each
+    section is included only if its own read policy allows it too."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    principal = _require_admin(request, "admin:live_refresh")
+    csrf = escape(_csrf_token(request))
+    return JSONResponse(
+        {"sections": live_sections(settings, principal, csrf)},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.get("/admin/stats", include_in_schema=False)
 def admin_stats(request: Request, settings: SettingsDep) -> JSONResponse:
     """Today's calls and the visitor counts (polled by static/admin.js)."""
@@ -961,10 +1100,10 @@ def _certificates_section(settings: Settings, csrf: str) -> str:
         f"<h3>Extracted from the PDF, awaiting review ({len(pending)})</h3>"
         "<p class='hint'>Extraction output is never published until you approve it. "
         "Check the name, issuer, and URL first.</p>"
-        f"{pending_html}"
+        f"<div class='scroll-box'>{pending_html}</div>"
         f"<form method='post' action='/admin/certificates/extract'><input type='hidden' name='csrf' value='{csrf}'>"
         "<button type='submit' class='quiet'>Re-scan current PDF for certificates</button></form>"
-        f"<h3>Published ({len(approved)})</h3><ul class='cert-admin'>{approved_html}</ul>"
+        f"<h3>Published ({len(approved)})</h3><ul class='cert-admin scroll-box'>{approved_html}</ul>"
         "<h3>Add a certificate</h3>"
         f"<form method='post' action='/admin/certificates'>{fields()}"
         "<button type='submit'>Add and publish</button></form></section>"

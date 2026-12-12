@@ -11,7 +11,8 @@ what the code collects, so the two can be kept in step.
 | Resume downloads and profile link clicks (the link: resume PDF, LinkedIn, GitHub, email or phone; where it was clicked, e.g. "Header", "Chat answer", or the referring site's name such as linkedin.com; the day and time; bots not counted) | Admin panel: how often the resume is downloaded and the profile links are used, on the website and in the chatbot | Neon Postgres (`link_clicks`) | Kept for the all-time totals | — |
 | Conversation | Follow-up questions | Server memory only | Until restart; max 200 sessions (LRU) | `MAX_CONVERSATION_SESSIONS` |
 | Redacted question + answer | Semantic cache | Neon Postgres | 72 h | `SEMANTIC_CACHE_TTL_HOURS` |
-| Chat history (redacted question, answer, outcome, cited pages, time, hashed session ID; blocked prompts replaced by a placeholder) | Admin review of answer quality (admin panel, live view) | Neon Postgres | Latest 50 conversations | `CHAT_LOG_MAX_CONVERSATIONS` (0 = off) |
+| Chat history (redacted question, answer, outcome, cited pages, time, hashed session ID; blocked prompts replaced by a placeholder) | Admin review of answer quality (admin panel, live view) | Neon Postgres | Latest 60 conversations | `CHAT_LOG_MAX_CONVERSATIONS` (0 = off) |
+| Answer feedback, only when a visitor presses 👍 or 👎 (the rating; the visitor's comment as written; the question **as typed, not redacted**, even if it was blocked, plus its redacted version; the answer; outcome; block reasons; time; hashed session ID) | Admin review of why an answer was rated badly (admin panel, live view) | Neon Postgres (`answer_feedback`) | Newest 1000 ratings | `FEEDBACK_MAX_ROWS` (0 = off) |
 | Exact-repeat answers, query embeddings | In-process caches | Server memory | 1 h / 24 h | `ANSWER_CACHE_TTL_SECONDS`, `EMBEDDING_CACHE_TTL_SECONDS` |
 | Contact form (name, email, message) | Reply to the visitor | Neon Postgres (+ optional SMTP email) | 365 days | `CONTACT_RETENTION_DAYS` |
 | Audit events (action, outcome, hashed session ID; never question or answer text) | Security, abuse prevention, drift metrics | Neon Postgres | 180 days | `AUDIT_RETENTION_DAYS` |
@@ -28,6 +29,11 @@ the model, or cached. Email addresses and phone numbers are kept as typed (in
 questions and answers): visitors share their own on purpose, and the assistant
 gives Priyojit's contact details from his resume. Do not type contact details
 you do not want stored with the question.
+
+**Feedback is the exception:** when a visitor rates an answer, the question is
+stored exactly as typed, before redaction (card numbers included), with the
+comment as written, so the admin can see why an answer was rated badly. Only
+the admin can read it, and only the newest `FEEDBACK_MAX_ROWS` ratings are kept.
 
 **Not used:** analytics services, advertising, tracking pixels, third-party cookies.
 The visitor count and the download and link-click counts are first-party: no IP

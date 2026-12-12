@@ -83,7 +83,9 @@ class Settings(BaseSettings):
     # Contact form: stored in PostgreSQL; emailed to CONTACT_NOTIFY_TO when SMTP is set.
     contact_retention_days: int = Field(default=365, gt=0)
     # Admin chat history: only the newest N visitor conversations are kept (0 = off).
-    chat_log_max_conversations: int = Field(default=50, ge=0, le=500)
+    chat_log_max_conversations: int = Field(default=60, ge=0, le=500)
+    # Newest thumbs up/down votes kept (app.feedback); not pruned with the chats.
+    feedback_max_rows: int = Field(default=1000, ge=0, le=20000)
     contact_notify_to: str = ""
     smtp_host: str = ""
     smtp_port: int = Field(default=587, gt=0)

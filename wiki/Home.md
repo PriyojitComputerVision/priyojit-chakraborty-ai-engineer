@@ -32,10 +32,10 @@ citations.
 - **Assistant:** an animated cartoon agent (male or female) that thinks, talks,
   reads answers aloud, splits multi-part questions, and is started by a traffic
   policeman "agent harness". A postman delivers queued questions, a fever shows
-  failures, and an "agent family" door introduces the whole team (15 members: Priyojit,
+  failures, and an "agent family" door introduces the whole team (17 members: Priyojit,
   the Admin agent as manager below him, then the rest, including Tilly the
   visitor counter, who reports how many people have visited; the same count is
-  shown under the hero and in the footer),
+  shown under the hero and in the footer; and Felix and Fern, the feedback agents),
   with a bouncer guarding it while the chat is busy or closed for the day.
 - **Voice input:** a mic button in the chat (English only; Chrome, Edge and
   Safari) using the browser's own speech recognition. Echo, the news reporter,
