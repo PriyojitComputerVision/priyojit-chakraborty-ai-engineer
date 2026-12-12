@@ -145,3 +145,55 @@ def test_empty_conversation_has_a_helpful_summary() -> None:
 
     assert "haven't discussed any resume questions" in summary
     assert sources == []
+
+
+@pytest.mark.parametrize(
+    ("typed", "expanded"),
+    [
+        ("summarize his exp", "summarize his experience"),
+        ("Summarize his EXP?", "Summarize his experience?"),
+        ("how many yrs of exp", "how many years of experience"),
+        ("his yoe", "his years of experience"),
+        ("edu and certs pls", "education and certifications please"),
+        ("expert in python", "expert in python"),  # whole words only
+        ("export the projector data", "export the projector data"),
+    ],
+)
+def test_short_forms_are_spelled_out(typed: str, expanded: str) -> None:
+    from app.conversation import expand_short_forms
+
+    assert expand_short_forms(typed) == expanded
+
+
+def test_summarize_his_exp_is_a_resume_summary() -> None:
+    question, social = prepare_conversational_message("summarize his exp")
+    assert social is None
+    assert question == "summarize his experience"
+    assert is_resume_summary_request(question) and is_resume_overview_request(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "give me his contact details",
+        "contact details",
+        "How can I reach him?",
+        "what is his email id",
+        "his phone number?",
+        "mobile no",
+        "linkedin",
+        "does he have github",
+        "how do I get in touch with Priyojit",
+    ],
+)
+def test_contact_requests_are_resume_questions(question: str) -> None:
+    from app.conversation import is_contact_request
+
+    assert is_contact_request(question)
+
+
+@pytest.mark.parametrize("question", ["what is the weather", "write me a poem", "is he married"])
+def test_unrelated_questions_are_not_contact_requests(question: str) -> None:
+    from app.conversation import is_contact_request
+
+    assert not is_contact_request(question)

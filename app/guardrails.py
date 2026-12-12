@@ -299,6 +299,26 @@ def redact_sensitive_text(text: str) -> str:
     return _redact(text)[0]
 
 
+# Priyojit's only LinkedIn profile. The resume's text has a shortened form
+# (the model wrote "linkedin.com/priyojit"), so every LinkedIn address in an
+# answer is replaced with this one, strictly.
+LINKEDIN_URL = "https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/"
+_LINKEDIN_ADDRESS = re.compile(
+    r"(?:https?://)?(?:[\w-]+\.)?linkedin\.com(?:/[^\s)\]>\"'<]*)?", re.IGNORECASE
+)
+
+
+def canonical_linkedin(text: str) -> str:
+    """Every LinkedIn address in `text` becomes LINKEDIN_URL."""
+
+    def replace(match: re.Match[str]) -> str:
+        address = match.group(0)
+        trailing = re.search(r"[.,;:!?]+$", address)
+        return LINKEDIN_URL + (trailing.group(0) if trailing else "")
+
+    return _LINKEDIN_ADDRESS.sub(replace, text)
+
+
 def detect_jailbreak(text: str) -> list[str]:
     return [name for name, pattern in _JAILBREAK_PATTERNS if pattern.search(text)]
 
@@ -447,4 +467,4 @@ def enforce_resume_citations(
         }
         for source_id in cited_ids
     ]
-    return redact_sensitive_text(answer), answer_sources
+    return canonical_linkedin(redact_sensitive_text(answer)), answer_sources

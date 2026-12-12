@@ -427,7 +427,45 @@ def english_only_response(question: str) -> str | None:
     return ENGLISH_ONLY_ANSWER if foreign >= 2 and foreign > 2 * english else None
 
 
+# Short forms visitors type. Spelled out before the relevance check and the
+# search: the keyword search needs every word to match ("exp" never matches
+# "experience") and short forms embed poorly, so "summarize his exp" was
+# refused as out of scope. Whole words only, any case.
+_SHORT_FORMS = {
+    "exp": "experience",
+    "exps": "experiences",
+    "expr": "experience",
+    "yoe": "years of experience",
+    "yrs": "years",
+    "yr": "year",
+    "edu": "education",
+    "educ": "education",
+    "qual": "qualification",
+    "quals": "qualifications",
+    "cert": "certification",
+    "certs": "certifications",
+    "certi": "certification",
+    "proj": "project",
+    "projs": "projects",
+    "mgmt": "management",
+    "mgr": "manager",
+    "abt": "about",
+    "pls": "please",
+    "plz": "please",
+}
+_SHORT_FORM_PATTERN = re.compile(
+    r"\b(" + "|".join(sorted(map(re.escape, _SHORT_FORMS), key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def expand_short_forms(question: str) -> str:
+    """"summarize his exp" -> "summarize his experience"."""
+    return _SHORT_FORM_PATTERN.sub(lambda match: _SHORT_FORMS[match.group(1).lower()], question)
+
+
 def prepare_conversational_message(question: str) -> tuple[str, str | None]:
+    question = expand_short_forms(question)
     cleaned_question = _GREETING_PREFIX.sub("", question, count=1).strip()
     lookup_text = cleaned_question or question
     response = (
@@ -447,6 +485,21 @@ def is_conversation_summary_request(question: str) -> bool:
 
 def is_resume_summary_request(question: str) -> bool:
     return bool(_RESUME_SUMMARY_REQUEST.fullmatch(normalize_question(question)))
+
+
+# "Give me his contact details", "how can I reach him?", "his email id",
+# "phone number?", "linkedin". His email, phone, LinkedIn and GitHub are on the
+# resume, so these are resume questions even when no resume word matches.
+_CONTACT_REQUEST = re.compile(
+    r"\b(contact(s|ed|ing)?( (details?|info(rmation)?|number|no))?|"
+    r"get in touch|reach (out|him|priyojit|you)|connect with (him|priyojit|you)|"
+    r"e ?mail( (id|address))?|mail id|phone( (number|no))?|mobile( (number|no))?|"
+    r"cell( number)?|whats ?app|call (him|priyojit|you)|linked ?in|git ?hub)\b"
+)
+
+
+def is_contact_request(question: str) -> bool:
+    return bool(_CONTACT_REQUEST.search(normalize_question(question)))
 
 
 def is_resume_overview_request(question: str) -> bool:

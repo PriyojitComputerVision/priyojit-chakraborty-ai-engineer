@@ -66,7 +66,20 @@ and personal details never make it into the summary.
   overlapping ones joined into one highlight), scrolled to the one clicked.
   `[S1][S2]` back to back is one link.
 - **Contact details:** emails and phone numbers are never redacted; asked how to
-  reach Priyojit, the assistant gives the details on his resume in full. In the
+  reach Priyojit, the assistant gives the details on his resume in full.
+  Contact questions ("give me his contact details", "his email id", "phone
+  number?", "linkedin") always pass the scope check, even when no resume word
+  matches. Any LinkedIn address in an answer is replaced with his real profile,
+  `https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/`
+  (`canonical_linkedin` in `app/guardrails.py`); the cited passage keeps the
+  resume's own text so the highlight still matches.
+- **Short forms:** "exp", "yrs", "yoe", "edu", "certs", "proj", "mgmt", "pls"
+  and similar are spelled out before the scope check and the search, so
+  "summarize his exp" is answered as a resume summary.
+- **Answer cache version:** cached answers are stored under a versioned scope
+  (`ANSWER_CACHE_SCOPE` in `app/retrieval.py`, now `resume_public:v2`). Bump it
+  when the rules that shape answers change; answers cached under the old rules
+  are then never served (they expire within 72 hours). In the
   chat, the copied answer and the PDF they are links: an email opens the mail
   app (`mailto:`), a phone number dials (`tel:`), and a LinkedIn or GitHub
   address opens the profile. Citation ↗ links stay in the chat.

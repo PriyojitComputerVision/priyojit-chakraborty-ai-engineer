@@ -161,6 +161,15 @@ assistant questions that it answers with page-level citations.
   (`tel:`) and LinkedIn/GitHub addresses in answers are links in the chat, the
   copied text and the PDF. The voice reads emails and phone numbers naturally,
   pauses between bullets, and never reads out web addresses.
+- **Contact questions and short forms:** "give me his contact details", "his
+  email id" or "linkedin" always pass the scope check, and "exp", "yrs",
+  "yoe", "edu", "certs", "proj" and similar are spelled out first, so
+  "summarize his exp" gets a resume summary instead of a refusal. Any LinkedIn
+  address in an answer is replaced with his real profile,
+  `https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/`.
+- **Versioned answer cache:** cached answers live under `ANSWER_CACHE_SCOPE`
+  (`app/retrieval.py`, now `resume_public:v2`). Bump it whenever the rules that
+  shape answers change, so answers cached under the old rules are never served.
 - **Photo and compact header:** Priyojit's photo is the favicon and the top-left
   logo. The chat's info block is one line ("Every session starts…"); hover or tap
   shows the rest, including the models.

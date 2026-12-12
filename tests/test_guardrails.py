@@ -98,3 +98,31 @@ def test_citations_carry_the_passage_text_for_the_viewer() -> None:
     _answer, sources = enforce_resume_citations("He studied at VIT [S1].", [tool_result])
 
     assert sources[0]["quote"] == "M.Tech Embedded Systems Vellore Institute of Technology"
+
+
+CANONICAL = "https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/"
+
+
+def test_every_linkedin_address_becomes_the_real_profile() -> None:
+    from app.guardrails import canonical_linkedin
+
+    for written in (
+        "linkedin.com/priyojit",
+        "www.linkedin.com/in/priyojit",
+        "https://linkedin.com/in/someone-else/",
+        "https://in.linkedin.com/in/priyojit-chakraborty",
+        CANONICAL,
+    ):
+        assert canonical_linkedin(f"LinkedIn: {written}.") == f"LinkedIn: {CANONICAL}."
+    markdown = canonical_linkedin("[linkedin.com/priyojit](https://linkedin.com/priyojit)")
+    assert markdown == f"[{CANONICAL}]({CANONICAL})"
+    assert canonical_linkedin("He uses LinkedIn Learning.") == "He uses LinkedIn Learning."
+
+
+def test_answers_get_the_real_linkedin_but_quotes_keep_the_resume_text() -> None:
+    answer, sources = enforce_resume_citations(
+        "LinkedIn: linkedin.com/priyojit [S1].",
+        ["[S1] [Resume page 1]\n<resume_passage>\nlinkedin.com/priyojit\n</resume_passage>"],
+    )
+    assert CANONICAL in answer and "linkedin.com/priyojit " not in answer
+    assert sources[0]["quote"] == "linkedin.com/priyojit"  # still matches the PDF for highlighting
