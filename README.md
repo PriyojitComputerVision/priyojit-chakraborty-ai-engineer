@@ -891,10 +891,17 @@ How it fits the platform:
 - **Region:** Ohio, the same AWS region as the Neon database and storage
   (`us-east-2`).
 - **Free plan:** the service would sleep after 15 minutes idle, and the next
-  visit would take ~30–60 s. The workflow
-  [`keep-awake.yml`](./.github/workflows/keep-awake.yml) pings `/api/health`
-  every 5 minutes to prevent that. Set the repository variable `RENDER_URL`
-  (Settings → Secrets and variables → Actions → Variables) to enable it. One
+  visit would take ~50 s. The app keeps itself awake: while it runs it pings
+  its own public URL (`RENDER_EXTERNAL_URL`, set by Render) at `/api/health`
+  every 10 minutes (`KEEP_AWAKE_INTERVAL_SECONDS`, `app/keep_awake.py`), going
+  out and back in through Render's proxy so it counts as traffic. The workflow
+  [`keep-awake.yml`](./.github/workflows/keep-awake.yml) pings every 5 minutes
+  as a backup (GitHub often delays or drops scheduled runs, so it cannot be
+  relied on alone; set the repository variable `RENDER_URL` under Settings →
+  Secrets and variables → Actions → Variables to enable it). Neither ping
+  touches the database or the LLM, and pings don't add memory: measured locally,
+  the process stayed at 204.5 MB across 10,000 `/api/health` pings (about 70
+  days of self-pings), far below the 420 MB load-shedding limit. One
   always-on service uses ~744 of Render's 750 free hours a month. In-memory
   conversations still reset on deploys; contact messages, the index, caches and
   the daily counter live in Neon and survive.

@@ -1,7 +1,10 @@
 name: Keep Render awake
 
 # Render's free plan sleeps after 15 minutes without traffic; the next visitor
-# then waits 30-60 s. Pinging /api/health every 5 minutes keeps it awake.
+# then waits ~50 s. The app keeps itself awake (app/keep_awake.py pings its own
+# public URL every 10 minutes); this workflow is the backup that wakes it if it
+# ever does sleep. GitHub often delays or drops scheduled runs, so it is not
+# relied on alone. Pinging /api/health every 5 minutes keeps it awake.
 # /api/health touches neither the database nor the LLM, so pings cost nothing
 # against the daily budget. One always-on free service uses ~744 of Render's
 # 750 free instance hours a month.

@@ -152,6 +152,7 @@ from app.guardrails import (
     word_count,
 )
 from app.index_sync import ensure_index_current
+from app.keep_awake import start_keep_awake
 from app.key_pool import enable_persistence as enable_key_usage_persistence
 from app.key_pool import flush_all as flush_key_usage
 from app.link_clicks import (
@@ -359,7 +360,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # opens immediately (Render health checks); see _startup_maintenance.
     start_index_sync()
     start_tracing_check()  # background; tracing turns itself off if LangSmith fails
+    # Render's free plan sleeps after 15 idle minutes: ping our own URL meanwhile.
+    awake = start_keep_awake(
+        session_settings.keep_awake_enabled, session_settings.keep_awake_interval_seconds
+    )
     yield
+    if awake is not None:
+        awake.cancel()
     # Deploys stop the old instance: store the last few requests' counts first.
     await run_in_threadpool(flush_key_usage)
 
