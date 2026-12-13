@@ -268,12 +268,16 @@ Upload a PDF (max 10 MB, text-based, not encrypted). The app:
 Certificates are extracted from the resume's CERTIFICATIONS section as validated
 Pydantic v2 models and stored as **pending**. They appear on the site only after
 you approve them. You can also add a certificate by URL, which publishes it
-straight away. Icons come from the certificate site's favicon through an
-SSRF-safe proxy, with a letter badge as the fallback.
+straight away. Each icon is the logo of what the certificate is, found from its
+name, then its issuer: Gemini, Claude, OpenAI, Oracle, Microsoft, Databricks,
+Google, Springer and others (`_BRAND_ICONS` in `app/certificates.py`). Only an
+unknown issuer falls back to the link's own favicon. Icons come through an
+SSRF-safe proxy, with a letter badge as the last fallback.
 
 On the site, approved certificates are shown as cards: the icon, the name, the
 issuer and a link to verify it with the issuer. Above them, Vera, the certificate
 agent, explains the flow to visitors: she reads the certifications in the resume
-and sends each new one for your review, and only approved ones appear. The icon
-comes from the certificate's URL, so a certificate hosted on Credly shows
-Credly's icon; edit the URL in the admin panel to change it.
+and sends each new one for your review, and only approved ones appear. A
+certificate hosted on a badge site (Credly, credential.net, Oracle's badge
+viewer) still shows its brand's logo, for example Gemini, Claude or OpenAI, not
+the badge site's icon. For a brand not in the list, add a line to `_BRAND_ICONS`.

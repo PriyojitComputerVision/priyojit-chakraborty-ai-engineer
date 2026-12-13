@@ -15,12 +15,14 @@ flowchart TD
         GIT["Pull request merged into main<br/>(direct pushes blocked)"] --> CI["GitHub Actions CI<br/>ruff · bandit · pytest<br/>admin eval · Docker smoke"]
         CI -- "green" --> CD["GitHub Actions CD<br/>Render deploy hook (ref = sha)<br/>wait for /api/health commit"]
         CD --> RENDER_BUILD["Render builds Dockerfile"]
+        WAKE_GH["keep-awake.yml<br/>backup ping every 5 min"]
     end
 
     %% ---------- Edge ----------
     V(["Visitor browser"]) -- "HTTPS / WSS" --> EDGE
     A(["Admin browser"]) -- "HTTPS" --> EDGE
     RENDER_BUILD -.-> EDGE
+    WAKE_GH -. "/api/health" .-> EDGE
 
     subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
         EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
@@ -29,8 +31,10 @@ flowchart TD
         EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]
         EDGE --> ADMIN["/admin<br/>RBAC/ABAC · CSRF<br/>Admin agent · Bruno"]
         EDGE --> WS["/api/chat/stream"]
+        EDGE --> CERTS["/api/certificates · icons<br/>brand logo by name/issuer<br/>(Gemini, Claude, OpenAI…)<br/>SSRF-safe proxy"]
+        WAKE["Keep-awake task<br/>pings its own public URL<br/>every 10 min (Render sleeps at 15)"] -. "/api/health" .-> EDGE
 
-        WS --> GATE{"Updating? Daily limit?<br/>Overloaded? Session used up?"}
+        WS --> GATE{"Updating? Daily calls left?<br/>(150/150: not even one)<br/>Overloaded? Session used up?"}
         GATE -- "blocked" --> MSG["Friendly message<br/>(not counted)"]
         GATE -- "ok" --> PRE["Pre-guardrails<br/>redact PII/cards · block jailbreak & SQLi"]
         PRE --> Q[["FIFO queue chat.requests (postman)<br/>per-session order · offsets · backpressure<br/>dead letters after 2 tries / 5 min"]]
@@ -56,7 +60,7 @@ flowchart TD
 
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
-        OR["OpenRouter<br/>LLM + embeddings · 3-key pool"]
+        OR["OpenRouter<br/>LLM + embeddings · 3-key pool<br/>50/day and 20/min per key<br/>(requests wait for a free slot)"]
         PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
@@ -69,6 +73,7 @@ flowchart TD
     PDF -.-> PG
     GLANCE -.-> PG
     REVIEW -.-> PG
+    CERTS -.-> PG
     UPLOAD -.-> S3
     UPLOAD -.-> PG
     PDF -.-> S3
