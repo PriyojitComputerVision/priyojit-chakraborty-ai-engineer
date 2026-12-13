@@ -90,7 +90,7 @@ flowchart TD
 | `app/agent.py` | Async LangChain agent and `search_resume` tool; middleware: summarization (20k tokens, keep 10, resume-only prompt), PII, call limits, model retries |
 | `app/resilience.py` | Which errors are transient; tenacity retry policies; `ModelRetryMiddleware` |
 | `app/call_tally.py` | Counts each answer's LLM requests by kind (embedding, model, summary, revision, retry, key switch) |
-| `app/key_pool.py` | Three OpenRouter keys: picks the one with most left, rotates on 429, persists counts |
+| `app/key_pool.py` | Three OpenRouter keys: picks the one with most left, keeps each under 20 requests a minute (requests wait for a free slot), rotates on 429, persists counts |
 | `app/usage_store.py` | `openrouter_key_usage` table: requests per key per UTC day |
 | `app/retrieval.py` | Hybrid search (pgvector cosine + full text, RRF, top 8 passages), semantic cache |
 | `app/index_sync.py` | Chunking (1,200 characters, 200 overlap) and re-indexing on a resume upload, or at startup only when the index is empty |

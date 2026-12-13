@@ -33,6 +33,7 @@
 | "But you were answering", "that's wrong" | An apology and three example questions, no search |
 | Not in English (Hindi, Bengali, Arabic, Chinese script; or Spanish, French, German, Portuguese, Italian, Hinglish words) | "I can respond in English only. Please ask your question in English…" The page shows this under the input and won't send; the server checks again before the agent. No model call, no question used |
 | A draft that fails the citation check | Sent back to the agent with the exact problem; rewritten once (`AGENT_MAX_ITERATIONS=2`), else "I can't verify that…" |
+| All three keys at 20 requests in the last minute | Nothing fails: the next request waits for the first free slot (at most 90 s) and the queue answers in order, a little later; the thought process says how long it waited |
 | All three keys rate-limited (429) | Each key is tried in turn first; then "I'm a little swamped right now…", retry in 60 s, not counted |
 | Resume search fails after retries | "Sorry, I couldn't open Priyojit's resume just now…", fever agent, retry in 15 s, not counted |
 | The agent fails, or the question is dead-lettered | "Sorry, I'm feeling a bit under the weather…", fever agent, retry in 30 s, not counted |

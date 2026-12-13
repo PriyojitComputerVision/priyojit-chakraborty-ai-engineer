@@ -63,8 +63,20 @@ def restore(tally: dict[str, int] | None, phase_name: str | None) -> None:
     _phase.set(phase_name)
 
 
+WAIT_KEY = "_waited_ms"  # time spent waiting for a free key; not a request
+
+
+def record_wait(seconds: float) -> None:
+    """Time this answer waited because every key was at its per-minute limit."""
+    tally = _tally.get()
+    if tally is None:
+        return
+    with _lock:
+        tally[WAIT_KEY] = tally.get(WAIT_KEY, 0) + round(seconds * 1000)
+
+
 def total(tally: dict[str, int]) -> int:
-    return sum(tally.values())
+    return sum(value for kind, value in tally.items() if kind != WAIT_KEY)
 
 
 def describe(tally: dict[str, int]) -> str:
@@ -79,4 +91,11 @@ def describe(tally: dict[str, int]) -> str:
         if value:
             parts.append(f"{value} {one if value == 1 else many}")
     noun = "request" if count == 1 else "requests"
-    return f"This answer used {count} free-model {noun}: {', '.join(parts)}."
+    text = f"This answer used {count} free-model {noun}: {', '.join(parts)}."
+    waited = round(tally.get(WAIT_KEY, 0) / 1000)
+    if waited:
+        text += (
+            f" It waited {waited}s for a free key, as each key allows only so many"
+            " requests a minute."
+        )
+    return text

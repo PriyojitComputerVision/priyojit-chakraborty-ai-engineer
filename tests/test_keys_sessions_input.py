@@ -777,3 +777,76 @@ def test_repeated_messages_in_agent_updates_show_one_search_step() -> None:
     ):
         steps += main_module._agent_update_steps(payload, seen)
     assert [stage for stage, _ in steps] == ["search", "evidence"]
+
+
+# --- per-minute limit per key ---------------------------------------------------
+
+
+def test_each_key_stays_under_its_per_minute_limit_and_requests_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import call_tally
+
+    clock = [1000.0]
+    monkeypatch.setattr(key_pool_module.time, "monotonic", lambda: clock[0])
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(key_pool_module.time, "sleep", sleep)
+    pool = KeyPool(["k1", "k2", "k3"], per_key_limit=50, fetch_status=None, per_minute=20)
+    sent = [pool.acquire() for _ in range(60)]
+    assert {key: sent.count(key) for key in ("k1", "k2", "k3")} == {"k1": 20, "k2": 20, "k3": 20}
+    assert not slept  # 60 a minute across three keys: no waiting yet
+    # The 61st request in the same minute waits for the first free slot, then goes.
+    assert pool.try_acquire() == (None, pytest.approx(60.0))
+    clock[0] += 30
+    tally = call_tally.start()
+    key = pool.acquire()
+    assert key in {"k1", "k2", "k3"}
+    assert slept and sum(slept) == pytest.approx(30.05)
+    assert "It waited 30s for a free key" in call_tally.describe(tally)
+    assert call_tally.total(tally) == 1  # waiting is not a request
+
+
+def test_async_requests_wait_for_a_free_key_without_blocking_the_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(key_pool_module.time, "monotonic", lambda: clock[0])
+    waits: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(key_pool_module.asyncio, "sleep", fake_sleep)
+    pool = KeyPool(["only"], per_key_limit=50, fetch_status=None, per_minute=2)
+
+    async def run() -> list[str]:
+        return [await pool.acquire_async() for _ in range(3)]
+
+    assert asyncio.run(run()) == ["only", "only", "only"]
+    assert waits == [pytest.approx(60.05)]
+
+
+def test_a_wait_is_capped_and_a_used_up_day_never_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(key_pool_module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(key_pool_module.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    pool = KeyPool(["k"], per_key_limit=50, fetch_status=None, per_minute=1)
+    pool.acquire()
+    assert pool.acquire(max_wait=5) == "k"  # past the cap it goes anyway
+    assert clock[0] == pytest.approx(5.05, abs=0.1)
+    spent = KeyPool(["k"], per_key_limit=1, fetch_status=None, per_minute=1)
+    spent.acquire()
+    # Used up for the day: no point waiting, OpenRouter's 429 reports the daily limit.
+    assert spent.try_acquire() == ("k", 0.0)
+
+
+def test_the_pool_takes_the_per_minute_limit_from_settings() -> None:
+    from app.settings import Settings
+    from app.usage import key_pool
+
+    settings = Settings(openrouter_api_key_1="a", openrouter_api_key_2="b", openrouter_key_usage_sync=False)
+    assert settings.openrouter_key_requests_per_minute == 20
+    pool = key_pool(settings)
+    assert pool is not None and pool._per_minute == 20
