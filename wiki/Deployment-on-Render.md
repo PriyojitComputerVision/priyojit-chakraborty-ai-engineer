@@ -209,7 +209,7 @@ settings, `LANGSMITH_*`). Secrets are not synced, so on the service's
 | Ephemeral disk | An admin-uploaded PDF is kept in Neon storage and restored on start |
 | TLS proxy | `proxy_headers` with `FORWARDED_ALLOW_IPS=*`, so the app sees https/wss |
 | `$PORT` | The app binds to it |
-| Sleeps after 15 min idle | `keep-awake.yml` pings `/api/health` every 5 min (repo variable `RENDER_URL`); ~744 of 750 free hours a month |
+| Sleeps after 15 min idle (the next visit then waits ~50 s) | The app pings its own public URL (`RENDER_EXTERNAL_URL`) at `/api/health` every 10 min (`KEEP_AWAKE_INTERVAL_SECONDS`, `app/keep_awake.py`), so it never sits idle while running; `keep-awake.yml` pings every 5 min as a backup (repo variable `RENDER_URL`; GitHub often delays or drops scheduled runs). Pings add no memory: measured flat at 204.5 MB over 10,000 pings (~70 days of self-pings). ~744 of 750 free hours a month |
 
 ## Memory
 

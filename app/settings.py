@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # at once, so 12 leaves plenty of headroom while each idle thread (and its
     # memory arena on Linux) no longer counts against the 512 MB limit.
     worker_threads: int = Field(default=12, ge=4, le=64)
+    # Render's free plan sleeps after 15 idle minutes: the app pings its own public
+    # URL (RENDER_EXTERNAL_URL) this often to stay awake (app/keep_awake.py).
+    keep_awake_enabled: bool = True
+    keep_awake_interval_seconds: int = Field(default=600, ge=60, le=840)
     chat_queue_capacity: int = Field(default=10, ge=1, le=200)
     max_conversation_sessions: int = Field(default=200, ge=10)
     # Contact form: stored in PostgreSQL; emailed to CONTACT_NOTIFY_TO when SMTP is set.
