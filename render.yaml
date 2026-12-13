@@ -47,6 +47,8 @@ services:
         sync: false
       - key: OPENROUTER_KEY_DAILY_REQUESTS
         value: "50"
+      - key: OPENROUTER_KEY_REQUESTS_PER_MINUTE
+        value: "20" # requests wait for a free slot rather than go over it
       - key: OPENROUTER_KEY_USAGE_SYNC
         value: "true" # read each key's real count from OpenRouter's /api/v1/key
       - key: OPENROUTER_MODEL

@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     openrouter_api_key_3: str = ""
     # OpenRouter's free tier: requests per key per UTC day (chat + embeddings).
     openrouter_key_daily_requests: int = Field(default=50, gt=0)
+    # OpenRouter's free tier also allows 20 requests a minute per key; the key pool
+    # never sends a key over it (requests wait for a free slot instead).
+    openrouter_key_requests_per_minute: int = Field(default=20, gt=0)
     # Read each key's real count from OpenRouter's /api/v1/key now and then.
     openrouter_key_usage_sync: bool = True
     openrouter_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"

@@ -21,6 +21,7 @@
 | Re-index fails: `Access to non-application tables: ['pg_attribute']` (or `Command statements are not allowed`) | The SQL guard refused a schema-setup statement | Fixed: the guard allows the exact setup statements during maintenance only (see [Security → SQL guard](Security#sql-guard)). Restarts no longer rebuild a non-empty index; upload the resume to rebuild |
 | Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
 | Chatbot asleep: "My work is over and I'm too tired. Can we talk tomorrow, after 5:30 AM IST?" (then Bruno: "Sorry, they're tired.") | 150 site calls used (3 keys × 50), or OpenRouter's free quota exhausted | Wait for the refill time shown (00:00 UTC, 5:30 AM IST), or add OpenRouter credits |
+| Answers slow down at busy times; logs say "Every OpenRouter key is at its per-minute limit; waiting" | All three keys sent 20 requests in the last minute (`OPENROUTER_KEY_REQUESTS_PER_MINUTE`), so requests wait for a free slot | Expected under load: nothing fails. Frequent: add credits or keys |
 | "I'm a little swamped right now" | All three keys returned a per-minute 429 | Wait a minute; keys rest 60 s each. Frequent: lower traffic or add credits |
 | Fever agent: "couldn't open Priyojit's resume" | Search failed after `TOOL_RETRY_ATTEMPTS` | Check the database (`/api/health`) and server log |
 | Fever agent: "under the weather" | Agent error or dead-lettered question | Server log; `/api/queue` shows `dead_letter.recent` (no question text) |

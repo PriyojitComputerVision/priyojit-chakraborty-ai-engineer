@@ -12,15 +12,25 @@ OpenRouter's own figure from GET /api/v1/key (`free_model_daily_requests`) when
 it is available. A key that answers with the daily-limit 429 is treated as used
 up until 00:00 UTC.
 
+Each key also allows only so many requests a minute (20 on OpenRouter's free
+tier, OPENROUTER_KEY_REQUESTS_PER_MINUTE). The pool keeps a sliding one-minute
+window of what it sent on each key and never sends a key over it: when every key
+is at its limit, the request waits (sleeping, never failing) until the first
+slot frees, so the chat queue's workers simply slow down to what the keys allow
+instead of collecting 429s. The wait is capped (MAX_RATE_WAIT_SECONDS); past it
+the request goes anyway and OpenRouter's answer decides.
+
 Any 429 is retried at once on the next key (the chat model's transport and the
 embeddings both do this), so a visitor only sees an error when every key refuses:
 a per-day 429 retires the key until 00:00 UTC, a per-minute one rests it for
 RATE_LIMIT_COOLDOWN_SECONDS.
 """
 
+import asyncio
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -38,6 +48,8 @@ logger = logging.getLogger(__name__)
 KEY_STATUS_URL = "https://openrouter.ai/api/v1/key"
 OPENROUTER_HOST = "openrouter.ai"
 RATE_LIMIT_COOLDOWN_SECONDS = 60.0
+RATE_WINDOW_SECONDS = 60.0  # the per-minute limit is a sliding minute
+MAX_RATE_WAIT_SECONDS = 90.0  # longest a request waits for a free key
 
 
 def is_daily_limit_body(body: str) -> bool:
@@ -102,6 +114,7 @@ class KeyPool:
         sync_interval_seconds: float = 120.0,
         store: UsageStore | None = None,
         flush_delay_seconds: float = 3.0,
+        per_minute: int | None = None,
     ) -> None:
         self._states = [_KeyState(key=key, limit=per_key_limit) for key in keys]
         self._per_key_limit = per_key_limit
@@ -117,6 +130,8 @@ class KeyPool:
         # (day, key) -> [requests since the last write, floor]
         self._pending: dict[tuple[date, str], list[int]] = {}
         self._resting_until: dict[str, float] = {}  # key -> monotonic time
+        self._per_minute = per_minute  # None: no per-minute limit
+        self._recent: dict[str, deque[float]] = {}  # key -> send times, last minute
 
     def __len__(self) -> int:
         return len(self._states)
@@ -134,20 +149,37 @@ class KeyPool:
                 state.limit = self._per_key_limit
                 state.synced_at = 0.0
 
-    def acquire(self, kind: str = "model") -> str:
-        """Pick the key with the most requests left and count one request on it.
+    def _free_in(self, key: str, now: float) -> float:
+        """Seconds until this key may send again: 0 when it can send now."""
+        wait = max(0.0, self._resting_until.get(key, 0.0) - now)
+        if self._per_minute:
+            recent = self._recent.setdefault(key, deque())
+            while recent and recent[0] <= now - RATE_WINDOW_SECONDS:
+                recent.popleft()
+            if len(recent) >= self._per_minute:
+                wait = max(wait, recent[0] + RATE_WINDOW_SECONDS - now)
+        return wait
 
-        When every key is used up the least-used key is still returned: the
-        request then fails with OpenRouter's 429, which the app reports as the
-        daily limit, instead of failing in an unexplained way.
+    def try_acquire(self, kind: str = "model", force: bool = False) -> tuple[str | None, float]:
+        """A key that may send now, counted, and 0.0; or None and the seconds
+        until the first key frees up (every key at its per-minute limit).
+
+        When every key is used up for the day the least-used key is still
+        returned: the request then fails with OpenRouter's 429, which the app
+        reports as the daily limit, instead of failing in an unexplained way.
+        ``force`` skips the per-minute wait (the caller waited long enough).
         """
         if not self._states:
             raise RuntimeError("No OpenRouter API keys are configured.")
         with self._lock:
             self._roll_over()
             now = time.monotonic()
+            live = [item for item in self._states if item.remaining > 0]
+            ready = [item for item in live if self._free_in(item.key, now) == 0.0]
+            if live and not ready and not force:
+                return None, min(self._free_in(item.key, now) for item in live)
             state = max(
-                self._states,
+                ready or self._states,
                 key=lambda item: (
                     item.remaining > 0,
                     self._resting_until.get(item.key, 0.0) <= now,  # not rate-limited
@@ -156,10 +188,37 @@ class KeyPool:
                 ),
             )
             state.used += 1
+            self._recent.setdefault(state.key, deque()).append(now)
             self._note_pending(state, delta=1)
         call_tally.record(kind)  # the answer's own tally (thought process)
         self._flush_soon()
-        return state.key
+        return state.key, 0.0
+
+    def acquire(self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS) -> str:
+        """The best key, counted; waits (blocking) while every key is at its
+        per-minute limit. For worker threads; async code uses acquire_async."""
+        deadline = time.monotonic() + max_wait
+        while True:
+            left = deadline - time.monotonic()
+            key, wait = self.try_acquire(kind, force=left <= 0)
+            if key is not None:
+                return key
+            pause = min(wait, left) + 0.05
+            call_tally.record_wait(pause)
+            logger.info("Every OpenRouter key is at its per-minute limit; waiting %.1fs.", pause)
+            time.sleep(pause)
+
+    async def acquire_async(self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS) -> str:
+        deadline = time.monotonic() + max_wait
+        while True:
+            left = deadline - time.monotonic()
+            key, wait = self.try_acquire(kind, force=left <= 0)
+            if key is not None:
+                return key
+            pause = min(wait, left) + 0.05
+            call_tally.record_wait(pause)
+            logger.info("Every OpenRouter key is at its per-minute limit; waiting %.1fs.", pause)
+            await asyncio.sleep(pause)
 
     def mark_exhausted(self, key: str) -> None:
         with self._lock:
@@ -403,7 +462,7 @@ class _AsyncRotatingTransport(httpx.AsyncBaseTransport):
         attempts = max(1, len(self.pool))
         for attempt in range(attempts):
             kind = "model" if attempt == 0 else "key_switch"
-            request.headers["Authorization"] = f"Bearer {self.pool.acquire(kind)}"
+            request.headers["Authorization"] = f"Bearer {await self.pool.acquire_async(kind)}"
             response = await self.inner.handle_async_request(request)
             if response.status_code != 429:
                 return response
@@ -419,7 +478,7 @@ class _AsyncRotatingTransport(httpx.AsyncBaseTransport):
         await self.inner.aclose()
 
 
-_pools: dict[tuple[tuple[str, ...], int, bool], KeyPool] = {}
+_pools: dict[tuple[tuple[str, ...], int, bool, int | None], KeyPool] = {}
 _pools_lock = threading.Lock()
 _store: UsageStore | None = None
 
@@ -450,14 +509,20 @@ def mark_all_pools_exhausted() -> None:
         pool.mark_all_exhausted()
 
 
-def get_key_pool(keys: Sequence[str], per_key_limit: int, sync: bool = True) -> KeyPool:
+def get_key_pool(
+    keys: Sequence[str], per_key_limit: int, sync: bool = True, per_minute: int | None = None
+) -> KeyPool:
     """One shared pool per key set, so every request path counts against it."""
-    identity = (tuple(keys), per_key_limit, sync)
+    identity = (tuple(keys), per_key_limit, sync, per_minute)
     with _pools_lock:
         pool = _pools.get(identity)
         if pool is None:
             pool = KeyPool(
-                keys, per_key_limit, fetch_key_status if sync else None, store=_store
+                keys,
+                per_key_limit,
+                fetch_key_status if sync else None,
+                store=_store,
+                per_minute=per_minute,
             )
             _pools[identity] = pool
         return pool

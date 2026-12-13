@@ -112,7 +112,10 @@ def key_pool(settings: Settings) -> KeyPool | None:
     if not keys:
         return None
     return get_key_pool(
-        keys, settings.openrouter_key_daily_requests, settings.openrouter_key_usage_sync
+        keys,
+        settings.openrouter_key_daily_requests,
+        settings.openrouter_key_usage_sync,
+        per_minute=settings.openrouter_key_requests_per_minute,
     )
 
 
