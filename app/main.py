@@ -56,9 +56,10 @@ from app.agent import ResumeAgentContext, ResumeSearchUnavailable, build_resume_
 from app.assets import version_asset_links
 from app.audit import record_audit_event
 from app.certificates import (
+    brand_icon_host,
     ensure_certificates_table,
     fetch_icon,
-    get_certificate_url,
+    get_certificate_icon_source,
     list_certificates,
     sync_extracted_certificates,
 )
@@ -461,12 +462,17 @@ def certificates_api() -> dict[str, Any]:
 def certificate_icon(certificate_id: int) -> Response:
     settings = Settings()
     try:
-        url = get_certificate_url(settings, certificate_id)
+        source = get_certificate_icon_source(settings, certificate_id)
     except psycopg.Error:
-        url = None
-    if url is None:
+        source = None
+    if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    body, content_type = fetch_icon(url, urlsplit(url).hostname or "")
+    url, name, issuer = source
+    # The brand's logo (Gemini, Claude, OpenAI...), not the badge host's (Credly).
+    brand = brand_icon_host(name, issuer)
+    if not url and not brand:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    body, content_type = fetch_icon(url, urlsplit(url).hostname or issuer or name, brand)
     return Response(
         content=body,
         media_type=content_type,

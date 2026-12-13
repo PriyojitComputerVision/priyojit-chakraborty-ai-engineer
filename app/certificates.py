@@ -1,7 +1,11 @@
 """Certificates shown on the portfolio, managed from the admin panel.
 
-Icons are fetched automatically from each certificate's URL (the site's
-favicon) by the server and served same-origin, because the page's CSP/COEP do
+Each certificate shows the logo of what it is: Gemini, Claude, OpenAI, Oracle,
+Microsoft and so on, found from its name, then its issuer (_BRAND_ICONS). Many
+certificates are hosted on badge platforms (Credly, credential.net, Oracle's
+badge viewer), so the link's own site would show the platform's icon instead;
+only a certificate from an unknown issuer falls back to its link's favicon.
+Icons are fetched by the server and served same-origin, because the page's CSP/COEP do
 not allow cross-origin images. Fetching is SSRF-safe: https only, public IPs
 only, small image responses only, and results are cached.
 """
@@ -43,6 +47,24 @@ _ISSUERS: tuple[tuple[str, str, str], ...] = (
     (r"\bspringer\b", "Springer", "https://link.springer.com/"),
     (r"\bieee\b", "IEEE", "https://ieeexplore.ieee.org/"),
     (r"\b(coursera|deeplearning\.ai)\b", "Coursera", "https://www.coursera.org/"),
+)
+# (keyword regex, the site whose logo the certificate shows), tried on the
+# certificate's name first ("Gemini" wins over the issuer "Google Cloud"), then
+# on its issuer. Most specific first.
+_BRAND_ICONS: tuple[tuple[str, str], ...] = (
+    (r"\bgemini\b", "gemini.google.com"),
+    (r"\bclaude\b", "claude.ai"),
+    (r"\b(openai|chatgpt)\b", "openai.com"),
+    (r"\b(oracle|oci)\b", "www.oracle.com"),
+    (r"\b(microsoft|azure|az-\d{3})\b", "www.microsoft.com"),
+    (r"\bdatabricks\b", "www.databricks.com"),
+    (r"\b(aws|amazon)\b", "aws.amazon.com"),
+    (r"\bnvidia\b", "www.nvidia.com"),
+    (r"\banthropic\b", "www.anthropic.com"),
+    (r"\bspringer\b", "link.springer.com"),
+    (r"\bieee\b", "ieeexplore.ieee.org"),
+    (r"\b(coursera|deeplearning\.ai)\b", "www.coursera.org"),
+    (r"\bgoogle\b", "www.google.com"),
 )
 _SECTION_START = re.compile(r"(?im)^\s*(publications\s*&\s*)?certifications?\b.*$")
 _SECTION_END = re.compile(r"(?m)^\s*[A-Z][A-Z &/]{3,}\s*$")
@@ -256,6 +278,19 @@ def reject_certificate(settings: Settings, certificate_id: int) -> None:
         )
 
 
+def get_certificate_icon_source(
+    settings: Settings, certificate_id: int
+) -> tuple[str, str, str] | None:
+    """(url, name, issuer) of an approved certificate, for its icon."""
+    with psycopg.connect(settings.database_url) as connection:
+        row = guarded_execute(
+            connection,
+            "SELECT url, name, issuer FROM certificates WHERE id = %s AND status = 'approved'",
+            (certificate_id,),
+        ).fetchone()
+    return (str(row[0] or ""), str(row[1] or ""), str(row[2] or "")) if row else None
+
+
 def get_certificate_url(settings: Settings, certificate_id: int) -> str | None:
     with psycopg.connect(settings.database_url) as connection:
         row = guarded_execute(
@@ -327,19 +362,31 @@ def _letter_icon(label: str) -> tuple[bytes, str]:
     return svg.encode(), "image/svg+xml"
 
 
-def fetch_icon(url: str, label: str) -> tuple[bytes, str]:
-    """Return (bytes, content type) for the site's favicon, or a letter badge."""
-    host = urlsplit(url).hostname or ""
+def brand_icon_host(name: str, issuer: str = "") -> str | None:
+    """The site whose logo this certificate shows, from its name, then its issuer."""
+    for text in (name, issuer):
+        for pattern, host in _BRAND_ICONS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return host
+    return None
+
+
+def fetch_icon(url: str, label: str, brand_host: str | None = None) -> tuple[bytes, str]:
+    """Return (bytes, content type) for the brand's logo (``brand_host``) or else
+    the link's favicon, or a letter badge."""
+    host = brand_host or urlsplit(url).hostname or ""
     cached = _ICON_CACHE.get(host)
     if cached is not None:
         return cached
     icon = None
     if host:
-        icon = _fetch_image(f"https://{host}/favicon.ico")
-        if icon is None:
-            icon = _fetch_image(
-                f"https://www.google.com/s2/favicons?domain={host}&sz=64"
-            )
+        favicon = f"https://{host}/favicon.ico"
+        sharp = f"https://www.google.com/s2/favicons?domain={host}&sz=64"
+        # Brand logos: Google's 64 px icon first (sharper than most favicon.ico).
+        for source in (sharp, favicon) if brand_host else (favicon, sharp):
+            icon = _fetch_image(source)
+            if icon is not None:
+                break
     result = icon or _letter_icon(label)
     _ICON_CACHE.set(host, result)
     return result
