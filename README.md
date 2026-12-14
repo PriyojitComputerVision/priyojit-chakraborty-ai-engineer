@@ -262,7 +262,8 @@ assistant questions that it answers with page-level citations.
   chat WebSocket open with no message) is ended and its context dropped; the
   chat says so. Agent runs carry a hashed session id, so LangSmith groups each
   conversation into one thread (`LANGSMITH_*`, optional; tracing switches itself
-  off if LangSmith is unreachable). Traces go to the project
+  off if LangSmith is unreachable or rejects the key at startup, checked with
+  `GET /api/v2/sessions`). Traces go to the project
   `<LANGSMITH_AGENT_ID>-<LANGSMITH_AGENT_ENVIRONMENT>` (`resume-production` on Render)
   (the agent address picks the project; a `LANGSMITH_PROJECT` beside it would make
   LangSmith trace nothing, so the app drops it with a warning), and `/api/health` reports `"tracing"`
@@ -689,7 +690,8 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
 - **LangSmith tracing (live):** whether tracing is on, where traces go (agent
   Resume / production, i.e. the project `resume-production`), upload errors, a link to
   the project, and the newest 100 traces in a scrolling table (time in IST, run, status, duration, tokens,
-  and a link to each trace). It reads LangSmith's API server-side with the app's own
+  and a link to each trace). It reads LangSmith's v2 API server-side (`GET /api/v2/sessions`, then
+  `POST /api/v2/runs/query` for root runs from the last 30 days) with the app's own
   key (never sent to the browser), reads run details only (the question and answer
   stay in LangSmith), and caches for 30 seconds. Needs the `admin:view_tracing` grant.
   If LangSmith says *No access to that workspace*, stay in the workspace it opens
