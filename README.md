@@ -276,7 +276,9 @@ assistant questions that it answers with page-level citations.
   full-text search fused with reciprocal rank fusion).
 - **Admin panel:** the Admin agent (the family's manager) who answers to the
   admin alone: he keeps the sign-in door (a wrong password calls Bruno the
-  bouncer, who stays until the right one is given), says "Welcome back, sir!"
+  bouncer, who stays until the right one is given; 5 failures close the door for
+  that browser session, and 10 from one address or 30 overall in 15 minutes pause
+  sign-in for everyone), says "Welcome back, sir!"
   with a banner and confetti, and acts out every admin action at his desk.
   Today's LLM calls with a green / yellow / red light, the
   visitor count, contact messages, replacing the resume PDF (re-indexed
@@ -333,7 +335,7 @@ flowchart TD
     WAKE_GH -. "/api/health" .-> EDGE
 
     subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
-        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
+        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>body size cap → 413 · upload without length → 411<br/>security headers on every response, refusals too<br/>(CSP · HSTS · X-Frame-Options · nosniff)<br/>X-Robots-Tag · CORS"]
         EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
         EDGE --> PDF["/api/resume/download?from=…<br/>presigned URL or local PDF<br/>counted by source"]
         EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]
@@ -710,7 +712,8 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
 - **Readable on any screen:** long tables and lists scroll inside their card
   (touch-friendly, sticky table headers on wide screens), and answers are shown as
   formatted Markdown (headings, lists, bold, code, safe links) instead of raw `**`.
-- **Replace the resume:** upload a new PDF (max 10 MB). Only files sent as
+- **Replace the resume:** upload a new PDF (max 5 MB; a larger body is refused
+  with 413 before it is read). Only files sent as
   `application/pdf` with a `.pdf` name are accepted, and the content must still
   start with `%PDF-`, be unencrypted and contain text. The new PDF is swapped in
   atomically and saved to object storage straight away; if storage can't be
@@ -765,8 +768,8 @@ robots.txt is only a request, so the rules are also enforced in
 
 | What | Behaviour |
 | --- | --- |
-| `robots.txt` | AI-training and SEO crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, PerplexityBot, Bytespider, AhrefsBot…) are told `Disallow: /`. Everyone else may crawl the home page only; `/api/`, `/admin`, `/.well-known/` and any URL with a query string are disallowed. |
-| Enforcement | Known AI crawlers get **HTTP 403** on every route. Scraping clients (python-requests, Wget, headless browsers, SEO bots) and blank user agents get 403 on data routes. `robots.txt`, `security.txt` and `/api/health` stay reachable. |
+| `robots.txt` | AI-training and SEO crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, PerplexityBot, Bytespider, AhrefsBot…) are told `Disallow: /`. Everyone else gets an allowlist (`/`, `/privacy`, `/sitemap.xml`, `/static/`) and then `Disallow: /`, so private paths are kept out without being named in a public file. |
+| Enforcement | Known AI crawlers get **HTTP 403** on every route. Scraping clients (python-requests, Wget, headless browsers, SEO bots) and blank user agents get 403 on data routes; the 403 carries the same security headers as every page (CSP, HSTS, `X-Frame-Options`, `nosniff`). `robots.txt`, `security.txt` and `/api/health` stay reachable. |
 | `X-Robots-Tag` | Data routes (API, PDF, admin, static): `noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai`. Home page: `noarchive, noai, noimageai`, so it is findable but never cached or used for AI training. |
 | `sitemap.xml` | Lists only the home page, with `lastmod` taken from the resume PDF. |
 | `security.txt` | RFC 9116 file at `/.well-known/security.txt` (`Contact`, `Expires`, `Canonical`, `Preferred-Languages`); `/security.txt` redirects to it. |
@@ -983,10 +986,12 @@ uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=
 
 ```powershell
 docker build -t resume-portfolio .
-docker run --rm -p 8000:8000 --env-file .env `
-  -e DATABASE_URL=postgresql://resume:resume@host.docker.internal:5432/resume `
-  resume-portfolio
+docker run --rm -p 8000:8000 --env-file .env resume-portfolio
 ```
+
+With a Postgres on your own machine, write `host.docker.internal` instead of
+`localhost` in `.env`'s `DATABASE_URL`: inside the container, `localhost` is the
+container itself.
 
 **Build cache.** Git holds the source, not images: Docker caches layers on the
 machine that builds, so CI (GitHub Actions cache) and Render each keep their own.

@@ -12,6 +12,7 @@ import app.admin as admin_module
 import app.main as main_module
 from app import chat_log
 from app.chat_log import BLOCKED_QUESTION_PLACEHOLDER
+from app.guardrails import BLOCKED_INPUT_ANSWER
 from app.settings import Settings
 from app.sql_guard import check_sql
 
@@ -83,7 +84,7 @@ def test_recording_can_be_turned_off(monkeypatch: pytest.MonkeyPatch, recorded_c
 
 
 def test_outcome_labels() -> None:
-    assert main_module._chat_outcome(main_module.BLOCKED_INPUT_ANSWER, None) == "blocked"
+    assert main_module._chat_outcome(BLOCKED_INPUT_ANSWER, None) == "blocked"
     assert main_module._chat_outcome(main_module.OUT_OF_SCOPE_ANSWER, None) == "out_of_scope"
     assert main_module._chat_outcome("x", "semantic") == "cached:semantic"
     assert main_module._chat_outcome("He works on agentic AI [S1].", None) == "answered"

@@ -70,6 +70,8 @@ def main() -> None:
     logger.info(f"FAQ queries={report['queries']} K={k}")
     for source in ("vector_db", "hybrid"):
         metrics = report[source]
+        if not isinstance(metrics, dict):  # "queries" and "k" are the ints
+            continue
         logger.info(
             f"  {source:9} Precision@{k}={metrics[f'precision_at_{k}']:.3f} "
             f"Recall@{k}={metrics[f'recall_at_{k}']:.3f} MRR={metrics['mrr']:.3f} "

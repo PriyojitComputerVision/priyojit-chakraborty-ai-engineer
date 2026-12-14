@@ -37,10 +37,12 @@ RBAC/ABAC applies only where it matters:
   only an `answer_id` the server issued for that session's answer (6 hours), it
   is same-origin only, and the stored question and answer come from the server,
   never from the page.
-- **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
+- **The Admin agent and Bruno** are presentation only: the sign-in limits (see
+  [Secrets](#secrets)),
   CSRF tokens and password hashing are unchanged. The agent's notes are read
   from the signed-in dashboard's own page, so nothing reaches visitors, and
-  the sign-in errors carry no data (JSON `{ok, error}` only).
+  the sign-in errors carry no data (JSON `{ok, error}` only, plus `paused: true`
+  while sign-in is paused).
 
 Access is denied by default.
 
@@ -50,7 +52,10 @@ Admin uploads are checked three ways before anything is replaced: the declared
 MIME type must be `application/pdf` (or `application/x-pdf`) and the name must end
 in `.pdf`; the bytes must start with the `%PDF-` signature (the declared type alone
 can be faked); and pypdf must open it unencrypted with real text. Uploads are
-limited to 10 MB and rate limited.
+limited to 5 MB and rate limited. Before any of that, a body over the limit
+(from `Content-Length`; an upload without one gets 411) is refused with 413
+unread, since the form would otherwise be received in full before the sign-in
+and CSRF checks run. Every other POST is capped at 8 MB the same way.
 
 ## SQL guard
 
@@ -69,10 +74,12 @@ Every statement is parsed with sqlglot before it runs:
 
 ## Crawlers and scraping
 
-- `robots.txt` disallows AI and SEO crawlers everywhere. Other crawlers may index
-  the home page only.
+- `robots.txt` disallows AI and SEO crawlers everywhere. Other crawlers get an
+  allowlist (`/`, `/privacy`, `/sitemap.xml`, `/static/`) and then `Disallow: /`:
+  the admin and API paths are kept out without being named in a public file.
 - Known AI crawlers get **403** on every route. Scraping clients and blank user
-  agents get 403 on data routes.
+  agents get 403 on data routes. These 403s carry every security header (CSP,
+  HSTS, `X-Frame-Options`, `nosniff`), since scanners see them, not the pages.
 - `X-Robots-Tag: noindex…` is set on all data routes. The home page gets
   `noarchive, noai`.
 - `sitemap.xml` lists the home page only. `ALLOW_SEARCH_INDEXING=false` hides the
@@ -137,12 +144,21 @@ logs.
   Safari to Apple's or the device. The app never receives or stores audio, only
   the text the visitor sends. Echo's "photo" is a cartoon flash; nothing ever
   calls `getUserMedia` (a test checks it).
-- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`. No
+- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`, and on
+  https `Strict-Transport-Security: max-age=31536000; includeSubDomains` (browsers
+  then never use plain http for the site; local http never gets it). No
   `server` header (uvicorn runs with `server_header=False`, so Render shows no
   `x-render-origin-server`). `server: cloudflare`, `cf-ray` and `rndr-id` are
   added by Render and Cloudflare and reveal nothing about the app. The session
-  cookie is signed (tamper-proof) and `httponly`, not encrypted: it holds only a
-  random session id and the session's question limit.
+  cookie is signed (tamper-proof), `httponly`, `SameSite=Lax` and `Secure`
+  (https only; `SESSION_COOKIE_SECURE` defaults to true), not encrypted: it holds
+  only a random session id and the session's question limit.
+- Server regular expressions that read visitor text (chat export links, the
+  SQL-like input guard) can't backtrack badly: possessive quantifiers, and the
+  `mailto:` check splits the address instead of using a regex. A test exports 80
+  worst-case 6,000-character messages and checks that the export finishes quickly.
+  The page's own link patterns stay as they are: they only read the visitor's own
+  chat, and lookbehind (the browser-side fix) breaks Safari before iOS 16.4.
 - `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
   `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
   closes anything else; a socket opened with no message is closed as a zombie.
@@ -160,3 +176,17 @@ logs.
 
 Secrets live only in the local `.env` (git-ignored) and in Render's environment.
 The admin password is stored only as a PBKDF2 hash (390,000 iterations).
+
+Failed sign-ins are limited three ways:
+
+| Limit | Scope | What happens |
+| --- | --- | --- |
+| 5 failures | One browser session | That session is refused; a new browser session starts over |
+| 10 failures in 15 minutes | One client address | Sign-in is paused for that address |
+| 30 failures in 15 minutes | Every client together | Sign-in is paused for everyone, the owner included, until the window passes |
+
+The last two live in the process (a restart clears them) and stop a script that
+drops its cookie to get a fresh session for every guess. The overall cap holds
+even if the client address is spoofed; the price is that a flood of guesses also
+keeps the owner out for up to 15 minutes. While paused, even the right password
+is refused, so a guess can't be confirmed.

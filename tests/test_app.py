@@ -553,7 +553,7 @@ def test_security_metadata_routes_and_api_docs(client: TestClient) -> None:
     security = client.get("/.well-known/security.txt")
 
     assert robots.status_code == 200
-    assert "Disallow: /api/" in robots.text
+    assert "Disallow: /\n" in robots.text and "/api/" not in robots.text
     assert "Sitemap:" in robots.text
     assert sitemap.status_code == 200
     assert "<loc>http://testserver/</loc>" in sitemap.text

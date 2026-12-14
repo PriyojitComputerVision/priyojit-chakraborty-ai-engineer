@@ -17,6 +17,7 @@
 | An English question is refused as "English only" | Two or more words from the foreign word list outnumber English words | Adjust `_FOREIGN_WORD_LIST` / `_ENGLISH_WORD_LIST` in `app/conversation.py` and the same sets in `static/app.js` (a test checks they match) |
 | Resume download answers 503; no citations or certificates after a deploy | The PDF isn't in the image and storage couldn't be reached at startup | Check the storage settings (`AWS_ENDPOINT_URL_S3`, keys, bucket) and restart, or upload the PDF in `/admin` |
 | `/admin` upload says the resume "couldn't be saved to storage" | The storage upload failed, so the new PDF was not published (the previous one is still live) | Check the storage settings and the server logs, then upload again |
+| `/admin` upload answers "The request is too large." (HTTP 413) | The file is over `ADMIN_MAX_UPLOAD_BYTES` (5 MB) | Export a smaller PDF (the resume is about 100 KB), or raise the setting on Render |
 | `/admin` upload says "Only PDF files can be uploaded" | The file wasn't sent as `application/pdf` or its name doesn't end in `.pdf` | Export the resume as a PDF and upload that file |
 | Re-index fails: `Access to non-application tables: ['pg_attribute']` (or `Command statements are not allowed`) | The SQL guard refused a schema-setup statement | Fixed: the guard allows the exact setup statements during maintenance only (see [Security → SQL guard](Security#sql-guard)). Restarts no longer rebuild a non-empty index; upload the resume to rebuild |
 | Every question is refused as out of scope | Index empty or stale | `uv run python -m scripts.check_drift`; re-index with `uv run python -m app.ingest` |
@@ -40,6 +41,7 @@
 | Render restarts with no deploy | Free tier slept (no traffic for 15 min) | Check **Actions → Keep Render awake** runs every 5 min and `RENDER_URL` is set |
 | Admin popup doesn't open, goes to `/admin` | `/admin/session` refused (admin not configured, or not same-origin) | Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`; the `/admin` page still works |
 | Admin popup: "Too many failed attempts" | 5 wrong passwords in this browser session | Close the browser (new session) and try again |
+| Admin popup: "Too many failed sign-in attempts. Try again in 15 minutes." | 10 wrong passwords from one address, or 30 from everyone, in 15 minutes (the log says "Admin sign-in paused") | Wait 15 minutes, or restart the service to clear the count. Often: someone is guessing the password |
 | PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |
 | `InvalidAccessKeyId` from storage | Neon keys sent to AWS | Set `AWS_ENDPOINT_URL_S3` to the Neon storage endpoint |
 | WebSocket fails on Render | App doesn't see https | `FORWARDED_ALLOW_IPS=*` and `PUBLIC_BASE_URL` set to the https URL |

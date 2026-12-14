@@ -172,7 +172,8 @@ _SQL_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)\bdrop\s+(table|database|schema|user|role|index|view)\b"),
     re.compile(r"(?i)\b(delete\s+from|insert\s+into|truncate\s+table|alter\s+table|create\s+table)\b"),
     re.compile(r"(?i)\bupdate\s+\w+\s+set\s+\w+\s*="),
-    re.compile(r"(?i)\bselect\s+(\*|[\w.]+(\s*,\s*[\w.]+)*)\s+from\s+[\w.\"]+"),
+    # Possessive (++, *+): a column list can't backtrack (no ReDoS).
+    re.compile(r"(?i)\bselect\s++(?:\*|[\w.]++(?:\s*+,\s*+[\w.]++)*+)\s++from\s++[\w.\"]++"),
     re.compile(r"(?i)\bselect\s+\*"),
     re.compile(r"(?i)\bexec(ute)?\s+(xp_|sp_)\w+"),
 )

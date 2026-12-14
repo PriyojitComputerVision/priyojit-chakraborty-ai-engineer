@@ -314,12 +314,14 @@ class DriftVerdict(BaseModel):
     reasons: dict[str, list[str]] = Field(default_factory=dict)
     skipped: list[str] = Field(default_factory=list)
 
-    @computed_field
+    # mypy doesn't model a decorator over @property; this is pydantic's documented
+    # pattern for computed fields, so the check is silenced for these two only.
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def label(self) -> str:
         return " + ".join(item.replace("_", " ").upper() for item in self.verdict)
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def exit_code(self) -> int:
         return sum(DRIFT_EXIT_BITS.get(kind, 0) for kind in self.verdict)

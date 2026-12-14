@@ -69,8 +69,11 @@ def test_robots_txt_blocks_ai_and_data() -> None:
     ai_block = text.split("\n\n")[0]
     assert "User-agent: GPTBot" in ai_block and "Disallow: /" in ai_block
     general = text.split("User-agent: *")[1]
-    for rule in ("Allow: /$", "Disallow: /api/", "Disallow: /admin", "Disallow: /*?"):
+    for rule in ("Allow: /$", "Allow: /privacy$", "Allow: /static/", "Disallow: /"):
         assert rule in general
+    # An allowlist: robots.txt is public, so it never names the private paths.
+    for private in ("/admin", "/api", ".well-known"):
+        assert private not in text
     assert "Sitemap: https://example.com/sitemap.xml" in text
 
     hidden = robots_txt("https://example.com", allow_indexing=False)

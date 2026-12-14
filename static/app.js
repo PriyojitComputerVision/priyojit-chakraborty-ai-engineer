@@ -511,9 +511,17 @@ function agentGestures() {
 // Each question gets a random way of thinking.
 const THINK_STYLES = ["chin", "book", "walk", "sherlock"];
 
+// Randomness here is cosmetic (animations, names, sound), but it all comes from
+// the browser's CSPRNG anyway, so nothing on the page uses Math.random.
+function randomIndex(length) {
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  return value[0] % length;
+}
+
 function startThinking(message) {
   if (!message.dataset.think) {
-    const pick = THINK_STYLES[Math.floor(Math.random() * THINK_STYLES.length)];
+    const pick = THINK_STYLES[randomIndex(THINK_STYLES.length)];
     message.dataset.think = pick;
     message.classList.add(`think-${pick}`);
     playSfx(pick);
@@ -2942,8 +2950,10 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     loginAgents.classList.remove("has-bouncer", "is-welcome");
     loginAgents.replaceChildren(loginAgent("manager", AGENT_ASKS));
   };
-  const callBouncer = (tooMany) => {
-    const text = tooMany
+  const callBouncer = (tooMany, paused = false) => {
+    const text = paused
+      ? "Bruno, security. Too many wrong tries at this door lately: it stays shut for everyone for 15 minutes. Come back then."
+      : tooMany
       ? "Bruno, security. That's too many wrong tries: this door stays shut for this browser session. Start a new browser session to try again."
       : "Bruno, security. That username or password is wrong. Give me the correct username and password, or I'm not going anywhere.";
     let bouncer = loginAgents.querySelector(".login-agent-bouncer");
@@ -3048,7 +3058,7 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
         setTimeout(() => window.location.assign("/admin"), 900);
         return;
       }
-      if (response.status === 401 || response.status === 429) callBouncer(response.status === 429);
+      if (response.status === 401 || response.status === 429) callBouncer(response.status === 429, result.paused === true);
       showLoginError(
         typeof result.error === "string" ? result.error : "Sign in failed. Please try again.",
       );
@@ -3179,7 +3189,12 @@ function stopSounds() {
 function noiseBuffer(context, seconds) {
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  const chunk = new Uint32Array(16384); // getRandomValues fills at most 64 KB a call
+  for (let start = 0; start < data.length; start += chunk.length) {
+    crypto.getRandomValues(chunk);
+    const end = Math.min(data.length, start + chunk.length);
+    for (let i = start; i < end; i += 1) data[i] = (chunk[i - start] / 4294967295) * 2 - 1;
+  }
   return buffer;
 }
 
@@ -3767,7 +3782,7 @@ const agentDoorBubble = document.querySelector("#agent-door-bubble");
 const familyDialog = document.querySelector("#agent-family-dialog");
 const familyLine = document.querySelector("#agent-family-line");
 const familyAllButton = document.querySelector("#agent-family-all");
-const randomName = (names) => names[Math.floor(Math.random() * names.length)];
+const randomName = (names) => names[randomIndex(names.length)];
 
 // Who is in the family, what they do, and how they sound.
 // Tilly, the visitor counter: the total from /api/visitors (app.visitors, kept

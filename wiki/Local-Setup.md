@@ -26,6 +26,9 @@ docker run -d --name resume-postgres `
   -p 5432:5432 pgvector/pgvector:pg16
 ```
 
+Then set `DATABASE_URL` in `.env` to that database: host `localhost`, port
+5432, database, user and password all `resume`.
+
 ## Minimum `.env`
 
 | Setting | Why |

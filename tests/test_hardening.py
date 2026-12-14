@@ -170,6 +170,49 @@ def test_answer_links_are_restricted_to_trusted_hosts() -> None:
     assert "link.href = item.url" not in source
 
 
+def test_hsts_on_https_only() -> None:
+    secure = TestClient(main_module.app, base_url="https://testserver")
+    for path in ("/", "/api/", "/privacy"):
+        assert secure.get(path, headers={"User-Agent": BROWSER}).headers["strict-transport-security"] == (
+            "max-age=31536000; includeSubDomains"
+        )
+    # Browsers ignore it over http; local http://localhost never sends it.
+    assert "strict-transport-security" not in TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER}).headers
+
+
+def test_refused_crawlers_and_scripts_still_get_security_headers() -> None:
+    """Scanners see these 403s, not the pages, so they carry every header too."""
+    secure = TestClient(main_module.app, base_url="https://testserver")
+    for path in ("/api/", "/admin", "/.well-known/", "/api/resume/download?from=hero"):
+        response = secure.get(path, headers={"User-Agent": "python-requests/2.32.3"})
+        assert response.status_code == 403 and "Automated access" in response.text
+        assert response.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["strict-transport-security"].startswith("max-age=31536000")
+        assert response.headers["x-robots-tag"].startswith("noindex") and response.headers["cache-control"] == "no-store"
+
+
+def test_oversized_bodies_are_refused_before_they_are_read() -> None:
+    client = TestClient(main_module.app, headers={"User-Agent": BROWSER})
+    limit = main_module.session_settings.admin_max_upload_bytes + main_module.UPLOAD_FORM_OVERHEAD
+    big = {"Content-Length": str(limit + 1), "Content-Type": "multipart/form-data; boundary=x"}
+    refused = client.post("/admin/resume", content=b"", headers=big)
+    assert refused.status_code == 413 and refused.headers["x-frame-options"] == "DENY"
+    # Any other POST over 8 MB, too.
+    huge = {"Content-Length": str(main_module.MAX_REQUEST_BYTES + 1), "Content-Type": "application/json"}
+    assert client.post("/api/chat/export", content=b"", headers=huge).status_code == 413
+    # Under the limit, the route's own checks decide (no sign-in: forbidden).
+    small = client.post("/admin/resume", files={"file": ("x.php", b"<?php", "application/x-php")}, data={"csrf": "x" * 32})
+    assert small.status_code == 403
+
+
+def test_upload_without_a_length_is_refused() -> None:
+    assert main_module._body_too_large("/admin/resume", None) == ("A file upload needs a Content-Length.", 411)
+    assert main_module._body_too_large("/api/chat", None) is None
+    assert main_module._body_too_large("/admin/resume", "1000") is None
+
+
 def test_csp_blocks_inline_scripts() -> None:
     response = TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER})
     csp = response.headers["content-security-policy"]

@@ -11,12 +11,14 @@ os.environ["OPENROUTER_REQUESTS_PER_QUESTION"] = "2"
 os.environ["OPENROUTER_DAILY_MAX_CALLS"] = "150"
 # TestClient's origin is the site origin; the chat WebSocket accepts only that.
 os.environ["PUBLIC_BASE_URL"] = "http://testserver"
+# TestClient speaks plain http and drops Secure cookies (production is https-only).
+os.environ["SESSION_COOKIE_SECURE"] = "false"
 # Like CI (which has no .env): never reach the developer's real object storage or
 # database. Environment variables override .env; tests that need storage pass
 # their own Settings and fake the client.
 for _name in ("S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_ENDPOINT_URL_S3"):
     os.environ[_name] = ""
-os.environ["DATABASE_URL"] = "postgresql://unused:unused@127.0.0.1:1/unused"
+os.environ["DATABASE_URL"] = "postgresql://127.0.0.1:1/unused"
 
 # The real resume isn't in git (public repository): every test reads a generated
 # sample with the same structure and no personal details.
@@ -31,6 +33,7 @@ os.environ["RESUME_PDF_PATH"] = str(write_sample_resume(_SAMPLE_DIR / "sample-re
 import pytest
 
 import app.main as main_module
+from app.admin import reset_login_throttle
 from app.key_pool import clear_key_pools
 
 
@@ -40,6 +43,7 @@ def fresh_key_pools() -> None:
     main_module._session_limits.clear()
     main_module._session_last_seen.clear()
     main_module._ended_sessions.clear()
+    reset_login_throttle()
 
 
 @pytest.fixture(autouse=True)

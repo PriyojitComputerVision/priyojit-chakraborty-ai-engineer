@@ -90,14 +90,14 @@ def markdown_html(text: str) -> str:
             blocks.append(f"<p class='md-h'><strong>{_inline(heading.group(1))}</strong></p>")
             continue
         bullet = _BULLET.match(line)
-        numbered = None if bullet else _NUMBERED.match(line)
-        if bullet or numbered:
+        item = bullet or _NUMBERED.match(line)
+        if item is not None:
             flush_paragraph()
             tag = "ul" if bullet else "ol"
             if list_tag and list_tag != tag:
                 flush_list()
             list_tag = tag
-            items.append(_inline((bullet or numbered).group(1)))
+            items.append(_inline(item.group(1)))
             continue
         if items:
             flush_list()
