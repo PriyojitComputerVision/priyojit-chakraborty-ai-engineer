@@ -578,7 +578,10 @@ def test_chat_citations_open_the_viewer_with_text_to_highlight() -> None:
     assert 'hash.append("q", text)' in script
     assert "const MAX_QUOTE_CHARS = 2000;" in script
     # "[S1][S2]" back to back is one link; each link also carries the answer's other passages.
-    assert r"((?:\[S\d+\])+)" in script
+    # One marker per regex match (no nested quantifier); a sticky regex absorbs the rest.
+    assert r"|(\[S\d+\])|" in script
+    assert r"const nextCitation = /\[S\d+\]/y;" in script
+    assert "matched += more[0];" in script
     assert "citationPath(cited, claim, others)" in script
 
 

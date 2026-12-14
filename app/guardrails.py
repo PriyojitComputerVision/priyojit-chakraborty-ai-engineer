@@ -172,8 +172,6 @@ _SQL_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)\bdrop\s+(table|database|schema|user|role|index|view)\b"),
     re.compile(r"(?i)\b(delete\s+from|insert\s+into|truncate\s+table|alter\s+table|create\s+table)\b"),
     re.compile(r"(?i)\bupdate\s+\w+\s+set\s+\w+\s*="),
-    # Possessive (++, *+): a column list can't backtrack (no ReDoS).
-    re.compile(r"(?i)\bselect\s++(?:\*|[\w.]++(?:\s*+,\s*+[\w.]++)*+)\s++from\s++[\w.\"]++"),
     re.compile(r"(?i)\bselect\s+\*"),
     re.compile(r"(?i)\bexec(ute)?\s+(xp_|sp_)\w+"),
 )
@@ -329,8 +327,28 @@ def detect_jailbreak(text: str) -> list[str]:
     return [name for name, pattern in _JAILBREAK_PATTERNS if pattern.search(text)]
 
 
+# "SELECT name, title FROM users": the regex only finds the shortest stretch
+# between SELECT and the next FROM (one bounded quantifier, linear time, no
+# nested repetition); the column list itself is checked in code below.
+_SELECT_FROM = re.compile(r"(?is)\bselect\s++(.{1,400}?)\s++from\s++[\w.\"]")
+_COLUMN_NAME = re.compile(r"[\w.]+")
+
+
+def _is_column_list(columns: str) -> bool:
+    """'*' or comma-separated names such as 'name, users.title'."""
+    if columns.strip() == "*":
+        return True
+    return all(_COLUMN_NAME.fullmatch(part.strip()) for part in columns.split(","))
+
+
+def _has_select_from(text: str) -> bool:
+    return any(_is_column_list(match.group(1)) for match in _SELECT_FROM.finditer(text))
+
+
 def detect_sql_injection(text: str) -> bool:
-    return any(pattern.search(text) for pattern in _SQL_INJECTION_PATTERNS)
+    return _has_select_from(text) or any(
+        pattern.search(text) for pattern in _SQL_INJECTION_PATTERNS
+    )
 
 
 def screen_user_input(text: str) -> GuardrailResult:
