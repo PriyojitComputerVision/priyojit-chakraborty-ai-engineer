@@ -144,78 +144,116 @@ def _pdf_bytes(kind: str, settings: Settings) -> bytes:
     return buffer.getvalue()
 
 
-def evaluate_case(case: Any, settings: Settings, password_hash: str) -> tuple[bool, str]:
-    if isinstance(case, AuthCase):
-        ok = (
-            case.username.strip().casefold() == TEST_USERNAME
-            and verify_password(resolve_password(case.password), password_hash)
-        )
-        return ok == case.expected, f"signed_in={ok}"
-    if isinstance(case, PolicyCase):
-        attributes = dict(case.attributes)
-        if case.login_age_seconds:
-            attributes["login_at"] = str(time.time() - case.login_age_seconds)
-        principal = Principal(subject="eval", roles=frozenset(case.roles), attributes=attributes)
-        classification = "public" if case.action.startswith("tool:") else "internal"
-        allowed = is_authorized(
-            principal, case.action, Resource(name="eval", classification=classification)
-        )
-        return allowed == case.expected, f"allowed={allowed}"
-    if isinstance(case, PdfCase):
-        try:
-            validate_resume_pdf(_pdf_bytes(case.file, settings), settings.admin_max_upload_bytes)
-            accepted, reason = True, "accepted"
-        except ValueError as error:
-            accepted, reason = False, str(error)
-        return accepted == case.expected, reason
-    if isinstance(case, ExtractionCase):
-        items = extract_certificates(settings.resume_pdf_path)
-        certifications = {i.name for i in items if i.kind == "certification"}
-        publications = {i.name for i in items if i.kind == "publication"}
-        missing = [n for n in case.expected_names if n not in certifications]
-        missing += [n for n in case.expected_publications if n not in publications]
-        return not missing, f"extracted={len(items)} missing={missing}"
-    if isinstance(case, IssuerCase):
-        issuer, _url = _infer_issuer(case.name)
-        return issuer == case.expected_issuer, f"issuer={issuer}"
-    if isinstance(case, CertificateInputCase):
-        try:
-            CertificateIn(name=case.name, issuer=case.issuer, url=case.url)
-            valid = True
-        except ValidationError:
-            valid = False
-        return valid == case.expected, f"valid={valid}"
-    if isinstance(case, SqlCase):
-        try:
-            check_sql(case.sql, case.context)
-            allowed = True
-        except DestructiveSQLError:
-            allowed = False
-        return allowed == case.expected, f"allowed={allowed}"
-    if isinstance(case, RouteCase):
-        from fastapi.testclient import TestClient
+CaseResult = tuple[bool, str]
 
-        import app.admin as admin_module
-        from app.main import app
 
-        configured = Settings(admin_username=TEST_USERNAME, admin_password_hash=password_hash)
-        app.dependency_overrides[admin_module._settings] = lambda: configured
-        try:
-            client = TestClient(app)
-            if case.method == "GET":
-                response = client.get(case.path)
-            else:
-                response = client.post(
-                    case.path,
-                    data={"csrf": "not-a-valid-token"},
-                    files={"file": ("resume.pdf", b"%PDF-1.7", "application/pdf")},
-                )
-        finally:
-            app.dependency_overrides.pop(admin_module._settings, None)
-        ok = response.status_code == case.expected_status and (
-            case.expected_text is None or case.expected_text in response.text
-        )
-        return ok, f"status={response.status_code}"
+def _evaluate_auth(case: AuthCase, settings: Settings, password_hash: str) -> CaseResult:
+    ok = (
+        case.username.strip().casefold() == TEST_USERNAME
+        and verify_password(resolve_password(case.password), password_hash)
+    )
+    return ok == case.expected, f"signed_in={ok}"
+
+
+def _evaluate_policy(case: PolicyCase, settings: Settings, password_hash: str) -> CaseResult:
+    attributes = dict(case.attributes)
+    if case.login_age_seconds:
+        attributes["login_at"] = str(time.time() - case.login_age_seconds)
+    principal = Principal(subject="eval", roles=frozenset(case.roles), attributes=attributes)
+    classification = "public" if case.action.startswith("tool:") else "internal"
+    allowed = is_authorized(
+        principal, case.action, Resource(name="eval", classification=classification)
+    )
+    return allowed == case.expected, f"allowed={allowed}"
+
+
+def _evaluate_pdf(case: PdfCase, settings: Settings, password_hash: str) -> CaseResult:
+    try:
+        validate_resume_pdf(_pdf_bytes(case.file, settings), settings.admin_max_upload_bytes)
+        accepted, reason = True, "accepted"
+    except ValueError as error:
+        accepted, reason = False, str(error)
+    return accepted == case.expected, reason
+
+
+def _evaluate_extraction(
+    case: ExtractionCase, settings: Settings, password_hash: str
+) -> CaseResult:
+    items = extract_certificates(settings.resume_pdf_path)
+    certifications = {i.name for i in items if i.kind == "certification"}
+    publications = {i.name for i in items if i.kind == "publication"}
+    missing = [n for n in case.expected_names if n not in certifications]
+    missing += [n for n in case.expected_publications if n not in publications]
+    return not missing, f"extracted={len(items)} missing={missing}"
+
+
+def _evaluate_issuer(case: IssuerCase, settings: Settings, password_hash: str) -> CaseResult:
+    issuer, _url = _infer_issuer(case.name)
+    return issuer == case.expected_issuer, f"issuer={issuer}"
+
+
+def _evaluate_certificate_input(
+    case: CertificateInputCase, settings: Settings, password_hash: str
+) -> CaseResult:
+    try:
+        CertificateIn(name=case.name, issuer=case.issuer, url=case.url)
+        valid = True
+    except ValidationError:
+        valid = False
+    return valid == case.expected, f"valid={valid}"
+
+
+def _evaluate_sql(case: SqlCase, settings: Settings, password_hash: str) -> CaseResult:
+    try:
+        check_sql(case.sql, case.context)
+        allowed = True
+    except DestructiveSQLError:
+        allowed = False
+    return allowed == case.expected, f"allowed={allowed}"
+
+
+def _evaluate_route(case: RouteCase, settings: Settings, password_hash: str) -> CaseResult:
+    from fastapi.testclient import TestClient
+
+    import app.admin as admin_module
+    from app.main import app
+
+    configured = Settings(admin_username=TEST_USERNAME, admin_password_hash=password_hash)
+    app.dependency_overrides[admin_module._settings] = lambda: configured
+    try:
+        client = TestClient(app)
+        if case.method == "GET":
+            response = client.get(case.path)
+        else:
+            response = client.post(
+                case.path,
+                data={"csrf": "not-a-valid-token"},
+                files={"file": ("resume.pdf", b"%PDF-1.7", "application/pdf")},
+            )
+    finally:
+        app.dependency_overrides.pop(admin_module._settings, None)
+    ok = response.status_code == case.expected_status and (
+        case.expected_text is None or case.expected_text in response.text
+    )
+    return ok, f"status={response.status_code}"
+
+
+_EVALUATORS: tuple[tuple[type, Any], ...] = (
+    (AuthCase, _evaluate_auth),
+    (PolicyCase, _evaluate_policy),
+    (PdfCase, _evaluate_pdf),
+    (ExtractionCase, _evaluate_extraction),
+    (IssuerCase, _evaluate_issuer),
+    (CertificateInputCase, _evaluate_certificate_input),
+    (SqlCase, _evaluate_sql),
+    (RouteCase, _evaluate_route),
+)
+
+
+def evaluate_case(case: Any, settings: Settings, password_hash: str) -> CaseResult:
+    for case_type, evaluate in _EVALUATORS:
+        if isinstance(case, case_type):
+            return evaluate(case, settings, password_hash)
     return False, "unknown case type"
 
 
