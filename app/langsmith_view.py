@@ -21,13 +21,13 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import requests
 
 from app.tracing import (
-    DEFAULT_ENDPOINT,
+    api_base,
     tracing_details,
     tracing_project,
     tracing_status,
@@ -38,7 +38,10 @@ logger = logging.getLogger(__name__)
 APP_URL = "https://smith.langchain.com"
 CACHE_SECONDS = 30
 RUNS_SHOWN = 100
+RUNS_WINDOW_DAYS = 30  # v2 looks back 1 day unless told otherwise
 TIMEOUT_SECONDS = 6
+# v2 returns only the fields asked for; never INPUTS or OUTPUTS.
+RUN_FIELDS = ["ID", "NAME", "STATUS", "START_TIME", "END_TIME", "TOTAL_TOKENS", "ERROR", "APP_PATH"]
 
 
 @dataclass
@@ -82,7 +85,7 @@ def _run(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "started": started,
         "name": str(item.get("name") or "run")[:60],
-        "status": str(item.get("status") or "unknown")[:20],
+        "status": str(item.get("status") or "unknown").lower()[:20],
         "seconds": round(seconds, 1) if seconds is not None else None,
         "tokens": int(tokens) if isinstance(tokens, int | float) else None,
         "error": bool(item.get("error")),
@@ -91,22 +94,20 @@ def _run(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _fetch(project: str) -> tuple[str, list[dict[str, Any]], str]:
-    """(project link, newest root runs, problem) from the LangSmith API."""
+    """(project link, newest root runs, problem) from the LangSmith v2 API."""
     key = os.environ.get("LANGSMITH_API_KEY", "").strip()
-    endpoint = (
-        os.environ.get("LANGSMITH_ENDPOINT", "").strip() or DEFAULT_ENDPOINT
-    ).rstrip("/")
+    endpoint = api_base()
     headers = {"x-api-key": key}
     try:
         response = requests.get(
-            f"{endpoint}/api/v1/sessions",
-            params={"name": project, "limit": 1},
+            f"{endpoint}/api/v2/sessions",
+            params={"name": project, "page_size": 1},
             headers=headers,
             timeout=TIMEOUT_SECONDS,
         )
         if response.status_code >= 400:
             return "", [], f"LangSmith answered HTTP {response.status_code}."
-        sessions = response.json()
+        sessions = response.json().get("items", [])
         if not sessions:
             return (
                 "",
@@ -119,9 +120,16 @@ def _fetch(project: str) -> tuple[str, list[dict[str, Any]], str]:
             project_url = (
                 f"{APP_URL}/o/{session['tenant_id']}/projects/p/{session['id']}"
             )
+        since = datetime.now(UTC) - timedelta(days=RUNS_WINDOW_DAYS)
         response = requests.post(
-            f"{endpoint}/api/v1/runs/query",
-            json={"session": [session["id"]], "is_root": True, "limit": RUNS_SHOWN},
+            f"{endpoint}/api/v2/runs/query",
+            json={
+                "project_ids": [session["id"]],
+                "is_root": True,
+                "page_size": RUNS_SHOWN,
+                "min_start_time": since.isoformat(),
+                "selects": RUN_FIELDS,
+            },
             headers=headers,
             timeout=TIMEOUT_SECONDS,
         )
@@ -133,7 +141,7 @@ def _fetch(project: str) -> tuple[str, list[dict[str, Any]], str]:
             )
         runs = [
             _run(item)
-            for item in response.json().get("runs", [])
+            for item in response.json().get("items", [])
             if isinstance(item, dict)
         ]
         return project_url, runs, ""

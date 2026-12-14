@@ -563,9 +563,17 @@ def test_tracing_stays_on_when_langsmith_answers(monkeypatch) -> None:
     class Accepted:
         status_code = 200
 
-    monkeypatch.setattr(tracing.requests, "get", lambda *_args, **_kwargs: Accepted())
+    urls = []
+
+    def accepted(url, *_args, **_kwargs):
+        urls.append(url)
+        return Accepted()
+
+    monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
+    monkeypatch.setattr(tracing.requests, "get", accepted)
     assert tracing.check_tracing_connection() is True
     assert tracing.tracing_active() is True
+    assert urls == ["https://api.smith.langchain.com/api/v2/sessions"]  # not the retiring v1
     tracing.reset_tracing_state()
 
 

@@ -167,8 +167,8 @@ The **LangSmith tracing** section shows LangSmith inside the admin panel
 | Shown | Where it comes from |
 | --- | --- |
 | Tracing on / off, destination (agent Resume / production → project `resume-production`), upload errors and the last error | `app/tracing.py`, the same data as `/api/health` |
-| A link to the project in LangSmith | The project's workspace and id from LangSmith's API |
-| The newest 100 traces, in a scrolling table: time (IST), run name, status, duration, tokens, and a **View** link to each trace | `POST /api/v1/runs/query` (root runs only) |
+| A link to the project in LangSmith | The project's workspace and id from `GET /api/v2/sessions` |
+| The newest 100 traces from the last 30 days, in a scrolling table: time (IST), run name, status, duration, tokens, and a **View** link to each trace | `POST /api/v2/runs/query` (root runs only, and only the fields the table shows) |
 
 - The trace table scrolls inside the card (up to 100 traces) with a sticky
   header. On tablets all six columns fit without sideways scrolling; on phones

@@ -41,8 +41,15 @@ def _run(**overrides: Any) -> dict[str, Any]:
 @pytest.fixture
 def langsmith(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """A fake LangSmith API; records the calls."""
-    state: dict[str, Any] = {"calls": 0, "headers": [], "runs": [_run()], "sessions": [{"id": SESSION, "tenant_id": TENANT}]}
+    state: dict[str, Any] = {
+        "calls": 0,
+        "headers": [],
+        "queries": [],
+        "runs": [_run()],
+        "sessions": [{"id": SESSION, "tenant_id": TENANT}],
+    }
     monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
     monkeypatch.setattr(langsmith_view, "tracing_status", lambda: "on")
     monkeypatch.setattr(langsmith_view, "tracing_project", lambda: "resume-production")
     monkeypatch.setattr(
@@ -54,13 +61,15 @@ def langsmith(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     def get(url, params=None, headers=None, timeout=None):
         state["calls"] += 1
         state["headers"].append(headers)
-        assert url.endswith("/api/v1/sessions") and params["name"] == "resume-production"
-        return _Response(200, state["sessions"])
+        assert url == "https://api.smith.langchain.com/api/v2/sessions" and params["name"] == "resume-production"
+        return _Response(200, {"items": state["sessions"], "next_cursor": None})
 
     def post(url, json=None, headers=None, timeout=None):
         state["calls"] += 1
-        assert url.endswith("/api/v1/runs/query") and json["session"] == [SESSION] and json["is_root"]
-        return _Response(200, {"runs": state["runs"]})
+        state["queries"].append(json)
+        assert url == "https://api.smith.langchain.com/api/v2/runs/query"
+        assert json["project_ids"] == [SESSION] and json["is_root"] and json["min_start_time"]
+        return _Response(200, {"items": state["runs"], "next_cursor": None})
 
     monkeypatch.setattr(langsmith_view.requests, "get", get)
     monkeypatch.setattr(langsmith_view.requests, "post", post)
@@ -78,6 +87,33 @@ def test_card_lists_runs_with_links_and_no_inputs_or_key(langsmith: dict[str, An
     assert "agent resume / production" in html and "resume-production" in html
     assert "SECRET" not in html and KEY not in html
     assert langsmith["headers"][0] == {"x-api-key": KEY}  # the key only goes to LangSmith
+
+
+def test_runs_query_never_asks_for_inputs_or_outputs(langsmith: dict[str, Any]) -> None:
+    langsmith_view.tracing_overview()
+    selects = langsmith["queries"][0]["selects"]
+    assert "APP_PATH" in selects and not {"INPUTS", "OUTPUTS", "INPUTS_PREVIEW", "OUTPUTS_PREVIEW"} & set(selects)
+
+
+def test_uppercase_v2_status_still_gets_its_badge(langsmith: dict[str, Any]) -> None:
+    langsmith["runs"] = [_run(status="SUCCESS")]
+    assert "badge answered'>success<" in admin_module._tracing_section()
+
+
+def test_brownout_410_shows_on_the_card(langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(langsmith_view.requests, "get", lambda *_a, **_k: _Response(410, {}))
+    assert "LangSmith answered HTTP 410." in admin_module._tracing_section()
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["https://eu.api.smith.langchain.com", "https://eu.api.smith.langchain.com/", "https://eu.api.smith.langchain.com/api/v1", "https://eu.api.smith.langchain.com/api"],
+)
+def test_api_base_accepts_every_endpoint_spelling(monkeypatch: pytest.MonkeyPatch, endpoint: str) -> None:
+    from app.tracing import api_base
+
+    monkeypatch.setenv("LANGSMITH_ENDPOINT", endpoint)
+    assert api_base() == "https://eu.api.smith.langchain.com"
 
 
 def test_card_escapes_run_fields_and_drops_foreign_links(langsmith: dict[str, Any]) -> None:
