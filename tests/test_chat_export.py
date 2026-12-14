@@ -167,3 +167,35 @@ def test_years_and_short_numbers_are_not_phone_links() -> None:
     text = "Worked 2019-2021 and Feb 2024 - Oct 2026, 5.5 years, 10,000 users, id v1234567890."
     links = _links(build_chat_pdf(_export(text), BASE))
     assert not any(link.startswith("tel:") for link in links)
+
+
+# --- no slow regexes (ReDoS) ----------------------------------------------------
+
+
+def test_contact_links_stay_fast_on_long_dotted_text() -> None:
+    """A long "a.a.a..." run once took ~1 s per 6,000-character message."""
+    import time
+
+    from app.chat_export import _CONTACT, MAX_TEXT, _is_mailto
+
+    for worst in ("a." * (MAX_TEXT // 2), "a-" * (MAX_TEXT // 2), "1 " * (MAX_TEXT // 2)):
+        started = time.perf_counter()
+        _CONTACT.sub("", worst)
+        assert time.perf_counter() - started < 0.05
+    assert _is_mailto("mailto:someone.x+tag@mail.example.co.in")
+    for bad in ("mailto:a@b", "mailto:a@.com", "mailto:a@b..com", "mailto:@b.com", "mailto:a@b.com.", "mailto:a@b@c.com"):
+        assert not _is_mailto(bad), bad
+    assert not _is_mailto("mailto:a@" + "b." * 200 + "com")  # longer than any real address
+
+
+def test_export_of_worst_case_text_is_quick() -> None:
+    import time
+
+    from app.chat_export import MAX_MESSAGES, MAX_TEXT
+
+    worst = {"role": "assistant", "text": "a." * (MAX_TEXT // 2), "sources": []}
+    started = time.perf_counter()
+    response = TestClient(main_module.app).post("/api/chat/export", json={"messages": [worst] * MAX_MESSAGES})
+    assert response.status_code == 200
+    assert time.perf_counter() - started < 20  # the PDF itself takes most of this
+

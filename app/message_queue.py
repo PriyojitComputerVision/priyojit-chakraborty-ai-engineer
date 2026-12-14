@@ -127,7 +127,8 @@ class MessageBroker:
     async def produce(self, key: str, value: Any) -> tuple[Record, int]:
         """Append a record at the tail; return it with the number ahead of it."""
         self._ensure_started()
-        assert self._queue is not None
+        if self._queue is None:  # _ensure_started() always creates it
+            raise RuntimeError(f"{self.topic} queue did not start.")
         if self._queue.full():
             raise QueueFullError(f"{self.topic} is at capacity.")
         record = Record(topic=self.topic, partition=0, offset=self.next_offset, key=key, value=value)
@@ -143,7 +144,8 @@ class MessageBroker:
         return max(0, record.offset - self.started)
 
     async def _consume(self) -> None:
-        assert self._queue is not None
+        if self._queue is None:  # started only by _ensure_started(), after the queue
+            raise RuntimeError(f"{self.topic} queue did not start.")
         queue = self._queue
         while True:
             record = await queue.get()  # FIFO: the oldest waiting record

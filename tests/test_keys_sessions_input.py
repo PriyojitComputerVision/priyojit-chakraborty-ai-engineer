@@ -15,7 +15,12 @@ from starlette.websockets import WebSocketDisconnect
 import app.key_pool as key_pool_module
 import app.main as main_module
 from app.embeddings import OpenRouterEmbeddings
-from app.guardrails import NO_LETTERS_MESSAGE, has_letters, screen_user_input
+from app.guardrails import (
+    BLOCKED_INPUT_ANSWER,
+    NO_LETTERS_MESSAGE,
+    has_letters,
+    screen_user_input,
+)
 from app.key_pool import KeyPool, KeyStatus
 from app.main import ChatRequest, app
 from app.settings import Settings
@@ -381,7 +386,7 @@ def test_sql_statements_are_refused_without_reaching_the_model(
     assert screen_user_input(question).blocked
     response = client.post("/api/chat", json={"question": question})
     assert response.status_code == 200
-    assert response.json()["answer"] == main_module.BLOCKED_INPUT_ANSWER
+    assert response.json()["answer"] == BLOCKED_INPUT_ANSWER
 
 
 def test_refused_questions_are_flagged_so_the_assistant_looks_angry(

@@ -111,10 +111,13 @@ _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
 # Contact details become links in the PDF too: mailto: for an email, tel: for
 # a phone number (10-15 digits), https for a bare web address.
+MAX_MAILTO_LENGTH = 7 + 254  # "mailto:" + the longest valid address
 _CONTACT = re.compile(
-    r"(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
+    # Possessive (++): each part ends where a different character starts, so
+    # giving characters back could never help; it also rules out backtracking.
+    r"(?<![\w.+-])(?P<email>[\w.+-]++@[\w-]++(?:\.[\w-]++)++)"
     r"|(?<![\w.])(?P<phone>\+?\d(?:[ -]?\d){9,14})(?!\d)"
-    r"|(?P<url>(?:https://|www\.)[^\s<>()\]]+|(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)/[^\s<>()\]]*)",
+    r"|(?P<url>(?:https://|www\.)[^\s<>()\]]+|(?<![\w-])(?<![\w-]\.)(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)/[^\s<>()\]]*)",
     re.IGNORECASE,
 )
 
@@ -138,11 +141,25 @@ def _autolink(text: str) -> str:
     return _CONTACT.sub(link, text)
 
 
+def _is_mailto(url: str) -> bool:
+    """mailto:local@label.label[...]: checked by splitting, not one nested regex."""
+    if len(url) > MAX_MAILTO_LENGTH or url[:7].lower() != "mailto:":
+        return False
+    local, at, domain = url[7:].partition("@")
+    labels = domain.split(".")
+    return (
+        bool(at)
+        and re.fullmatch(r"[\w.+-]+", local) is not None
+        and len(labels) >= 2
+        and all(re.fullmatch(r"[\w-]+", label) for label in labels)
+    )
+
+
 def _safe_link(url: str, base_url: str) -> str | None:
     """Absolute https links, links on this site, and mailto:/tel: contacts only."""
     if url.startswith("/") and not url.startswith("//"):
         return f"{base_url}{url}"
-    if re.fullmatch(r"mailto:[\w.+-]+@[\w-]+(?:\.[\w-]+)+", url, re.IGNORECASE):
+    if _is_mailto(url):
         return url
     if re.fullmatch(r"tel:\+?[\d -]{10,20}", url, re.IGNORECASE):
         return "tel:" + re.sub(r"[ -]", "", url[4:])

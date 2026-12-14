@@ -83,9 +83,8 @@ _SCRAPER_PATTERN = re.compile(
     "|".join(re.escape(name) for name in SCRAPER_CLIENTS), re.IGNORECASE
 )
 
-# Disallowed in robots.txt. /static/ stays crawlable so search engines can
-# render the home page (CSS/JS); it holds no data and is X-Robots-Tag noindex.
-PRIVATE_PREFIXES = ("/api/", "/admin", "/.well-known/")
+# robots.txt allows only the public pages and /static/ (so search engines can
+# render the home page; it holds no data and is X-Robots-Tag noindex).
 # Always reachable, so bots can read the rules and uptime checks keep working.
 ALWAYS_ALLOWED = frozenset(
     {"/robots.txt", "/.well-known/security.txt", "/security.txt", "/api/health"}
@@ -146,9 +145,11 @@ def robots_txt(public_base_url: str, allow_indexing: bool) -> str:
     lines += ["# Everyone else: the home page only; no data, API, PDF or admin."]
     lines += ["User-agent: *"]
     if allow_indexing:
-        lines += ["Allow: /$", "Allow: /sitemap.xml"]
-        lines += [f"Disallow: {prefix}" for prefix in PRIVATE_PREFIXES]
-        lines += ["Disallow: /*?", "", f"Sitemap: {base}/sitemap.xml"]
+        # An allowlist, then "Disallow: /": private paths (admin, API) are kept
+        # out without robots.txt naming them. The longest matching rule wins, so
+        # "/" itself, the privacy page and the page's own CSS/JS stay allowed.
+        lines += ["Allow: /$", "Allow: /privacy$", "Allow: /sitemap.xml$", "Allow: /static/"]
+        lines += ["Disallow: /", "", f"Sitemap: {base}/sitemap.xml"]
     else:
         lines += ["Disallow: /"]
     return "\n".join(lines) + "\n"

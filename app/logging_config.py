@@ -21,7 +21,7 @@ def configure_logging(level: str | None = None) -> None:
     for existing in list(root.handlers):
         root.removeHandler(existing)
     root.addHandler(handler)
-    root.setLevel((level or os.getenv("LOG_LEVEL", "INFO")).upper())
+    root.setLevel((level or os.environ.get("LOG_LEVEL") or "INFO").upper())
     # uvicorn's loggers propagate here (cli.py passes log_config=None), so the
     # access log is redacted too.
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):

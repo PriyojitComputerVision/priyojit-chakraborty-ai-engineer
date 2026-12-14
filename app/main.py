@@ -117,23 +117,7 @@ from app.feedback import (
     record_feedback,
 )
 from app.feedback import MAX_COMMENT as MAX_FEEDBACK_COMMENT
-
-FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
-SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
-ENGLISH_ONLY_STEP = (
-    "The question isn't in English. I answer in English only for now, so it wasn't "
-    "sent to the agent and didn't use a question."
-)
-DEFERRAL_STEP = (
-    "This is a personal topic Priyojit prefers to discuss directly, so I pointed you to him."
-)
-SUMMARY_STEP = "Recapped this session's conversation from its memory; nothing new was searched."
-PROFILE_FAQ_STEP = (
-    "This is one of the frequently asked questions, answered with details Priyojit "
-    "shared himself."
-)
 from app.guardrails import (
-    BLOCKED_INPUT_ANSWER,  # noqa: F401  (re-exported for tests)
     MAX_QUOTE,
     NO_LETTERS_MESSAGE,
     PROFILE_NOTE_FOOTER,
@@ -204,6 +188,20 @@ from app.visitors import (
 
 export_tracing_environment()
 
+FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
+SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
+ENGLISH_ONLY_STEP = (
+    "The question isn't in English. I answer in English only for now, so it wasn't "
+    "sent to the agent and didn't use a question."
+)
+DEFERRAL_STEP = (
+    "This is a personal topic Priyojit prefers to discuss directly, so I pointed you to him."
+)
+SUMMARY_STEP = "Recapped this session's conversation from its memory; nothing new was searched."
+PROFILE_FAQ_STEP = (
+    "This is one of the frequently asked questions, answered with details Priyojit "
+    "shared himself."
+)
 PDF_ROUTES = {"/api/resume/view", "/api/resume/download"}
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -519,30 +517,31 @@ def contact(
 @app.middleware("http")
 async def apply_security_headers(request: Request, call_next):
     path = request.url.path
+    # Refusals below still get every security header further down (scanners and
+    # scripts see these 403s, not the pages).
+    refused: Response | None = None
     # Anti-crawling: robots.txt is only a request, so known AI crawlers and
     # scraping clients are refused outright (robots/security.txt stay readable).
     if should_block_crawler(path, request.headers.get("user-agent", "")):
-        response = PlainTextResponse(
+        refused = PlainTextResponse(
             "Automated access to this site is not permitted.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
-        response.headers["X-Robots-Tag"] = NO_INDEX
-        return response
     # Static assets (JS, CSS, the social banner) load inside the page only;
     # opening one in the address bar, a new tab or a frame is refused.
-    if is_direct_asset_view(
+    elif is_direct_asset_view(
         path,
         request.headers.get("sec-fetch-dest", ""),
         request.headers.get("sec-fetch-mode", ""),
     ):
-        response = PlainTextResponse(
+        refused = PlainTextResponse(
             "This file is part of the website and can't be opened directly.",
             status_code=status.HTTP_403_FORBIDDEN,
-            headers={"Cache-Control": "no-store", "X-Robots-Tag": NO_INDEX},
         )
-        return response
+    if refused is not None:
+        response = refused
     # 512 MB hosts: refuse new expensive work with 429 before memory runs out.
-    if (
+    elif (
         request.method == "POST"
         and should_shed(request.url.path)
         and overloaded(session_settings)
@@ -573,6 +572,11 @@ async def apply_security_headers(request: Request, call_next):
         # https (browsers ignore it on http). Render's TLS proxy makes requests
         # look like https here; local http://localhost never gets it.
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if refused is not None:
+        response.headers["X-Robots-Tag"] = NO_INDEX
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        response.headers["Cache-Control"] = "no-store"
+        return response
     if request.url.path in PDF_ROUTES:
         # The page CSP (object-src 'none') and COEP block the browser's built-in
         # PDF viewer, so the app-served PDF gets a viewer-compatible policy.

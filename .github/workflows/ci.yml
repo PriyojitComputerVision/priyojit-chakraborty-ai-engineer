@@ -156,7 +156,7 @@ jobs:
       - name: Smoke test the container
         run: |
           docker run -d --name app -p 8000:8000 \
-            -e PORT=8000 -e DATABASE_URL=postgresql://unused:unused@127.0.0.1:1/unused \
+            -e PORT=8000 -e DATABASE_URL=postgresql://127.0.0.1:1/unused \
             priyojit-chakraborty-ai-engineer:ci
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/api/health; then

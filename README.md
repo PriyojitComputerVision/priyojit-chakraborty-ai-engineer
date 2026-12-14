@@ -765,8 +765,8 @@ robots.txt is only a request, so the rules are also enforced in
 
 | What | Behaviour |
 | --- | --- |
-| `robots.txt` | AI-training and SEO crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, PerplexityBot, Bytespider, AhrefsBot…) are told `Disallow: /`. Everyone else may crawl the home page only; `/api/`, `/admin`, `/.well-known/` and any URL with a query string are disallowed. |
-| Enforcement | Known AI crawlers get **HTTP 403** on every route. Scraping clients (python-requests, Wget, headless browsers, SEO bots) and blank user agents get 403 on data routes. `robots.txt`, `security.txt` and `/api/health` stay reachable. |
+| `robots.txt` | AI-training and SEO crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, PerplexityBot, Bytespider, AhrefsBot…) are told `Disallow: /`. Everyone else gets an allowlist (`/`, `/privacy`, `/sitemap.xml`, `/static/`) and then `Disallow: /`, so private paths are kept out without being named in a public file. |
+| Enforcement | Known AI crawlers get **HTTP 403** on every route. Scraping clients (python-requests, Wget, headless browsers, SEO bots) and blank user agents get 403 on data routes; the 403 carries the same security headers as every page (CSP, HSTS, `X-Frame-Options`, `nosniff`). `robots.txt`, `security.txt` and `/api/health` stay reachable. |
 | `X-Robots-Tag` | Data routes (API, PDF, admin, static): `noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai`. Home page: `noarchive, noai, noimageai`, so it is findable but never cached or used for AI training. |
 | `sitemap.xml` | Lists only the home page, with `lastmod` taken from the resume PDF. |
 | `security.txt` | RFC 9116 file at `/.well-known/security.txt` (`Contact`, `Expires`, `Canonical`, `Preferred-Languages`); `/security.txt` redirects to it. |
@@ -983,10 +983,12 @@ uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=
 
 ```powershell
 docker build -t resume-portfolio .
-docker run --rm -p 8000:8000 --env-file .env `
-  -e DATABASE_URL=postgresql://resume:resume@host.docker.internal:5432/resume `
-  resume-portfolio
+docker run --rm -p 8000:8000 --env-file .env resume-portfolio
 ```
+
+With a Postgres on your own machine, write `host.docker.internal` instead of
+`localhost` in `.env`'s `DATABASE_URL`: inside the container, `localhost` is the
+container itself.
 
 **Build cache.** Git holds the source, not images: Docker caches layers on the
 machine that builds, so CI (GitHub Actions cache) and Render each keep their own.

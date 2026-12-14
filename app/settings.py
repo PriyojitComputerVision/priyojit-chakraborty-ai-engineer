@@ -14,7 +14,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql://resume:resume@localhost:5432/resume"
+    # No credentials in code: the real URL comes from DATABASE_URL (.env locally,
+    # Render's environment in production).
+    database_url: str = "postgresql://localhost:5432/resume"
     llm_provider: Literal["openrouter"] = "openrouter"
     # Up to three OpenRouter keys; every request (chat and embeddings) goes to the
     # key with the most free requests left today.
@@ -57,7 +59,9 @@ class Settings(BaseSettings):
     embedding_max_retries: int = Field(default=2, ge=0, le=5)
     resume_relevance_threshold: float = Field(default=0.12, ge=0.0, le=1.0)
     session_secret: str = ""
-    session_cookie_secure: bool = False
+    # Secure by default. Chrome, Edge and Firefox keep Secure cookies on
+    # http://localhost and http://127.0.0.1 too; Safari doesn't (set false there).
+    session_cookie_secure: bool = True
     semantic_cache_similarity_threshold: float = Field(default=0.96, ge=0.0, le=1.0)
     semantic_cache_ttl_hours: int = Field(default=72, gt=0)
     # In-process TTL caches in front of the paid/quota-limited services.

@@ -511,9 +511,17 @@ function agentGestures() {
 // Each question gets a random way of thinking.
 const THINK_STYLES = ["chin", "book", "walk", "sherlock"];
 
+// Randomness here is cosmetic (animations, names, sound), but it all comes from
+// the browser's CSPRNG anyway, so nothing on the page uses Math.random.
+function randomIndex(length) {
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  return value[0] % length;
+}
+
 function startThinking(message) {
   if (!message.dataset.think) {
-    const pick = THINK_STYLES[Math.floor(Math.random() * THINK_STYLES.length)];
+    const pick = THINK_STYLES[randomIndex(THINK_STYLES.length)];
     message.dataset.think = pick;
     message.classList.add(`think-${pick}`);
     playSfx(pick);
@@ -3181,7 +3189,12 @@ function stopSounds() {
 function noiseBuffer(context, seconds) {
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  const chunk = new Uint32Array(16384); // getRandomValues fills at most 64 KB a call
+  for (let start = 0; start < data.length; start += chunk.length) {
+    crypto.getRandomValues(chunk);
+    const end = Math.min(data.length, start + chunk.length);
+    for (let i = start; i < end; i += 1) data[i] = (chunk[i - start] / 4294967295) * 2 - 1;
+  }
   return buffer;
 }
 
@@ -3769,7 +3782,7 @@ const agentDoorBubble = document.querySelector("#agent-door-bubble");
 const familyDialog = document.querySelector("#agent-family-dialog");
 const familyLine = document.querySelector("#agent-family-line");
 const familyAllButton = document.querySelector("#agent-family-all");
-const randomName = (names) => names[Math.floor(Math.random() * names.length)];
+const randomName = (names) => names[randomIndex(names.length)];
 
 // Who is in the family, what they do, and how they sound.
 // Tilly, the visitor counter: the total from /api/visitors (app.visitors, kept

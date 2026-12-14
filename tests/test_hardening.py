@@ -180,6 +180,19 @@ def test_hsts_on_https_only() -> None:
     assert "strict-transport-security" not in TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER}).headers
 
 
+def test_refused_crawlers_and_scripts_still_get_security_headers() -> None:
+    """Scanners see these 403s, not the pages, so they carry every header too."""
+    secure = TestClient(main_module.app, base_url="https://testserver")
+    for path in ("/api/", "/admin", "/.well-known/", "/api/resume/download?from=hero"):
+        response = secure.get(path, headers={"User-Agent": "python-requests/2.32.3"})
+        assert response.status_code == 403 and "Automated access" in response.text
+        assert response.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["strict-transport-security"].startswith("max-age=31536000")
+        assert response.headers["x-robots-tag"].startswith("noindex") and response.headers["cache-control"] == "no-store"
+
+
 def test_csp_blocks_inline_scripts() -> None:
     response = TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER})
     csp = response.headers["content-security-policy"]
