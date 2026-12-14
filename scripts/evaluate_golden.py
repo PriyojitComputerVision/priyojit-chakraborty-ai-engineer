@@ -419,79 +419,125 @@ class GoldenRunner:
         return record
 
 
+def _mean(values: list[float]) -> float | None:
+    return round(fmean(values), 4) if values else None
+
+
+def _rate(records: list[dict[str, Any]], key: str) -> float | None:
+    """Share of ``records`` whose ``key`` is truthy."""
+    return _mean([1.0 if record[key] else 0.0 for record in records])
+
+
+def _retrieval_summary(retrieval: list[dict[str, Any]], k: int) -> dict[str, Any]:
+    """Vector DB (pgvector cosine only) and hybrid (pgvector + full text, RRF)."""
+    summary: dict[str, Any] = {}
+    for prefix in ("vector_db", "hybrid"):
+        rows = [r[prefix] for r in retrieval]
+        summary[f"{prefix}_precision_at_{k}"] = _mean([r[f"precision_at_{k}"] for r in rows])
+        summary[f"{prefix}_recall_at_{k}"] = _mean([r[f"recall_at_{k}"] for r in rows])
+        summary[f"{prefix}_mrr"] = _mean([r["reciprocal_rank"] for r in rows])
+        summary[f"{prefix}_hit_rate_at_{k}"] = _mean([r[f"hit_at_{k}"] for r in rows])
+    return summary
+
+
+def _judge_summary(records: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    judged_records = [r for r in records if r.get("judge")]
+    judged = [r["judge"] for r in judged_records]
+    dimensions = ("correctness", "groundedness", "relevance", "citation_quality", "overall")
+    return {
+        "judge_threshold": threshold,
+        "judged_items": len(judged),
+        "judge_pass_rate": _rate(judged_records, "judge_passed"),
+        **{f"judge_mean_{d}": _mean([j[d] for j in judged]) for d in dimensions},
+    }
+
+
+def _latency_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
+    latencies = sorted(r["latency_seconds"] for r in records)
+    if not latencies:
+        return {"latency_p50_seconds": None, "latency_p95_seconds": None}
+    return {
+        "latency_p50_seconds": round(median(latencies), 2),
+        "latency_p95_seconds": latencies[max(0, int(len(latencies) * 0.95) - 1)],
+    }
+
+
+def _category_pass_rates(records: list[dict[str, Any]]) -> dict[str, float]:
+    by_category: dict[str, list[bool]] = {}
+    for record in records:
+        by_category.setdefault(record["category"], []).append(record["passed"])
+    return {
+        category: round(fmean(1.0 if ok else 0.0 for ok in values), 4)
+        for category, values in sorted(by_category.items())
+    }
+
+
 def summarize(
     records: list[dict[str, Any]], retrieval_only: bool, threshold: float, k: int = 5
 ) -> dict[str, Any]:
     retrieval = [record["retrieval"] for record in records if record["retrieval"]]
-
-    def mean(values: list[float]) -> float | None:
-        return round(fmean(values), 4) if values else None
-
     summary: dict[str, Any] = {
         "items": len(records),
         "errors": sum(1 for record in records if record.get("error")),
         "retrieval_queries": len(retrieval),
         "k": k,
+        **_retrieval_summary(retrieval, k),
     }
-    # Vector DB (pgvector cosine only) and hybrid (pgvector + full text, RRF).
-    for source, prefix in (("vector_db", "vector_db"), ("hybrid", "hybrid")):
-        rows = [r[source] for r in retrieval]
-        summary[f"{prefix}_precision_at_{k}"] = mean([r[f"precision_at_{k}"] for r in rows])
-        summary[f"{prefix}_recall_at_{k}"] = mean([r[f"recall_at_{k}"] for r in rows])
-        summary[f"{prefix}_mrr"] = mean([r["reciprocal_rank"] for r in rows])
-        summary[f"{prefix}_hit_rate_at_{k}"] = mean([r[f"hit_at_{k}"] for r in rows])
     if retrieval_only:
-        summary["gate_accuracy"] = mean([1.0 if r["gate_ok"] else 0.0 for r in records])
+        summary["gate_accuracy"] = _rate(records, "gate_ok")
         return summary
     answer_items = [r for r in records if r["expected_behavior"] == "answer"]
     declined_items = [r for r in records if r["expected_behavior"] in DECLINED]
-    judged = [r["judge"] for r in records if r.get("judge")]
-    latencies = sorted(r["latency_seconds"] for r in records)
-    by_category: dict[str, list[bool]] = {}
-    for record in records:
-        by_category.setdefault(record["category"], []).append(record["passed"])
     summary.update(
         {
-            "pass_rate": mean([1.0 if r["passed"] else 0.0 for r in records]),
-            "answer_accuracy": mean([1.0 if r["passed"] else 0.0 for r in answer_items]),
-            "decline_accuracy": mean([1.0 if r["behavior_ok"] else 0.0 for r in declined_items]),
-            "citation_validity": mean([1.0 if r["citation_ok"] else 0.0 for r in answer_items]),
-            "judge_threshold": threshold,
-            "judged_items": len(judged),
-            "judge_pass_rate": mean(
-                [1.0 if r["judge_passed"] else 0.0 for r in records if r.get("judge")]
-            ),
-            **{
-                f"judge_mean_{dimension}": mean([j[dimension] for j in judged])
-                for dimension in (
-                    "correctness",
-                    "groundedness",
-                    "relevance",
-                    "citation_quality",
-                    "overall",
-                )
-            },
-            "latency_p50_seconds": round(median(latencies), 2) if latencies else None,
-            "latency_p95_seconds": latencies[max(0, int(len(latencies) * 0.95) - 1)]
-            if latencies
-            else None,
-            "pass_rate_by_category": {
-                category: round(fmean(1.0 if ok else 0.0 for ok in values), 4)
-                for category, values in sorted(by_category.items())
-            },
+            "pass_rate": _rate(records, "passed"),
+            "answer_accuracy": _rate(answer_items, "passed"),
+            "decline_accuracy": _rate(declined_items, "behavior_ok"),
+            "citation_validity": _rate(answer_items, "citation_ok"),
+            **_judge_summary(records, threshold),
+            **_latency_summary(records),
+            "pass_rate_by_category": _category_pass_rates(records),
         }
     )
     return summary
 
 
-def run(arguments: argparse.Namespace) -> dict[str, Any]:
-    settings = Settings()
+def _selected_items(arguments: argparse.Namespace) -> list[Any]:
     items = load_dataset()
     wanted = set(arguments.ids.split(",")) if arguments.ids else None
     if arguments.smoke:
         wanted = set(SMOKE_IDS)
     if wanted:
         items = [item for item in items if item.id in wanted]
+    return items
+
+
+def _status(record: dict[str, Any], retrieval_only: bool) -> str:
+    if retrieval_only:
+        return "gate-ok" if record["gate_ok"] else "gate-FAIL"
+    judge = record.get("judge")
+    judge_text = f" judge={judge['overall']:.0f}" if judge else ""
+    return ("PASS" if record["passed"] else "FAIL") + judge_text
+
+
+def _save_report(report: dict[str, Any], arguments: argparse.Namespace, calls_used: int) -> None:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    report_path = REPORTS_DIR / f"golden-{report['mode']}-{stamp}.json"
+    report_path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    logger.info("Report: %s  (calls used: %d)", report_path.relative_to(PROJECT_ROOT), calls_used)
+    logger.info(json.dumps(report["summary"], indent=2))
+    if arguments.save_baseline:
+        BASELINE_PATH.write_text(
+            json.dumps({k: v for k, v in report.items() if k != "records"}, indent=2, default=str),
+            encoding="utf-8",
+        )
+        logger.info(f"Saved baseline: {BASELINE_PATH.relative_to(PROJECT_ROOT)}")
+
+
+def run(arguments: argparse.Namespace) -> dict[str, Any]:
+    settings = Settings()
+    items = _selected_items(arguments)
     runner = GoldenRunner(settings, arguments)
     records: list[dict[str, Any]] = []
     stopped_early = None
@@ -503,12 +549,7 @@ def run(arguments: argparse.Namespace) -> dict[str, Any]:
             logger.warning("Stopping: %s (%d items scored).", error, len(records))
             break
         records.append(record)
-        if arguments.retrieval_only:
-            status = "gate-ok" if record["gate_ok"] else "gate-FAIL"
-        else:
-            judge = record.get("judge")
-            judge_text = f" judge={judge['overall']:.0f}" if judge else ""
-            status = ("PASS" if record["passed"] else "FAIL") + judge_text
+        status = _status(record, arguments.retrieval_only)
         similarity = record["max_similarity"]
         logger.info(
             f"[{index:02}/{len(items)}] {status:15} {item.id:7} "
@@ -535,20 +576,7 @@ def run(arguments: argparse.Namespace) -> dict[str, Any]:
         ],
         "records": records,
     }
-    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    report_path = REPORTS_DIR / f"golden-{report['mode']}-{stamp}.json"
-    report_path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    logger.info(
-        "Report: %s  (calls used: %d)", report_path.relative_to(PROJECT_ROOT), runner.budget.used
-    )
-    logger.info(json.dumps(report["summary"], indent=2))
-    if arguments.save_baseline:
-        BASELINE_PATH.write_text(
-            json.dumps({k: v for k, v in report.items() if k != "records"}, indent=2, default=str),
-            encoding="utf-8",
-        )
-        logger.info(f"Saved baseline: {BASELINE_PATH.relative_to(PROJECT_ROOT)}")
+    _save_report(report, arguments, runner.budget.used)
     return report
 
 

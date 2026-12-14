@@ -143,54 +143,67 @@ def _function_names(statement: exp.Expression) -> set[str]:
     return names
 
 
-@lru_cache(maxsize=256)
-def check_sql(sql: str, context: Context = "request") -> str:
-    """Validate ``sql`` for ``context``; return the statement kind or raise."""
-    if context == "maintenance" and (kind := MAINTENANCE_COMMANDS.get(_normalized(sql))):
-        return kind
+def _parse_one(sql: str) -> exp.Expression:
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except sqlglot.errors.ParseError as error:
         raise DestructiveSQLError("SQL could not be parsed; refusing to run it.") from error
     if len(statements) != 1:
         raise DestructiveSQLError("Exactly one SQL statement is allowed per call.")
-    statement = statements[0]
+    return statements[0]
 
+
+def _reject_forbidden(statement: exp.Expression) -> None:
+    """Dangerous functions and statement types no context may run."""
     dangerous = _function_names(statement) & DANGEROUS_FUNCTIONS
     if dangerous:
         raise DestructiveSQLError(f"Blocked dangerous SQL function(s): {sorted(dangerous)}.")
     if isinstance(statement, (exp.Grant, exp.Copy, exp.Set, exp.Command)):
         raise DestructiveSQLError(f"{type(statement).__name__} statements are not allowed.")
 
-    if isinstance(statement, exp.Drop) and str(statement.args.get("kind") or "").upper() == "INDEX":
-        # DROP INDEX names indexes, not tables: only the app's own, only in maintenance.
-        names = _tables(statement)
-        if context == "maintenance" and names and all(_is_app_index(name) for name in names):
-            return "drop_index"
-        raise DestructiveSQLError(f"DROP INDEX of {sorted(names)} is not allowed.")
 
-    unknown = _tables(statement) - APP_TABLES
+def _drop_kind(statement: exp.Expression) -> str:
+    return str(statement.args.get("kind") or "").upper()
+
+
+def _check_drop_index(statement: exp.Expression, context: Context) -> str | None:
+    """DROP INDEX names indexes, not tables: only the app's own, only in maintenance."""
+    if not (isinstance(statement, exp.Drop) and _drop_kind(statement) == "INDEX"):
+        return None
+    names = _tables(statement)
+    if context == "maintenance" and names and all(_is_app_index(name) for name in names):
+        return "drop_index"
+    raise DestructiveSQLError(f"DROP INDEX of {sorted(names)} is not allowed.")
+
+
+def _reject_unknown_tables(statement: exp.Expression) -> None:
     # Pseudo-tables such as CURRENT_DATE never appear as exp.Table, so any other
     # table name is outside the app's schema (e.g. pg_shadow, information_schema).
+    unknown = _tables(statement) - APP_TABLES
     if unknown:
         raise DestructiveSQLError(f"Access to non-application tables: {sorted(unknown)}.")
 
+
+def _schema_change_kind(statement: exp.Expression, context: Context) -> str | None:
+    """DROP, TRUNCATE, CREATE and ALTER: maintenance only (DROP never)."""
     if isinstance(statement, exp.Drop):
-        kind = str(statement.args.get("kind") or "").upper()
+        kind = _drop_kind(statement)
         if context == "maintenance" and kind == "INDEX":
             return "drop_index"
         raise DestructiveSQLError(f"DROP {kind or 'statement'} is never allowed.")
-
     if isinstance(statement, exp.TruncateTable):
         if context == "maintenance":
             return "truncate"
         raise DestructiveSQLError("TRUNCATE is only allowed during maintenance.")
-
     if isinstance(statement, (exp.Create, exp.Alter)):
         if context == "maintenance":
             return type(statement).__name__.casefold()
         raise DestructiveSQLError("Schema changes are only allowed during maintenance.")
+    return None
 
+
+def _write_kind(statement: exp.Expression, context: Context) -> str | None:
+    """DELETE and UPDATE need a WHERE; requests may write only their own tables."""
     if isinstance(statement, (exp.Delete, exp.Update)):
         verb = type(statement).__name__.upper()
         if statement.args.get("where") is None:
@@ -198,16 +211,33 @@ def check_sql(sql: str, context: Context = "request") -> str:
         if context == "request" and _target_table(statement) not in REQUEST_WRITABLE:
             raise DestructiveSQLError(f"{verb} on {_target_table(statement)} is not allowed.")
         return verb.casefold()
-
     if isinstance(statement, exp.Insert):
         table = _target_table(statement)
         if context == "request" and table not in REQUEST_WRITABLE:
             raise DestructiveSQLError(f"INSERT into {table} is not allowed during requests.")
         return "insert"
+    return None
 
+
+@lru_cache(maxsize=256)
+def check_sql(sql: str, context: Context = "request") -> str:
+    """Validate ``sql`` for ``context``; return the statement kind or raise.
+
+    The checks run in this order: maintenance commands, parsing, forbidden
+    functions and statements, DROP INDEX, unknown tables, schema changes, writes,
+    then reads. Each check returns the kind, raises, or passes on (None)."""
+    if context == "maintenance" and (kind := MAINTENANCE_COMMANDS.get(_normalized(sql))):
+        return kind
+    statement = _parse_one(sql)
+    _reject_forbidden(statement)
+    if (kind := _check_drop_index(statement, context)) is not None:
+        return kind
+    _reject_unknown_tables(statement)
+    for classify in (_schema_change_kind, _write_kind):
+        if (kind := classify(statement, context)) is not None:
+            return kind
     if isinstance(statement, exp.Select | exp.Union):
         return "select"
-
     raise DestructiveSQLError(f"{type(statement).__name__} statements are not allowed.")
 
 

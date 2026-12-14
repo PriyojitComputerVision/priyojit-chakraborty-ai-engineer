@@ -76,8 +76,36 @@ class OpenRouterEmbeddings:
         if not texts:
             return []
         inputs: str | list[str] = texts[0] if len(texts) == 1 else list(texts)
+        return self._vectors(self._request_embeddings(inputs), len(texts))
+
+    def _post(self, api_key: str | None, inputs: str | list[str]) -> requests.Response:
+        return requests.post(
+            url="https://openrouter.ai/api/v1/embeddings",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": self.site_url,
+                "X-OpenRouter-Title": self.site_name,
+            },
+            json={
+                "model": self.model,
+                "input": inputs,
+                "encoding_format": "float",
+            },
+            timeout=self.timeout,
+        )
+
+    def _should_retry(self, response: requests.Response, attempt: int) -> bool:
+        return (
+            response.status_code in {408, 425, 429, 500, 502, 503, 504}
+            and attempt < self.max_retries
+            and not _is_daily_quota_error(response)
+        )
+
+    def _request_embeddings(self, inputs: str | list[str]) -> requests.Response:
+        """POST with retries; a key that hits its daily cap is skipped (each key
+        fails over at most once)."""
         response = None
-        # A key that hits its daily cap is skipped; each key fails over at most once.
         key_failovers = len(self.key_pool) - 1 if self.key_pool is not None else 0
         attempt = 0
         while attempt <= self.max_retries:
@@ -85,21 +113,7 @@ class OpenRouterEmbeddings:
             kind = "embedding" if first else ("retry" if attempt else "key_switch")
             api_key = self.key_pool.acquire(kind) if self.key_pool is not None else self.api_key
             try:
-                response = requests.post(
-                    url="https://openrouter.ai/api/v1/embeddings",
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                        "HTTP-Referer": self.site_url,
-                        "X-OpenRouter-Title": self.site_name,
-                    },
-                    json={
-                        "model": self.model,
-                        "input": inputs,
-                        "encoding_format": "float",
-                    },
-                    timeout=self.timeout,
-                )
+                response = self._post(api_key, inputs)
             except requests.RequestException:
                 if attempt >= self.max_retries:
                     raise
@@ -113,11 +127,7 @@ class OpenRouterEmbeddings:
                 if key_failovers > 0 and self.key_pool.usage().remaining > 0:
                     key_failovers -= 1
                     continue
-            if (
-                response.status_code in {408, 425, 429, 500, 502, 503, 504}
-                and attempt < self.max_retries
-                and not _is_daily_quota_error(response)
-            ):
+            if self._should_retry(response, attempt):
                 sleep(min(0.5 * (2**attempt), 4.0))
                 attempt += 1
                 continue
@@ -125,6 +135,10 @@ class OpenRouterEmbeddings:
             break
         if response is None:
             raise RuntimeError("Embedding request ended without a response.")
+        return response
+
+    def _vectors(self, response: requests.Response, count: int) -> list[list[float]]:
+        """The response's vectors in input order, validated and normalized."""
         payload: Any = response.json()
         try:
             validated = EmbeddingResponse.model_validate(payload)
@@ -132,9 +146,9 @@ class OpenRouterEmbeddings:
             raise EmbeddingResponseError(
                 "OpenRouter returned a malformed embeddings response."
             ) from None
-        if len(validated.data) != len(texts) or {
+        if len(validated.data) != count or {
             item.index for item in validated.data
-        } != set(range(len(texts))):
+        } != set(range(count)):
             raise EmbeddingResponseError(
                 "OpenRouter returned an unexpected embeddings response."
             )

@@ -1621,43 +1621,76 @@ def _answer_chat(
     settings: Settings,
 ) -> ChatResponse:
     principal = VISITOR
+
+    def audit(outcome: str, details: dict[str, Any] | None = None) -> None:
+        _audit_request(http_request, settings, principal, "resume_chat", outcome, details)
+
+    _require_chat_open(settings)
+    session_id, calls_remaining = _reserve_chat_call(http_request, audit)
+    response, safe_question, answer_prefix = _answer_chat_without_agent(
+        request.question, http_request, session_id, calls_remaining, audit
+    )
+    if response is not None:
+        return response
+    _require_model_configured(settings, audit)
+    return _agent_chat_response(
+        http_request,
+        settings,
+        principal,
+        session_id,
+        safe_question,
+        answer_prefix,
+        calls_remaining,
+        audit,
+    )
+
+
+def _require_chat_open(settings: Settings) -> None:
+    """503 while the resume is re-indexed; 429 once the day's calls are spent
+    (our count or the provider's): not one more question."""
     if resume_update_in_progress():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=RESUME_UPDATING_MESSAGE,
         )
-    # The day's calls are spent (our count or the provider's): not one more question.
     if provider_exhausted() or not daily_usage(settings).available:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=daily_limit_message()
         )
+
+
+def _reserve_chat_call(http_request: Request, audit: Any) -> tuple[str, int]:
+    """(session id, questions left) after reserving this question, or 429."""
     reservation = _reserve_session_call(http_request.session)
     if reservation is None:
-        _, calls_used = _session_usage(http_request.session)
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
-            "session_quota_exceeded",
-            {"limit": _session_limit(http_request.session)},
-        )
+        _session_usage(http_request.session)
+        audit("session_quota_exceeded", {"limit": _session_limit(http_request.session)})
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=SESSION_EXPIRED_MESSAGE,
         )
     session_id, calls_used = reservation
-    calls_remaining = _session_limit(http_request.session) - calls_used
-    screened = screen_user_input(request.question)
+    return session_id, _session_limit(http_request.session) - calls_used
+
+
+def _answer_chat_without_agent(
+    question: str,
+    http_request: Request,
+    session_id: str,
+    calls_remaining: int,
+    audit: Any,
+) -> tuple[ChatResponse | None, str, str]:
+    """Replies that need no model: refusals, other languages and small talk,
+    then stored answers (_stored_chat_answer).
+
+    Returns (response, question, answer prefix); the response is None when the
+    agent has to answer the (possibly reframed) question."""
+    screened = screen_user_input(question)
     if screened.blocked:
         # Refusals never reach the model, so they don't use a question.
         _release_session_call(http_request.session, session_id)
         calls_remaining += 1
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
+        audit(
             "guardrail_blocked",
             {"reasons": list(screened.reasons), "calls_remaining": calls_remaining},
         )
@@ -1666,64 +1699,57 @@ def _answer_chat(
             calls_remaining=calls_remaining,
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
-        )
+        ), "", ""
     if (english_only := english_only_response(screened.text)) is not None:
         # English only for now: answered before the agent, so it's free too.
         _release_session_call(http_request.session, session_id)
         calls_remaining += 1
-        _audit_request(
-            http_request, settings, principal, "resume_chat", "not_english",
-            {"calls_remaining": calls_remaining},
-        )
+        audit("not_english", {"calls_remaining": calls_remaining})
         return ChatResponse(
             answer=english_only,
             calls_remaining=calls_remaining,
             steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)],
-        )
+        ), "", ""
     safe_question, social_response = prepare_conversational_message(screened.text)
     if social_response is not None:
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
-            "social_response",
-            {"calls_remaining": calls_remaining},
-        )
+        audit("social_response", {"calls_remaining": calls_remaining})
         return ChatResponse(
             answer=social_response,
             cached=True,
             cache_type="social",
             calls_remaining=calls_remaining,
-        )
+        ), "", ""
     answer_prefix, safe_question = split_small_talk(safe_question)
     if (opinion := reframe_opinion(safe_question)) is not None:
         # "Is he the best?": no ranking, but the evidence from the resume.
         answer_prefix = " ".join(filter(None, (answer_prefix, opinion[0])))
         safe_question = opinion[1]
+    stored = _stored_chat_answer(safe_question, http_request, session_id, calls_remaining, audit)
+    return stored, safe_question, answer_prefix
 
+
+def _stored_chat_answer(
+    safe_question: str,
+    http_request: Request,
+    session_id: str,
+    calls_remaining: int,
+    audit: Any,
+) -> ChatResponse | None:
+    """A personal-topic deferral, a stored FAQ answer or a conversation summary."""
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
-            "personal_topic_deferred",
-            {"calls_remaining": calls_remaining},
-        )
+        audit("personal_topic_deferred", {"calls_remaining": calls_remaining})
         return ChatResponse(
             answer=deferral,
             cached=True,
             cache_type="deferral",
             calls_remaining=calls_remaining,
         )
-
     faq = _faq_answer(safe_question)
     if faq is not None:
         # Stored answer: no model call, so the visitor keeps this question.
         _release_session_call(http_request.session, session_id)
-        _audit_request(http_request, settings, principal, "resume_chat", "faq_answered")
+        audit("faq_answered")
         return ChatResponse(
             answer=faq[0],
             sources=faq[1],
@@ -1732,14 +1758,9 @@ def _answer_chat(
             calls_remaining=calls_remaining + 1,
             steps=[AgentStep(stage="cache", detail=faq[2])],
         )
-
     if is_conversation_summary_request(safe_question):
         answer, sources = _conversation_summary(session_id)
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
+        audit(
             "conversation_summarized",
             {"source_count": len(sources), "calls_remaining": calls_remaining},
         )
@@ -1750,22 +1771,51 @@ def _answer_chat(
             cache_type="summary",
             calls_remaining=calls_remaining,
         )
+    return None
 
+
+def _require_model_configured(settings: Settings, audit: Any) -> None:
     missing = [] if settings.openrouter_api_keys else ["OPENROUTER_API_KEY_1"]
     if missing:
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
-            "model_not_configured",
-            {"missing_settings": missing},
-        )
+        audit("model_not_configured", {"missing_settings": missing})
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Chat is not configured. Set: {', '.join(missing)}.",
         )
 
+
+def _chat_service_error(
+    error: Exception, http_request: Request, session_id: str, audit: Any
+) -> HTTPException:
+    """The HTTP error for a service, tool or agent failure (the question is free)."""
+    if not isinstance(error, SERVICE_ERRORS):
+        logger.exception("The agent failed while answering.")
+    message, code = _service_error(error)
+    audit(code, {"error_type": type(error).__name__})
+    _release_session_call(http_request.session, session_id)  # no answer: free
+    headers = {"X-Error-Code": code}
+    if code in ERROR_RETRY_SECONDS:
+        headers["Retry-After"] = str(ERROR_RETRY_SECONDS[code])
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS
+        if code in {"model_busy", "daily_limit"}
+        else status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=message,
+        headers=headers,
+    )
+
+
+def _agent_chat_response(
+    http_request: Request,
+    settings: Settings,
+    principal: Principal,
+    session_id: str,
+    safe_question: str,
+    answer_prefix: str,
+    calls_remaining: int,
+    audit: Any,
+) -> ChatResponse:
+    """Relevance gate, semantic cache, then the agent; failures become HTTP errors."""
     try:
         embeddings = OpenRouterEmbeddings(
             key_pool=key_pool(settings),
@@ -1873,28 +1923,7 @@ def _answer_chat(
             detail=str(error),
         ) from error
     except Exception as error:  # service, tool or agent failure
-        if not isinstance(error, SERVICE_ERRORS):
-            logger.exception("The agent failed while answering.")
-        message, code = _service_error(error)
-        _audit_request(
-            http_request,
-            settings,
-            principal,
-            "resume_chat",
-            code,
-            {"error_type": type(error).__name__},
-        )
-        _release_session_call(http_request.session, session_id)  # no answer: free
-        headers = {"X-Error-Code": code}
-        if code in ERROR_RETRY_SECONDS:
-            headers["Retry-After"] = str(ERROR_RETRY_SECONDS[code])
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS
-            if code in {"model_busy", "daily_limit"}
-            else status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=message,
-            headers=headers,
-        ) from error
+        raise _chat_service_error(error, http_request, session_id, audit) from error
 
 
 async def _close_idle_websocket(websocket: WebSocket, settings: Settings) -> None:
@@ -1912,9 +1941,29 @@ async def _close_idle_websocket(websocket: WebSocket, settings: Settings) -> Non
 @app.websocket("/api/chat/stream")
 async def chat_stream(websocket: WebSocket) -> None:
     settings = get_settings()
+    if not await _open_chat_socket(websocket, settings):
+        return
+    request = await _receive_chat_request(websocket, settings)
+    if request is None or await _refuse_unavailable_chat(websocket, settings):
+        return
+    turn = await _start_socket_turn(websocket, settings, request.question)
+    if turn is None:
+        return
+    screened = screen_user_input(request.question)
+    safe_question = await _answer_socket_without_agent(turn, screened)
+    if safe_question is None:
+        return
+    if not settings.openrouter_api_keys:
+        await _report_chat_not_configured(turn)
+        return
+    await _queue_and_relay(turn, safe_question, screened.redactions)
+
+
+async def _open_chat_socket(websocket: WebSocket, settings: Settings) -> bool:
+    """Accept the socket; False (and closed) unless this site's page has a live session."""
     if not _same_origin_websocket(websocket, settings):
         await websocket.close(code=1008, reason="Same-origin WebSocket required.")
-        return
+        return False
 
     await websocket.accept()
     # Only a visitor whose page already started a session may chat; an idle or
@@ -1924,10 +1973,15 @@ async def chat_stream(websocket: WebSocket) -> None:
             {"type": "error", "message": "Please reload the page to start a chat session."}
         )
         await websocket.close(code=1008)
-        return
+        return False
     if _session_expired(websocket.session):
         await _close_idle_websocket(websocket, settings)
-        return
+        return False
+    return True
+
+
+async def _receive_chat_request(websocket: WebSocket, settings: Settings) -> ChatRequest | None:
+    """The visitor's question, or None once the socket is closed."""
     try:
         # A socket that never sends its question is a zombie: close it after the
         # idle timeout and end the session.
@@ -1935,15 +1989,15 @@ async def chat_stream(websocket: WebSocket) -> None:
             websocket.receive_json(), timeout=settings.session_idle_timeout_seconds
         )
     except WebSocketDisconnect:
-        return
+        return None
     except TimeoutError:
         session_id = websocket.session.get("session_id")
         if isinstance(session_id, str):
             _end_session(session_id)
         await _close_idle_websocket(websocket, settings)
-        return
+        return None
     try:
-        request = ChatRequest.model_validate(payload)
+        return ChatRequest.model_validate(payload)
     except ValidationError as error:
         message = next(
             (
@@ -1955,18 +2009,21 @@ async def chat_stream(websocket: WebSocket) -> None:
         )
         await websocket.send_json({"type": "error", "code": "invalid_question", "message": message})
         await websocket.close(code=1008)
-        return
+        return None
 
+
+async def _refuse_unavailable_chat(websocket: WebSocket, settings: Settings) -> bool:
+    """True (and the socket closed) while re-indexing, out of calls or overloaded."""
     if resume_update_in_progress():
         await websocket.send_json({"type": "error", "message": RESUME_UPDATING_MESSAGE})
         await websocket.close(code=1013)
-        return
+        return True
     if provider_exhausted() or not daily_usage(settings).available:
         await websocket.send_json(
             {"type": "error", "message": daily_limit_message(), "chatbot_available": False}
         )
         await websocket.close(code=1008)
-        return
+        return True
     if overloaded(settings):  # checked before the session question is reserved
         await websocket.send_json(
             {
@@ -1977,8 +2034,14 @@ async def chat_stream(websocket: WebSocket) -> None:
             }
         )
         await websocket.close(code=1013)
-        return
+        return True
+    return False
 
+
+async def _start_socket_turn(
+    websocket: WebSocket, settings: Settings, question: str
+) -> "_SocketTurn | None":
+    """Reserve one of the session's questions; None (and closed) when none are left."""
     reservation = _reserve_session_call(websocket.session)
     if reservation is None:
         _, calls_used = _session_usage(websocket.session)
@@ -1998,14 +2061,40 @@ async def chat_stream(websocket: WebSocket) -> None:
             }
         )
         await websocket.close(code=1008)
-        return
+        return None
 
     session_id, calls_used = reservation
-    calls_remaining = _session_limit(websocket.session) - calls_used
-    input_step: AgentStep | None = None
-    answer_prefix = ""  # small-talk reply put before the answer ("Hi! ...")
+    return _SocketTurn(
+        websocket=websocket,
+        settings=settings,
+        session_id=session_id,
+        question=question,
+        calls_remaining=_session_limit(websocket.session) - calls_used,
+    )
 
-    async def send_complete(
+
+@dataclass
+class _SocketTurn:
+    """One question on the chat socket, from its reserved call to its reply."""
+
+    websocket: WebSocket
+    settings: Settings
+    session_id: str
+    question: str
+    calls_remaining: int
+    input_step: AgentStep | None = None
+    answer_prefix: str = ""  # small-talk reply put before the answer ("Hi! ...")
+
+    def audit(self, outcome: str, details: dict[str, Any] | None = None) -> None:
+        _audit_request(self.websocket, self.settings, VISITOR, "resume_chat", outcome, details)
+
+    def release_call(self) -> None:
+        """No model answer: the question is given back."""
+        _release_session_call(self.websocket.session, self.session_id)
+        self.calls_remaining += 1
+
+    async def complete(
+        self,
         answer: str,
         sources: list[dict[str, Any]] | None = None,
         cached: bool = False,
@@ -2016,225 +2105,219 @@ async def chat_stream(websocket: WebSocket) -> None:
         # Show the thought process first, then stream the text, then the final
         # event with citations, the same order as a live model answer. Every
         # answer's thought process starts with the input check.
-        if answer_prefix:
-            answer = f"{answer_prefix}\n\n{answer}"
+        if self.answer_prefix:
+            answer = f"{self.answer_prefix}\n\n{answer}"
         steps = list(steps or [])
-        if input_step is not None and not any(item.stage == "guardrails" for item in steps):
-            steps.insert(0, input_step)
+        if self.input_step is not None and not any(item.stage == "guardrails" for item in steps):
+            steps.insert(0, self.input_step)
         for item in steps:
             step_event = {"type": "step", **item.model_dump()}
             if blocked:
                 step_event["blocked"] = True
-            await websocket.send_json(step_event)
-        await _stream_text(websocket.send_json, answer)
+            await self.websocket.send_json(step_event)
+        await _stream_text(self.websocket.send_json, answer)
         event = ChatStreamComplete(
             answer=answer,
             sources=sources or [],
             cached=cached,
             cache_type=cache_type,
-            calls_remaining=calls_remaining,
+            calls_remaining=self.calls_remaining,
             steps=steps,
             blocked=blocked,
             answer_id=_remember_answer(
-                settings, session_id, request.question, answer, cache_type
+                self.settings, self.session_id, self.question, answer, cache_type
             ),
         )
-        await websocket.send_json(event.model_dump())
+        await self.websocket.send_json(event.model_dump())
         await run_in_threadpool(
-            _record_chat_turn, settings, session_id, request.question, answer, sources, cache_type
+            _record_chat_turn,
+            self.settings,
+            self.session_id,
+            self.question,
+            answer,
+            sources,
+            cache_type,
         )
 
-    screened = screen_user_input(request.question)
+
+async def _answer_socket_without_agent(turn: _SocketTurn, screened: Any) -> str | None:
+    """Replies that need no model: refusals, other languages and small talk, then
+    stored answers (_send_stored_answer).
+
+    Returns the (possibly reframed) question for the agent, or None once answered."""
     if screened.blocked:
         # Refusals never reach the model, so they don't use a question.
-        _release_session_call(websocket.session, session_id)
-        calls_remaining += 1
-        _audit_request(
-            websocket,
-            settings,
-            VISITOR,
-            "resume_chat",
+        turn.release_call()
+        turn.audit(
             "guardrail_blocked",
-            {"reasons": list(screened.reasons), "calls_remaining": calls_remaining},
+            {"reasons": list(screened.reasons), "calls_remaining": turn.calls_remaining},
         )
-        await send_complete(
+        await turn.complete(
             blocked_answer(screened.reasons),
             steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
             blocked=True,
         )
-        return
+        return None
     if (english_only := english_only_response(screened.text)) is not None:
         # English only for now: answered before the agent, so it's free too.
-        _release_session_call(websocket.session, session_id)
-        calls_remaining += 1
-        _audit_request(
-            websocket, settings, VISITOR, "resume_chat", "not_english",
-            {"calls_remaining": calls_remaining},
-        )
-        await send_complete(
+        turn.release_call()
+        turn.audit("not_english", {"calls_remaining": turn.calls_remaining})
+        await turn.complete(
             english_only, steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)]
         )
-        return
-    input_step = AgentStep(stage="guardrails", detail=_input_check_detail(screened.redactions))
+        return None
+    turn.input_step = AgentStep(
+        stage="guardrails", detail=_input_check_detail(screened.redactions)
+    )
     safe_question, social_response = prepare_conversational_message(screened.text)
     if social_response is not None:
-        _audit_request(
-            websocket,
-            settings,
-            VISITOR,
-            "resume_chat",
-            "social_response",
-            {"calls_remaining": calls_remaining},
-        )
-        await send_complete(
+        turn.audit("social_response", {"calls_remaining": turn.calls_remaining})
+        await turn.complete(
             social_response,
             cached=True,
             cache_type="social",
             steps=[AgentStep(stage="scope", detail=SOCIAL_STEP)],
         )
-        return
+        return None
     # "Hi! Who are you? What are his skills?": greet back, answer the rest.
-    answer_prefix, safe_question = split_small_talk(safe_question)
+    turn.answer_prefix, safe_question = split_small_talk(safe_question)
     if (opinion := reframe_opinion(safe_question)) is not None:
         # "Is he the best?": no ranking, but the evidence from the resume.
-        answer_prefix = " ".join(filter(None, (answer_prefix, opinion[0])))
+        turn.answer_prefix = " ".join(filter(None, (turn.answer_prefix, opinion[0])))
         safe_question = opinion[1]
+    if await _send_stored_answer(turn, safe_question):
+        return None
+    return safe_question
 
+
+async def _send_stored_answer(turn: _SocketTurn, safe_question: str) -> bool:
+    """A personal-topic deferral, a stored FAQ answer or a conversation summary."""
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
-        _audit_request(
-            websocket,
-            settings,
-            VISITOR,
-            "resume_chat",
-            "personal_topic_deferred",
-            {"calls_remaining": calls_remaining},
-        )
-        await send_complete(
+        turn.audit("personal_topic_deferred", {"calls_remaining": turn.calls_remaining})
+        await turn.complete(
             deferral,
             cached=True,
             cache_type="deferral",
             steps=[AgentStep(stage="scope", detail=DEFERRAL_STEP)],
         )
-        return
+        return True
 
     faq = _faq_answer(safe_question)
     if faq is not None:
         # Stored answer: no model call, so the visitor keeps this question.
-        _release_session_call(websocket.session, session_id)
-        calls_remaining += 1
-        _audit_request(websocket, settings, VISITOR, "resume_chat", "faq_answered")
-        await send_complete(
+        turn.release_call()
+        turn.audit("faq_answered")
+        await turn.complete(
             faq[0],
             sources=faq[1],
             cached=True,
             cache_type="faq",
             steps=[AgentStep(stage="cache", detail=faq[2])],
         )
-        return
+        return True
 
     if is_conversation_summary_request(safe_question):
-        answer, sources = await _async_conversation_summary(session_id)
-        _audit_request(
-            websocket,
-            settings,
-            VISITOR,
-            "resume_chat",
+        answer, sources = await _async_conversation_summary(turn.session_id)
+        turn.audit(
             "conversation_summarized",
-            {"source_count": len(sources), "calls_remaining": calls_remaining},
+            {"source_count": len(sources), "calls_remaining": turn.calls_remaining},
         )
-        await send_complete(
+        await turn.complete(
             answer,
             sources=sources,
             cached=True,
             cache_type="summary",
             steps=[AgentStep(stage="evidence", detail=SUMMARY_STEP)],
         )
-        return
+        return True
+    return False
 
-    missing = [] if settings.openrouter_api_keys else ["OPENROUTER_API_KEY_1"]
-    if missing:
-        _audit_request(
-            websocket,
-            settings,
-            VISITOR,
-            "resume_chat",
-            "model_not_configured",
-            {"missing_settings": missing},
-        )
-        await websocket.send_json(
-            {
-                "type": "error",
-                "message": f"Chat is not configured. Set: {', '.join(missing)}.",
-                "calls_remaining": calls_remaining,
-            }
-        )
-        await websocket.close(code=1011)
-        return
 
+async def _report_chat_not_configured(turn: _SocketTurn) -> None:
+    missing = ["OPENROUTER_API_KEY_1"]
+    turn.audit("model_not_configured", {"missing_settings": missing})
+    await turn.websocket.send_json(
+        {
+            "type": "error",
+            "message": f"Chat is not configured. Set: {', '.join(missing)}.",
+            "calls_remaining": turn.calls_remaining,
+        }
+    )
+    await turn.websocket.close(code=1011)
+
+
+async def _queue_and_relay(
+    turn: _SocketTurn, safe_question: str, redactions: dict[str, int]
+) -> None:
     # Produce the turn to the chat.requests log keyed by session id; the
     # partition's consumer runs the agent and streams events back on `reply`.
     job = ChatJob(
-        connection=websocket,
-        settings=settings,
-        session_id=session_id,
+        connection=turn.websocket,
+        settings=turn.settings,
+        session_id=turn.session_id,
         question=safe_question,
-        calls_remaining=calls_remaining,
-        redactions=screened.redactions,
+        calls_remaining=turn.calls_remaining,
+        redactions=redactions,
         reply=asyncio.Queue(),
-        answer_prefix=answer_prefix,
+        answer_prefix=turn.answer_prefix,
     )
     try:
-        record, ahead = await chat_broker.produce(session_id, job)
+        record, ahead = await chat_broker.produce(turn.session_id, job)
     except QueueFullError:
-        _audit_request(websocket, settings, VISITOR, "resume_chat", "queue_full")
-        _release_session_call(websocket.session, session_id)
-        calls_remaining += 1
-        await websocket.send_json(
+        turn.audit("queue_full")
+        turn.release_call()
+        await turn.websocket.send_json(
             {
                 "type": "error",
-                "message": overload_message(settings),
+                "message": overload_message(turn.settings),
                 "code": "overloaded",
-                "retry_after": settings.overload_retry_after_seconds,
-                "calls_remaining": calls_remaining,
+                "retry_after": turn.settings.overload_retry_after_seconds,
+                "calls_remaining": turn.calls_remaining,
             }
         )
-        await websocket.close(code=1013)
+        await turn.websocket.close(code=1013)
         return
-    await websocket.send_json(
+    await turn.websocket.send_json(
         ChatStreamQueued(
             position=ahead, partition=record.partition, offset=record.offset
         ).model_dump()
     )
+    await _relay_chat_events(turn, job)
+
+
+async def _relay_chat_events(turn: _SocketTurn, job: "ChatJob") -> None:
+    """Pass the job's events to the socket until its answer or error."""
     while True:
         event = await job.reply.get()
         close_code = event.pop("close_code", None)
         if event.get("type") == "complete":
-            event["answer_id"] = _remember_answer(
-                settings,
-                session_id,
-                request.question,
-                str(event.get("answer", "")),
-                event.get("cache_type"),
-            )
-            # Recorded even if the visitor closed the tab before it arrived.
-            await run_in_threadpool(
-                _record_chat_turn,
-                settings,
-                session_id,
-                request.question,
-                str(event.get("answer", "")),
-                event.get("sources"),
-                event.get("cache_type"),
-            )
+            await _record_completed_turn(turn, event)
         try:
-            await websocket.send_json(event)
+            await turn.websocket.send_json(event)
         except (WebSocketDisconnect, RuntimeError):
             return
         if event.get("type") in {"complete", "error"}:
             if close_code:
-                await websocket.close(code=close_code)
+                await turn.websocket.close(code=close_code)
             return
+
+
+async def _record_completed_turn(turn: _SocketTurn, event: dict[str, Any]) -> None:
+    answer = str(event.get("answer", ""))
+    event["answer_id"] = _remember_answer(
+        turn.settings, turn.session_id, turn.question, answer, event.get("cache_type")
+    )
+    # Recorded even if the visitor closed the tab before it arrived.
+    await run_in_threadpool(
+        _record_chat_turn,
+        turn.settings,
+        turn.session_id,
+        turn.question,
+        answer,
+        event.get("sources"),
+        event.get("cache_type"),
+    )
 
 
 @dataclass
@@ -2315,45 +2398,65 @@ async def _dead_letter_chat(letter: DeadLetter) -> None:
     )
 
 
-async def _run_chat_job(job: ChatJob) -> None:
-    settings = job.settings
-    connection = job.connection
-    calls_remaining = job.calls_remaining
-    safe_question = job.question
-    steps: list[AgentStep] = []
-    model_streamed = False  # set once the model's own tokens have been sent
-    # Every OpenRouter request behind this answer, by kind (app.call_tally).
-    llm_calls = call_tally.start()
+class _ChatJobRun:
+    """One queued chat turn being answered: its thought-process steps and replies."""
 
-    async def step(stage: str, detail: str) -> None:
+    def __init__(self, job: ChatJob) -> None:
+        self.job = job
+        self.calls_remaining = job.calls_remaining
+        self.steps: list[AgentStep] = []
+        self.model_streamed = False  # set once the model's own tokens have been sent
+        self.drafting_announced = False
+        # Every OpenRouter request behind this answer, by kind (app.call_tally).
+        self.llm_calls = call_tally.start()
+
+    def audit(self, outcome: str, details: dict[str, Any] | None = None) -> None:
+        _audit_request(
+            self.job.connection, self.job.settings, VISITOR, "resume_chat", outcome, details
+        )
+
+    async def step(self, stage: str, detail: str) -> None:
         item = AgentStep(stage=stage, detail=detail)
-        steps.append(item)
-        await job.reply.put({"type": "step", **item.model_dump()})
+        self.steps.append(item)
+        await self.job.reply.put({"type": "step", **item.model_dump()})
+
+    async def stream_token(self, text: str) -> None:
+        if not self.drafting_announced:
+            self.drafting_announced = True
+            await self.step("draft", "Writing the answer from what the resume says.")
+            if self.job.answer_prefix:
+                await self.job.reply.put(
+                    ChatStreamToken(text=f"{self.job.answer_prefix}\n\n").model_dump()
+                )
+        self.model_streamed = True
+        await self.job.reply.put(ChatStreamToken(text=text).model_dump())
 
     async def complete(
+        self,
         answer: str,
         sources: list[dict[str, Any]] | None = None,
         cached: bool = False,
         cache_type: str | None = None,
     ) -> None:
-        if job.answer_prefix:
-            answer = f"{job.answer_prefix}\n\n{answer}"
-        if cost := call_tally.describe(llm_calls):
-            await step("usage", cost)
-        if not model_streamed:  # cache hits and refusals: stream them too
-            await _stream_text(job.reply.put, answer)
-        await job.reply.put(
+        if self.job.answer_prefix:
+            answer = f"{self.job.answer_prefix}\n\n{answer}"
+        if cost := call_tally.describe(self.llm_calls):
+            await self.step("usage", cost)
+        if not self.model_streamed:  # cache hits and refusals: stream them too
+            await _stream_text(self.job.reply.put, answer)
+        await self.job.reply.put(
             ChatStreamComplete(
                 answer=answer,
                 sources=sources or [],
                 cached=cached,
                 cache_type=cache_type,
-                calls_remaining=calls_remaining,
-                steps=steps,
+                calls_remaining=self.calls_remaining,
+                steps=self.steps,
             ).model_dump()
         )
 
     async def fail(
+        self,
         message: str,
         close_code: int,
         code: str | None = None,
@@ -2362,16 +2465,25 @@ async def _run_chat_job(job: ChatJob) -> None:
         event: dict[str, Any] = {
             "type": "error",
             "message": message,
-            "calls_remaining": calls_remaining,
+            "calls_remaining": self.calls_remaining,
             "close_code": close_code,
         }
         if code:
             event["code"] = code
         if retry_after:
             event["retry_after"] = retry_after
-        await job.reply.put(event)
+        await self.job.reply.put(event)
 
-    await step("guardrails", _input_check_detail(job.redactions))
+
+async def _run_chat_job(job: ChatJob) -> None:
+    run = _ChatJobRun(job)
+    await run.step("guardrails", _input_check_detail(job.redactions))
+    await _answer_chat_job(run)
+
+
+async def _answer_chat_job(run: _ChatJobRun) -> None:
+    """Relevance gate, answer caches, then the agent; failures become error events."""
+    job, settings, safe_question = run.job, run.job.settings, run.job.question
     try:
         embeddings = OpenRouterEmbeddings(
             key_pool=key_pool(settings),
@@ -2384,193 +2496,198 @@ async def _run_chat_job(job: ChatJob) -> None:
         )
         await run_in_threadpool(sync_resume_index, settings)
         query_vector = await run_in_threadpool(embeddings.embed_query, safe_question)
-        retriever = HybridRetriever(settings, embeddings)
-        previous_question = await _async_session_previous_question(job.session_id)
-        decision = await run_in_threadpool(
-            assess_relevance,
-            retriever,
-            safe_question,
-            query_vector,
-            previous_question,
-        )
-        if not decision.related:
-            await step(
-                "scope",
-                "This doesn't look like a question about Priyojit's resume.",
-            )
-            _audit_request(
-                connection,
-                settings,
-                VISITOR,
-                "resume_chat",
-                "out_of_scope_refused",
-                {
-                    "calls_remaining": calls_remaining,
-                    "max_similarity": round(decision.max_similarity, 4),
-                },
-            )
-            await complete(OUT_OF_SCOPE_ANSWER)
+        decision = await _job_relevance(run, embeddings, query_vector)
+        if decision is None:
             return
-        await step(
-            "scope",
-            "Read this as a follow-up to your previous question."
-            if decision.contextual
-            else "This is a question about Priyojit's resume.",
-        )
-
         cache_key = normalize_question(safe_question)
-        if not decision.contextual:
-            ANSWER_CACHE.ttl_seconds = settings.answer_cache_ttl_seconds
-            exact_hit = ANSWER_CACHE.get(cache_key)
-            if exact_hit is not None:
-                await step("cache", "This was asked recently, so here's the answer straight away.")
-                _audit_request(
-                    connection, settings, VISITOR, "resume_chat", "answer_cache_hit",
-                    {"calls_remaining": calls_remaining},
-                )
-                await complete(exact_hit[0], exact_hit[1], cached=True, cache_type="ttl")
-                return
-
-        cache = SemanticAnswerCache(settings)
-        cache_hit = (
-            None
-            if decision.contextual
-            else await run_in_threadpool(cache.lookup, query_vector)
-        )
-        if cache_hit is not None:
-            cached_answer, cached_sources = cache_hit
-            await step("cache", "A similar question was answered earlier, so here's that answer straight away.")
-            ANSWER_CACHE.set(cache_key, (cached_answer, cached_sources))
-            _audit_request(
-                connection,
-                settings,
-                VISITOR,
-                "resume_chat",
-                "semantic_cache_hit",
-                {"calls_remaining": calls_remaining},
-            )
-            await complete(cached_answer, cached_sources, cached=True, cache_type="semantic")
+        if await _job_exact_cache_hit(run, decision, cache_key):
             return
-
+        cache = SemanticAnswerCache(settings)
+        if await _job_semantic_cache_hit(run, decision, cache_key, cache, query_vector):
+            return
         if not model_budget_available(settings):
             mark_provider_exhausted()
-            _audit_request(
-                connection, settings, VISITOR, "resume_chat", "daily_model_limit_exceeded"
-            )
-            await fail(daily_limit_message(), 1008)
+            run.audit("daily_model_limit_exceeded")
+            await run.fail(daily_limit_message(), 1008)
             return
-
-        sub_questions = decompose_question(safe_question)
-        if len(sub_questions) > 1:
-            await step("plan", _plan_detail(sub_questions))
-        agent = _get_resume_agent(settings, embeddings)
-        _touch_thread(agent, job.session_id, settings.max_conversation_sessions)
-        config = _agent_config(job.session_id)
-        drafting_announced = False
-        seen_messages: set[str] = set()  # node updates repeat earlier messages
-        agent_context = ResumeAgentContext(
-            principal=VISITOR,
-            sub_questions=sub_questions if len(sub_questions) > 1 else [],
-        )
-
-        async def run_agent(content: str, stream_tokens: bool) -> None:
-            nonlocal drafting_announced, model_streamed
-            async for mode, payload in agent.astream(
-                {"messages": [{"role": "user", "content": content}]},
-                config=config,
-                context=agent_context,
-                stream_mode=["messages", "updates"],
-            ):
-                if mode == "updates":
-                    for detail in _agent_update_steps(payload, seen_messages):
-                        await step(*detail)
-                    continue
-                message_chunk, _metadata = payload
-                if getattr(message_chunk, "type", None) not in {"AIMessageChunk", "ai"}:
-                    continue
-                text = _chunk_text(getattr(message_chunk, "content", None))
-                if text and stream_tokens:
-                    if not drafting_announced:
-                        drafting_announced = True
-                        await step("draft", "Writing the answer from what the resume says.")
-                        if job.answer_prefix:
-                            await job.reply.put(
-                                ChatStreamToken(text=f"{job.answer_prefix}\n\n").model_dump()
-                            )
-                    model_streamed = True
-                    await job.reply.put(ChatStreamToken(text=text).model_dump())
-
-        await run_agent(agent_question(safe_question), stream_tokens=True)
-        state = await agent.aget_state(config)
-        turns = 1
-        while turns < settings.agent_max_iterations:
-            # A draft that would fail verification goes back to the agent with
-            # the exact problem (AGENT_MAX_ITERATIONS attempts in all). The
-            # revised answer replaces the streamed draft on "complete".
-            revision = _revision_request(state.values.get("messages", []))
-            if revision is None or not model_budget_available(settings):
-                break
-            await step("verify", REVISION_STEP)
-            with call_tally.phase("revision"):
-                await run_agent(revision, stream_tokens=False)
-            state = await agent.aget_state(config)
-            turns += 1
-        answer, sources = _extract_agent_answer(state.values.get("messages", []), turns)
-        if sources:
-            pages = sorted({int(source["page"]) for source in sources})
-            await step(
-                "verify",
-                f"Double-checked every point against the resume ({_page_phrase(pages)}).",
-            )
-        elif answer.endswith(PROFILE_NOTE_FOOTER):
-            await step("verify", PROFILE_FAQ_STEP)
-        else:
-            await step(
-                "verify",
-                "Couldn't back this up with the resume, so I won't guess.",
-            )
+        answer, sources = await _job_agent_answer(run, embeddings)
+        await _job_verify_step(run, answer, sources)
         if sources and not decision.contextual:
             ANSWER_CACHE.set(cache_key, (answer, sources))
-            await run_in_threadpool(
-                cache.store,
-                safe_question,
-                answer,
-                query_vector,
-                sources,
-            )
-        _audit_request(
-            connection,
-            settings,
-            VISITOR,
-            "resume_chat",
+            await run_in_threadpool(cache.store, safe_question, answer, query_vector, sources)
+        run.audit(
             "agent_answered",
             {
                 "source_count": len(sources),
-                "calls_remaining": calls_remaining,
+                "calls_remaining": run.calls_remaining,
                 "max_similarity": round(decision.max_similarity, 4),
                 "contextual": decision.contextual,
                 "unsupported": answer == UNSUPPORTED_ANSWER,
             },
         )
-        await complete(answer, sources)
+        await run.complete(answer, sources)
     except EmbeddingConfigurationError as error:
-        await fail(str(error), 1011)
+        await run.fail(str(error), 1011)
     except Exception as error:  # service, tool or agent failure: never a broken chat
         if not isinstance(error, SERVICE_ERRORS):
             logger.exception("The agent failed while answering.")
         message, code = _service_error(error)
-        _audit_request(
-            connection,
-            settings,
-            VISITOR,
-            "resume_chat",
-            code,
-            {"error_type": type(error).__name__},
-        )
+        run.audit(code, {"error_type": type(error).__name__})
         # Not the visitor's fault and no answer given: the question is free.
-        _release_session_call(connection.session, job.session_id)
-        calls_remaining += 1
-        await fail(message, 1011, code=code, retry_after=ERROR_RETRY_SECONDS.get(code))
+        _release_session_call(job.connection.session, job.session_id)
+        run.calls_remaining += 1
+        await run.fail(message, 1011, code=code, retry_after=ERROR_RETRY_SECONDS.get(code))
+
+
+async def _job_relevance(run: _ChatJobRun, embeddings: Any, query_vector: list[float]) -> Any:
+    """The relevance decision, or None after refusing an off-topic question."""
+    settings, safe_question = run.job.settings, run.job.question
+    retriever = HybridRetriever(settings, embeddings)
+    previous_question = await _async_session_previous_question(run.job.session_id)
+    decision = await run_in_threadpool(
+        assess_relevance,
+        retriever,
+        safe_question,
+        query_vector,
+        previous_question,
+    )
+    if not decision.related:
+        await run.step(
+            "scope",
+            "This doesn't look like a question about Priyojit's resume.",
+        )
+        run.audit(
+            "out_of_scope_refused",
+            {
+                "calls_remaining": run.calls_remaining,
+                "max_similarity": round(decision.max_similarity, 4),
+            },
+        )
+        await run.complete(OUT_OF_SCOPE_ANSWER)
+        return None
+    await run.step(
+        "scope",
+        "Read this as a follow-up to your previous question."
+        if decision.contextual
+        else "This is a question about Priyojit's resume.",
+    )
+    return decision
+
+
+async def _job_exact_cache_hit(run: _ChatJobRun, decision: Any, cache_key: str) -> bool:
+    """Answered from the recent-answers cache (never for follow-ups)."""
+    if decision.contextual:
+        return False
+    ANSWER_CACHE.ttl_seconds = run.job.settings.answer_cache_ttl_seconds
+    exact_hit = ANSWER_CACHE.get(cache_key)
+    if exact_hit is None:
+        return False
+    await run.step("cache", "This was asked recently, so here's the answer straight away.")
+    run.audit("answer_cache_hit", {"calls_remaining": run.calls_remaining})
+    await run.complete(exact_hit[0], exact_hit[1], cached=True, cache_type="ttl")
+    return True
+
+
+async def _job_semantic_cache_hit(
+    run: _ChatJobRun,
+    decision: Any,
+    cache_key: str,
+    cache: SemanticAnswerCache,
+    query_vector: list[float],
+) -> bool:
+    """Answered from a similar earlier question (never for follow-ups)."""
+    cache_hit = (
+        None
+        if decision.contextual
+        else await run_in_threadpool(cache.lookup, query_vector)
+    )
+    if cache_hit is None:
+        return False
+    cached_answer, cached_sources = cache_hit
+    await run.step("cache", "A similar question was answered earlier, so here's that answer straight away.")
+    ANSWER_CACHE.set(cache_key, (cached_answer, cached_sources))
+    run.audit("semantic_cache_hit", {"calls_remaining": run.calls_remaining})
+    await run.complete(cached_answer, cached_sources, cached=True, cache_type="semantic")
+    return True
+
+
+async def _job_agent_answer(
+    run: _ChatJobRun, embeddings: Any
+) -> tuple[str, list[dict[str, Any]]]:
+    """The agent's answer, sent back for revision while a draft would fail checks."""
+    job, settings = run.job, run.job.settings
+    sub_questions = decompose_question(job.question)
+    if len(sub_questions) > 1:
+        await run.step("plan", _plan_detail(sub_questions))
+    agent = _get_resume_agent(settings, embeddings)
+    _touch_thread(agent, job.session_id, settings.max_conversation_sessions)
+    config = _agent_config(job.session_id)
+    seen_messages: set[str] = set()  # node updates repeat earlier messages
+    agent_context = ResumeAgentContext(
+        principal=VISITOR,
+        sub_questions=sub_questions if len(sub_questions) > 1 else [],
+    )
+
+    async def run_agent(content: str, stream_tokens: bool) -> None:
+        stream = agent.astream(
+            {"messages": [{"role": "user", "content": content}]},
+            config=config,
+            context=agent_context,
+            stream_mode=["messages", "updates"],
+        )
+        await _relay_agent_stream(run, stream, seen_messages, stream_tokens)
+
+    await run_agent(agent_question(job.question), stream_tokens=True)
+    state = await agent.aget_state(config)
+    turns = 1
+    while turns < settings.agent_max_iterations:
+        # A draft that would fail verification goes back to the agent with
+        # the exact problem (AGENT_MAX_ITERATIONS attempts in all). The
+        # revised answer replaces the streamed draft on "complete".
+        revision = _revision_request(state.values.get("messages", []))
+        if revision is None or not model_budget_available(settings):
+            break
+        await run.step("verify", REVISION_STEP)
+        with call_tally.phase("revision"):
+            await run_agent(revision, stream_tokens=False)
+        state = await agent.aget_state(config)
+        turns += 1
+    return _extract_agent_answer(state.values.get("messages", []), turns)
+
+
+async def _relay_agent_stream(
+    run: _ChatJobRun, stream: Any, seen_messages: set[str], stream_tokens: bool
+) -> None:
+    """One agent run: node updates become steps, model tokens stream out."""
+    async for mode, payload in stream:
+        if mode == "updates":
+            for detail in _agent_update_steps(payload, seen_messages):
+                await run.step(*detail)
+            continue
+        message_chunk, _metadata = payload
+        if getattr(message_chunk, "type", None) not in {"AIMessageChunk", "ai"}:
+            continue
+        text = _chunk_text(getattr(message_chunk, "content", None))
+        if text and stream_tokens:
+            await run.stream_token(text)
+
+
+async def _job_verify_step(
+    run: _ChatJobRun, answer: str, sources: list[dict[str, Any]]
+) -> None:
+    if sources:
+        pages = sorted({int(source["page"]) for source in sources})
+        await run.step(
+            "verify",
+            f"Double-checked every point against the resume ({_page_phrase(pages)}).",
+        )
+    elif answer.endswith(PROFILE_NOTE_FOOTER):
+        await run.step("verify", PROFILE_FAQ_STEP)
+    else:
+        await run.step(
+            "verify",
+            "Couldn't back this up with the resume, so I won't guess.",
+        )
 
 
 def model_budget_available(settings: Settings) -> bool:
@@ -2669,55 +2786,60 @@ def _agent_update_steps(
     steps: list[tuple[str, str]] = []
     if not isinstance(payload, dict):
         return steps
-    for update in payload.values():
-        if not isinstance(update, dict):
-            continue
+    updates = [update for update in payload.values() if isinstance(update, dict)]
+    for update in updates:
         for message in update.get("messages", None) or []:
-            identity = getattr(message, "id", None) or getattr(message, "tool_call_id", None)
-            if seen is not None and identity:
-                if identity in seen:
-                    continue
-                seen.add(str(identity))
-            for call in getattr(message, "tool_calls", None) or []:
-                args = call.get("args") or {}
-                query = str(args.get("query", "")).strip()
-                queries = [
-                    str(item).strip()
-                    for item in (args.get("queries") or [])
-                    if str(item).strip()
-                ]
-                if len(queries) > 1:
-                    steps.append(
-                        (
-                            "search",
-                            "Looking through Priyojit's resume for each question: "
-                            + " ".join(f"({n}) {q[:100]}" for n, q in enumerate(queries[:4], 1)),
-                        )
-                    )
-                    continue
-                steps.append(
-                    (
-                        "search",
-                        f"Looking through Priyojit's resume for “{query[:120]}”."
-                        if query
-                        else "Looking through Priyojit's resume.",
-                    )
-                )
+            if not _is_new_message(message, seen):
+                continue
+            steps.extend(
+                _tool_call_step(call) for call in getattr(message, "tool_calls", None) or []
+            )
             if getattr(message, "type", None) == "tool":
-                content = _chunk_text(getattr(message, "content", None))
-                found = TOOL_SOURCE_PATTERN.findall(content)
-                if found:
-                    pages = sorted({int(page) for _, page in found})
-                    count = len(found)
-                    noun = "section" if count == 1 else "sections"
-                    steps.append(
-                        ("evidence", f"Found {count} relevant {noun} on {_page_phrase(pages)}.")
-                    )
-                elif "limit" in content.casefold():
-                    steps.append(("search", "Already have what I need from the resume."))
-                else:
-                    steps.append(("evidence", "The resume doesn't seem to cover this."))
+                steps.append(_tool_result_step(message))
     return steps
+
+
+def _is_new_message(message: Any, seen: set[str] | None) -> bool:
+    """False for a message (by id) already reported; records new ones in ``seen``."""
+    identity = getattr(message, "id", None) or getattr(message, "tool_call_id", None)
+    if seen is None or not identity:
+        return True
+    if identity in seen:
+        return False
+    seen.add(str(identity))
+    return True
+
+
+def _tool_call_step(call: dict[str, Any]) -> tuple[str, str]:
+    """A search the agent started: one query, or several decomposed questions."""
+    args = call.get("args") or {}
+    query = str(args.get("query", "")).strip()
+    queries = [str(item).strip() for item in (args.get("queries") or []) if str(item).strip()]
+    if len(queries) > 1:
+        return (
+            "search",
+            "Looking through Priyojit's resume for each question: "
+            + " ".join(f"({n}) {q[:100]}" for n, q in enumerate(queries[:4], 1)),
+        )
+    return (
+        "search",
+        f"Looking through Priyojit's resume for “{query[:120]}”."
+        if query
+        else "Looking through Priyojit's resume.",
+    )
+
+
+def _tool_result_step(message: Any) -> tuple[str, str]:
+    """What a search returned: the sections found, a limit, or nothing."""
+    content = _chunk_text(getattr(message, "content", None))
+    found = TOOL_SOURCE_PATTERN.findall(content)
+    if found:
+        pages = sorted({int(page) for _, page in found})
+        noun = "section" if len(found) == 1 else "sections"
+        return ("evidence", f"Found {len(found)} relevant {noun} on {_page_phrase(pages)}.")
+    if "limit" in content.casefold():
+        return ("search", "Already have what I need from the resume.")
+    return ("evidence", "The resume doesn't seem to cover this.")
 
 
 chat_broker = MessageBroker(
