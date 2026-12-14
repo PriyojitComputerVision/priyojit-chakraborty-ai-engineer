@@ -77,6 +77,35 @@ def test_too_many_failures_keep_the_bouncer_at_the_door(admin_client: TestClient
     assert "too many wrong tries" in blocked.text and "office-line-bouncer" in blocked.text
 
 
+def test_dropping_the_cookie_does_not_reset_the_login_limit(admin_client: TestClient) -> None:
+    """A script that starts a new session for every guess is still stopped."""
+    for _ in range(admin_module.MAX_LOGIN_FAILURES_PER_CLIENT):
+        admin_client.cookies.clear()
+        csrf = _csrf(admin_client.get("/admin").text)
+        wrong = {"username": "x", "password": "y", "csrf": csrf}
+        assert admin_client.post("/admin/login", data=wrong, headers={"Accept": "application/json"}).status_code == 401
+    admin_client.cookies.clear()
+    csrf = _csrf(admin_client.get("/admin").text)
+    data = {"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf}
+    paused = admin_client.post("/admin/login", data=data, headers={"Accept": "application/json"})
+    assert paused.status_code == 429  # even the right password waits out the window
+    assert paused.json() == {"ok": False, "error": admin_module.LOGIN_PAUSED_MESSAGE, "paused": True}
+    page = admin_client.post("/admin/login", data=data)
+    assert "stays shut for everyone for 15 minutes" in page.text
+
+
+def test_overall_cap_holds_across_client_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    for index in range(admin_module.MAX_LOGIN_FAILURES_OVERALL):
+        admin_module._record_login_failure(f"10.0.0.{index}", now)  # one try each, spoofed or not
+    assert admin_module._login_throttled("10.9.9.9", now)
+    assert not admin_module._login_throttled("10.9.9.9", now + admin_module.LOGIN_WINDOW_SECONDS)
+
+
+def test_the_paused_bouncer_line_matches_the_popup() -> None:
+    assert admin_module.BRUNO_PAUSED in SCRIPT and "result.paused === true" in SCRIPT
+
+
 def test_the_welcome_is_shown_once_per_sign_in(admin_client: TestClient) -> None:
     csrf = _csrf(admin_client.get("/admin").text)
     first = admin_client.post("/admin/login", data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf})

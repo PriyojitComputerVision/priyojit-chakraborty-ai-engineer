@@ -568,6 +568,11 @@ async def apply_security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
     response.headers["X-Robots-Tag"] = robots_tag(path, session_settings.allow_search_indexing)
+    if request.url.scheme == "https":
+        # Browsers then refuse plain http to this host for a year. Only over
+        # https (browsers ignore it on http). Render's TLS proxy makes requests
+        # look like https here; local http://localhost never gets it.
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if request.url.path in PDF_ROUTES:
         # The page CSP (object-src 'none') and COEP block the browser's built-in
         # PDF viewer, so the app-served PDF gets a viewer-compatible policy.

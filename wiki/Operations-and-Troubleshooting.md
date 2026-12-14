@@ -40,6 +40,7 @@
 | Render restarts with no deploy | Free tier slept (no traffic for 15 min) | Check **Actions → Keep Render awake** runs every 5 min and `RENDER_URL` is set |
 | Admin popup doesn't open, goes to `/admin` | `/admin/session` refused (admin not configured, or not same-origin) | Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`; the `/admin` page still works |
 | Admin popup: "Too many failed attempts" | 5 wrong passwords in this browser session | Close the browser (new session) and try again |
+| Admin popup: "Too many failed sign-in attempts. Try again in 15 minutes." | 10 wrong passwords from one address, or 30 from everyone, in 15 minutes (the log says "Admin sign-in paused") | Wait 15 minutes, or restart the service to clear the count. Often: someone is guessing the password |
 | PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |
 | `InvalidAccessKeyId` from storage | Neon keys sent to AWS | Set `AWS_ENDPOINT_URL_S3` to the Neon storage endpoint |
 | WebSocket fails on Render | App doesn't see https | `FORWARDED_ALLOW_IPS=*` and `PUBLIC_BASE_URL` set to the https URL |

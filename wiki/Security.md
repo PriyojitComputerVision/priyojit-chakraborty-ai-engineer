@@ -40,7 +40,8 @@ RBAC/ABAC applies only where it matters:
 - **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
   CSRF tokens and password hashing are unchanged. The agent's notes are read
   from the signed-in dashboard's own page, so nothing reaches visitors, and
-  the sign-in errors carry no data (JSON `{ok, error}` only).
+  the sign-in errors carry no data (JSON `{ok, error}` only, plus `paused: true`
+  while sign-in is paused).
 
 Access is denied by default.
 
@@ -137,7 +138,9 @@ logs.
   Safari to Apple's or the device. The app never receives or stores audio, only
   the text the visitor sends. Echo's "photo" is a cartoon flash; nothing ever
   calls `getUserMedia` (a test checks it).
-- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`. No
+- Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`, and on
+  https `Strict-Transport-Security: max-age=31536000; includeSubDomains` (browsers
+  then never use plain http for the site; local http never gets it). No
   `server` header (uvicorn runs with `server_header=False`, so Render shows no
   `x-render-origin-server`). `server: cloudflare`, `cf-ray` and `rndr-id` are
   added by Render and Cloudflare and reveal nothing about the app. The session
@@ -160,3 +163,17 @@ logs.
 
 Secrets live only in the local `.env` (git-ignored) and in Render's environment.
 The admin password is stored only as a PBKDF2 hash (390,000 iterations).
+
+Failed sign-ins are limited three ways:
+
+| Limit | Scope | What happens |
+| --- | --- | --- |
+| 5 failures | One browser session | That session is refused; a new browser session starts over |
+| 10 failures in 15 minutes | One client address | Sign-in is paused for that address |
+| 30 failures in 15 minutes | Every client together | Sign-in is paused for everyone, the owner included, until the window passes |
+
+The last two live in the process (a restart clears them) and stop a script that
+drops its cookie to get a fresh session for every guess. The overall cap holds
+even if the client address is spoofed; the price is that a flood of guesses also
+keeps the owner out for up to 15 minutes. While paused, even the right password
+is refused, so a guess can't be confirmed.

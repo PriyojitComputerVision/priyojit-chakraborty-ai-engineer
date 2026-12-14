@@ -22,6 +22,7 @@ import secrets
 import shutil
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
@@ -71,6 +72,49 @@ router = APIRouter()
 PBKDF2_ITERATIONS = 390_000
 MAX_LOGIN_FAILURES = 5
 ADMIN_RESOURCE = Resource(name="admin_panel", classification="internal")
+
+# MAX_LOGIN_FAILURES counts per browser session, and a script can drop the cookie
+# to get a new session. These count failures in the process, per client address
+# and across every client, over a sliding window. The overall cap still holds if
+# the address is spoofed; its cost is that a flood also locks the owner out
+# until the window passes.
+LOGIN_WINDOW_SECONDS = 15 * 60
+MAX_LOGIN_FAILURES_PER_CLIENT = 10
+MAX_LOGIN_FAILURES_OVERALL = 30
+_login_lock = threading.Lock()
+_login_failures: dict[str, deque[float]] = {}
+_login_failures_overall: deque[float] = deque()
+
+
+def _prune(times: deque[float], now: float) -> None:
+    while times and now - times[0] >= LOGIN_WINDOW_SECONDS:
+        times.popleft()
+
+
+def _login_throttled(client: str, now: float) -> bool:
+    with _login_lock:
+        _prune(_login_failures_overall, now)
+        mine = _login_failures.get(client)
+        if mine is not None:
+            _prune(mine, now)
+            if not mine:
+                del _login_failures[client]
+                mine = None
+        return len(_login_failures_overall) >= MAX_LOGIN_FAILURES_OVERALL or (
+            mine is not None and len(mine) >= MAX_LOGIN_FAILURES_PER_CLIENT
+        )
+
+
+def _record_login_failure(client: str, now: float) -> None:
+    with _login_lock:
+        _login_failures.setdefault(client, deque()).append(now)
+        _login_failures_overall.append(now)
+
+
+def reset_login_throttle() -> None:
+    with _login_lock:
+        _login_failures.clear()
+        _login_failures_overall.clear()
 
 
 def hash_password(password: str, iterations: int = PBKDF2_ITERATIONS) -> str:
@@ -328,6 +372,10 @@ BRUNO_TOO_MANY = (
     "Bruno, security. That's too many wrong tries: this door stays shut for this "
     "browser session. Start a new browser session to try again."
 )
+BRUNO_PAUSED = (
+    "Bruno, security. Too many wrong tries at this door lately: it stays shut "
+    "for everyone for 15 minutes. Come back then."
+)
 
 
 def _office(scene: str, lines: list[tuple[str, str]], welcome: bool = False) -> str:
@@ -353,7 +401,16 @@ def _login_page(request: Request, error: str = "") -> HTMLResponse:
     note = f"<p class='error'>{escape(error)}</p>" if error else ""
     lines = [("manager", AGENT_ASKS)]
     if error:
-        lines.append(("bouncer", BRUNO_TOO_MANY if error == TOO_MANY_FAILURES_MESSAGE else BRUNO_WRONG))
+        lines.append(
+            (
+                "bouncer",
+                BRUNO_TOO_MANY
+                if error == TOO_MANY_FAILURES_MESSAGE
+                else BRUNO_PAUSED
+                if error == LOGIN_PAUSED_MESSAGE
+                else BRUNO_WRONG,
+            )
+        )
     return _page(
         "Admin sign in",
         "<h1>Admin sign in</h1>"
@@ -954,6 +1011,7 @@ LOGIN_CSRF_BYTES = 24
 # secrets.token_urlsafe(24): 32 URL-safe base64 characters, no padding.
 LOGIN_CSRF_TOKEN = re.compile(r"[A-Za-z0-9_-]{32}")
 TOO_MANY_FAILURES_MESSAGE ="Too many failed attempts. Start a new browser session."
+LOGIN_PAUSED_MESSAGE = "Too many failed sign-in attempts. Try again in 15 minutes."
 INCORRECT_LOGIN_MESSAGE = "Incorrect username or password."
 
 
@@ -1022,18 +1080,27 @@ def admin_login(
 
     def failure(message: str, code: int) -> Any:
         if as_json:
-            return JSONResponse({"ok": False, "error": message}, status_code=code)
+            body: dict[str, Any] = {"ok": False, "error": message}
+            if message == LOGIN_PAUSED_MESSAGE:
+                body["paused"] = True  # the popup's bouncer says "15 minutes"
+            return JSONResponse(body, status_code=code)
         return _login_page(request, message)
 
     failures = int(request.session.get("admin_failures", 0))
     if failures >= MAX_LOGIN_FAILURES:
         return failure(TOO_MANY_FAILURES_MESSAGE, status.HTTP_429_TOO_MANY_REQUESTS)
+    client = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    if _login_throttled(client, now):
+        logger.warning("Admin sign-in paused: too many failed attempts.")
+        return failure(LOGIN_PAUSED_MESSAGE, status.HTTP_429_TOO_MANY_REQUESTS)
     username_ok = hmac.compare_digest(
         username.strip().casefold(), settings.admin_username.strip().casefold()
     )
     password_ok = verify_password(password, settings.admin_password_hash)
     if not (username_ok and password_ok):
         request.session["admin_failures"] = failures + 1
+        _record_login_failure(client, now)
         return failure(INCORRECT_LOGIN_MESSAGE, status.HTTP_401_UNAUTHORIZED)
     request.session.pop("admin_failures", None)
     request.session["admin_subject"] = settings.admin_username

@@ -31,6 +31,7 @@ os.environ["RESUME_PDF_PATH"] = str(write_sample_resume(_SAMPLE_DIR / "sample-re
 import pytest
 
 import app.main as main_module
+from app.admin import reset_login_throttle
 from app.key_pool import clear_key_pools
 
 
@@ -40,6 +41,7 @@ def fresh_key_pools() -> None:
     main_module._session_limits.clear()
     main_module._session_last_seen.clear()
     main_module._ended_sessions.clear()
+    reset_login_throttle()
 
 
 @pytest.fixture(autouse=True)

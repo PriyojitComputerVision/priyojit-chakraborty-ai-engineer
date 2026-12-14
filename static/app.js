@@ -2942,8 +2942,10 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
     loginAgents.classList.remove("has-bouncer", "is-welcome");
     loginAgents.replaceChildren(loginAgent("manager", AGENT_ASKS));
   };
-  const callBouncer = (tooMany) => {
-    const text = tooMany
+  const callBouncer = (tooMany, paused = false) => {
+    const text = paused
+      ? "Bruno, security. Too many wrong tries at this door lately: it stays shut for everyone for 15 minutes. Come back then."
+      : tooMany
       ? "Bruno, security. That's too many wrong tries: this door stays shut for this browser session. Start a new browser session to try again."
       : "Bruno, security. That username or password is wrong. Give me the correct username and password, or I'm not going anywhere.";
     let bouncer = loginAgents.querySelector(".login-agent-bouncer");
@@ -3048,7 +3050,7 @@ if (loginDialog && loginForm && typeof loginDialog.showModal === "function") {
         setTimeout(() => window.location.assign("/admin"), 900);
         return;
       }
-      if (response.status === 401 || response.status === 429) callBouncer(response.status === 429);
+      if (response.status === 401 || response.status === 429) callBouncer(response.status === 429, result.paused === true);
       showLoginError(
         typeof result.error === "string" ? result.error : "Sign in failed. Please try again.",
       );

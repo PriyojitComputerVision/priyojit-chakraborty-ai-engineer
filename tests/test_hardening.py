@@ -170,6 +170,16 @@ def test_answer_links_are_restricted_to_trusted_hosts() -> None:
     assert "link.href = item.url" not in source
 
 
+def test_hsts_on_https_only() -> None:
+    secure = TestClient(main_module.app, base_url="https://testserver")
+    for path in ("/", "/api/", "/privacy"):
+        assert secure.get(path, headers={"User-Agent": BROWSER}).headers["strict-transport-security"] == (
+            "max-age=31536000; includeSubDomains"
+        )
+    # Browsers ignore it over http; local http://localhost never sends it.
+    assert "strict-transport-security" not in TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER}).headers
+
+
 def test_csp_blocks_inline_scripts() -> None:
     response = TestClient(main_module.app).get("/", headers={"User-Agent": BROWSER})
     csp = response.headers["content-security-policy"]
