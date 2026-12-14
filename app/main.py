@@ -514,6 +514,28 @@ def contact(
     )
 
 
+MAX_REQUEST_BYTES = 8 * 1024 * 1024  # the largest chat export is about 4 MB
+UPLOAD_FORM_OVERHEAD = 64 * 1024  # multipart boundaries and the CSRF field
+UPLOAD_ROUTES = frozenset({"/admin/resume"})
+
+
+def _body_too_large(path: str, content_length: str | None) -> tuple[str, int] | None:
+    """(message, status) when a request body must be refused unread, else None."""
+    upload = path in UPLOAD_ROUTES
+    if content_length is None or not content_length.isdigit():
+        # Browsers always send a length with a form upload; a stream of unknown
+        # size could be anything.
+        return ("A file upload needs a Content-Length.", 411) if upload else None
+    limit = (
+        session_settings.admin_max_upload_bytes + UPLOAD_FORM_OVERHEAD
+        if upload
+        else MAX_REQUEST_BYTES
+    )
+    if int(content_length) > limit:
+        return "The request is too large.", status.HTTP_413_CONTENT_TOO_LARGE
+    return None
+
+
 @app.middleware("http")
 async def apply_security_headers(request: Request, call_next):
     path = request.url.path
@@ -538,6 +560,13 @@ async def apply_security_headers(request: Request, call_next):
             "This file is part of the website and can't be opened directly.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
+    # Too-large bodies are refused from Content-Length, before anything is read:
+    # FastAPI would otherwise receive the whole upload before the handler's own
+    # sign-in and CSRF checks run.
+    elif request.method in {"POST", "PUT", "PATCH"} and (
+        too_large := _body_too_large(path, request.headers.get("content-length"))
+    ):
+        refused = PlainTextResponse(too_large[0], status_code=too_large[1])
     if refused is not None:
         response = refused
     # 512 MB hosts: refuse new expensive work with 429 before memory runs out.

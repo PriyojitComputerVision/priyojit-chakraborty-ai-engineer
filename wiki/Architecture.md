@@ -25,7 +25,7 @@ flowchart TD
     WAKE_GH -. "/api/health" .-> EDGE
 
     subgraph APP["Render web service · FastAPI · 1 worker · 512 MB"]
-        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>security headers · X-Robots-Tag · CORS"]
+        EDGE["Middleware<br/>AI-crawler / scraper 403<br/>memory check → 429 + Retry-After<br/>body size cap → 413 · upload without length → 411<br/>security headers on every response, refusals too<br/>(CSP · HSTS · X-Frame-Options · nosniff)<br/>X-Robots-Tag · CORS"]
         EDGE --> PAGES["/ · /privacy · robots.txt<br/>sitemap.xml · security.txt"]
         EDGE --> PDF["/api/resume/download?from=…<br/>presigned URL or local PDF<br/>counted by source"]
         EDGE --> COUNT["/api/session → visit (Tilly)<br/>/api/visitors → public count<br/>/api/clicks → profile link clicks"]

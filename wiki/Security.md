@@ -37,7 +37,8 @@ RBAC/ABAC applies only where it matters:
   only an `answer_id` the server issued for that session's answer (6 hours), it
   is same-origin only, and the stored question and answer come from the server,
   never from the page.
-- **The Admin agent and Bruno** are presentation only: the 5-failure lockout,
+- **The Admin agent and Bruno** are presentation only: the sign-in limits (see
+  [Secrets](#secrets)),
   CSRF tokens and password hashing are unchanged. The agent's notes are read
   from the signed-in dashboard's own page, so nothing reaches visitors, and
   the sign-in errors carry no data (JSON `{ok, error}` only, plus `paused: true`
@@ -51,7 +52,10 @@ Admin uploads are checked three ways before anything is replaced: the declared
 MIME type must be `application/pdf` (or `application/x-pdf`) and the name must end
 in `.pdf`; the bytes must start with the `%PDF-` signature (the declared type alone
 can be faked); and pypdf must open it unencrypted with real text. Uploads are
-limited to 10 MB and rate limited.
+limited to 5 MB and rate limited. Before any of that, a body over the limit
+(from `Content-Length`; an upload without one gets 411) is refused with 413
+unread, since the form would otherwise be received in full before the sign-in
+and CSRF checks run. Every other POST is capped at 8 MB the same way.
 
 ## SQL guard
 

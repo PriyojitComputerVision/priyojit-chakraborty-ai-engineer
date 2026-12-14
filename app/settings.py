@@ -74,7 +74,8 @@ class Settings(BaseSettings):
     # only as a PBKDF2 hash: `uv run python -m scripts.set_admin_password`.
     admin_username: str = ""
     admin_password_hash: str = ""
-    admin_max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    # The resume PDF is about 100 KB; 5 MB leaves room without inviting abuse.
+    admin_max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
     # Small-host protection (Render free tier = 512 MB): refuse new expensive work
     # with HTTP 429 above this resident-memory level; bound concurrent agent runs.
     memory_soft_limit_mb: int = Field(default=420, gt=64)

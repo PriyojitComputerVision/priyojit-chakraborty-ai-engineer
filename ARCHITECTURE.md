@@ -17,7 +17,7 @@ whenever the source changes. The same diagram, rendered by GitHub, is in the
 | Layer | What runs there |
 | --- | --- |
 | Browser | The page (`templates/index.html`, `static/app.js`, `static/styles.css`): chat over WebSocket, voice input, the agent family, the visitor counter, and click reporting for profile links |
-| Edge middleware | AI-crawler and scraper blocking, memory-aware load shedding (HTTP 429), security headers, CORS, `X-Robots-Tag` |
+| Edge middleware | AI-crawler and scraper blocking, memory-aware load shedding (HTTP 429), request-size caps (HTTP 413, before the body is read), security headers on every response including refusals (CSP, HSTS, `X-Frame-Options`, `nosniff`), CORS, `X-Robots-Tag` |
 | FastAPI app (`app/main.py`) | Pages, the resume PDF, the chat stream, counters, and the admin panel (`app/admin.py`) |
 | Agent | LangChain agent (`app/agent.py`) with one tool, `search_resume`, over hybrid retrieval (`app/retrieval.py`) |
 | Managed services | OpenRouter (LLM and embeddings, three-key pool), Neon Postgres (pgvector and app tables), Neon storage (S3 API) for the PDF |
