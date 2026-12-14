@@ -199,16 +199,29 @@ def tracing_active() -> bool:
         return tracing_enabled() and _available is not False
 
 
+def api_base() -> str:
+    """LANGSMITH_ENDPOINT as a bare host, ready for /api/v2/... paths.
+
+    The SDK accepts the endpoint with or without a trailing /api or /api/v1,
+    so both are trimmed here the same way it does.
+    """
+    endpoint = (os.environ.get("LANGSMITH_ENDPOINT", "").strip() or DEFAULT_ENDPOINT).rstrip("/")
+    for suffix in ("/api/v1", "/api"):
+        if endpoint.endswith(suffix):
+            return endpoint[: -len(suffix)]
+    return endpoint
+
+
 def check_tracing_connection(timeout: float = 5.0) -> bool:
     """Is LangSmith reachable with this key? Turns tracing off if not."""
     global _available
     if not tracing_enabled():
         return False
-    endpoint = os.environ.get("LANGSMITH_ENDPOINT", "").strip() or DEFAULT_ENDPOINT
     try:
+        # v2: LangSmith retires the v1 project endpoints (brownouts answer 410).
         response = requests.get(
-            f"{endpoint.rstrip('/')}/api/v1/sessions",
-            params={"limit": 1},
+            f"{api_base()}/api/v2/sessions",
+            params={"page_size": 1},
             headers={"x-api-key": os.environ["LANGSMITH_API_KEY"].strip()},
             timeout=timeout,
         )
