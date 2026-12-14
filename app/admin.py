@@ -1021,7 +1021,11 @@ def _wants_json(request: Request) -> bool:
 
 @router.get("/admin/session", include_in_schema=False)
 def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
-    """Form token for the homepage sign-in popup (same-origin fetch only)."""
+    """Form token for the homepage sign-in popup (same-origin fetch only).
+
+    Public on purpose: it runs before sign-in and hands out only the sign-in
+    form's CSRF token and whether this browser is signed in, no admin data.
+    """
     if not _admin_enabled(settings):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     # Browsers always send Sec-Fetch-Site; only this site's own pages may read
@@ -1118,6 +1122,8 @@ def admin_login(
 
 @router.post("/admin/logout", include_in_schema=False)
 def admin_logout(request: Request, csrf: Annotated[str, Form(max_length=64)]) -> RedirectResponse:
+    # No admin check on purpose: it only clears this browser's own session
+    # (CSRF-checked), so a signed-out visitor gets nothing from it.
     _check_csrf(request, csrf)
     for key in ("admin_subject", "admin_login_at", "admin_csrf", "admin_welcome"):
         request.session.pop(key, None)

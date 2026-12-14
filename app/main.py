@@ -458,6 +458,8 @@ def certificates_api() -> dict[str, Any]:
 
 @app.get("/api/certificates/{certificate_id}/icon", include_in_schema=False)
 def certificate_icon(certificate_id: int) -> Response:
+    # Public on purpose, no owner to check: the lookup returns only approved
+    # certificates, the same ones /api/certificates lists; any other id is a 404.
     settings = Settings()
     try:
         source = get_certificate_icon_source(settings, certificate_id)

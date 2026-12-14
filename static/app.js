@@ -775,8 +775,10 @@ const SAY_AS_PATTERN = new RegExp(
   "g",
 );
 
-const SPEECH_EMAIL = /\b([\w.+-]+)@([\w-]+(?:\.[\w-]+)+)\b/g;
-const SPEECH_URL = /\b(?:https?:\/\/|www\.)[^\s<>()\]]+|\b(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi;
+// Flat character classes, no nested repetition (no catastrophic backtracking):
+// a domain is a name, a dot, then names and dots ending in a letter or digit.
+const SPEECH_EMAIL = /\b([\w.+-]+)@([\w-]+\.[\w.-]*[\w-])\b/g;
+const SPEECH_URL = /\b(?:https?:\/\/|www\.)[^\s<>()\]]+|\b[\w-][\w.-]*\.(?:com|in|org|net|io|dev|ai|co)(?:\/[^\s),]*)?(?=[\s),.;:!?]|$)/gi;
 // 10 to 15 digits, optionally with a "+" country code and spaces or dashes. The
 // leading character is captured and put back (no lookbehind: old Safari).
 const SPEECH_PHONE = /(^|[\s(:])(\+?\d(?:[ -]?\d){9,14})(?!\d)/g;
@@ -813,7 +815,7 @@ function speechText(text, voice = "browser") {
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")             // images -> alt text
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> link text
     // Citations: [S1], [P2], [S1, S2, S4], [S1-S3], [S1; P2], "[S1] [S2]".
-    .replace(/\s*\[\s*[SP]\d+(?:\s*[,;\-–]\s*[SP]?\d+)*\s*\]/g, "")
+    .replace(/\s*\[\s*[SP]\d[\d\s,;\-–SP]*\]/g, "")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")                   // headings
     .replace(/^\s{0,3}>\s?/gm, "")                        // block quotes
     .replace(/^\s*(?:[-*+•]|\d+[.)])\s+/gm, "")           // list markers
@@ -1262,7 +1264,7 @@ const INTERNAL_LINKS = new Set(["/api/resume/download"]);
 // Contact details in answers are clickable: an email opens the mail app
 // (mailto:), a phone number dials (tel:), a web address opens (trusted hosts
 // only, like every answer link). Other text stays plain.
-const CONTACT_PATTERN = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(\+?\d(?:[ -]?\d){9,14})(?!\d)|((?:https?:\/\/|www\.)[^\s<>()\]]+|(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)\/[^\s<>()\]]*)/gi;
+const CONTACT_PATTERN = /([\w.+-]+@[\w-]+\.[\w.-]*[\w-])|(\+?\d(?:[ -]?\d){9,14})(?!\d)|((?:https?:\/\/|www\.)[^\s<>()\]]+|[\w-][\w.-]*\.(?:com|in|org|net|io|dev|ai|co)\/[^\s<>()\]]*)/gi;
 
 // Link targets are rebuilt from these characters only (each one copied from
 // the constant string, never from the text): a link can't carry a scheme,
@@ -1283,7 +1285,7 @@ function fromAllowedChars(value, allowed) {
 }
 
 function safeContactUrl(raw) {
-  const email = raw.match(/^mailto:([\w.+-]+@[\w-]+(?:\.[\w-]+)+)$/i);
+  const email = raw.match(/^mailto:([\w.+-]+@[\w-]+\.[\w.-]*[\w-])$/i);
   if (email) {
     const address = fromAllowedChars(email[1], EMAIL_CHARS);
     return address ? `mailto:${address}` : null;
@@ -1391,18 +1393,28 @@ function citationPath(clicked, claim = "", others = []) {
 }
 
 function appendInlineMarkdown(container, text, sourceMap) {
-  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download|mailto:[^)\s]+|tel:[^)]+)\))|((?:\[S\d+\])+)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
+  const pattern = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/api\/resume\/download|mailto:[^)\s]+|tel:[^)]+)\))|(\[S\d+\])|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(`[^`]+`)/g;
   let cursor = 0;
   let claimStart = 0; // the claim a citation backs: text since the previous citation
+  const nextCitation = /\[S\d+\]/y; // sticky: only a marker right where the last one ends
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
+    if (index < cursor) continue; // already part of a "[S1][S2]" run
+    let matched = match[0];
+    if (match[4]) {
+      // "[S1][S2]": one link, all cited passages highlighted together. One
+      // marker per regex match (no nested repetition); the rest are appended.
+      nextCitation.lastIndex = index + matched.length;
+      for (let more = nextCitation.exec(text); more; more = nextCitation.exec(text)) {
+        matched += more[0];
+      }
+    }
     appendTextWithContacts(container, text.slice(cursor, index));
     if (match[4]) {
-      // "[S1][S2]": one link, all cited passages highlighted together.
-      const ids = [...new Set(match[4].match(/S\d+/g))];
+      const ids = [...new Set(matched.match(/S\d+/g))];
       const cited = ids.map((id) => sourceMap.get(id)).filter(Boolean);
       const claim = text.slice(claimStart, index);
-      claimStart = index + match[0].length;
+      claimStart = index + matched.length;
       const others = [...sourceMap.values()].filter((source) => !ids.includes(source.id));
       const path = cited.length ? citationPath(cited, claim, others) : null;
       if (path) {
@@ -1418,7 +1430,7 @@ function appendInlineMarkdown(container, text, sourceMap) {
         link.textContent = "↗";
         container.append(link);
       } else {
-        container.append(document.createTextNode(match[4]));
+        container.append(document.createTextNode(matched));
       }
     } else if (match[1]) {
       const href = safeExternalUrl(match[3]);
@@ -1447,7 +1459,7 @@ function appendInlineMarkdown(container, text, sourceMap) {
       code.textContent = match[7].slice(1, -1);
       container.append(code);
     }
-    cursor = index + match[0].length;
+    cursor = index + matched.length;
   }
   appendTextWithContacts(container, text.slice(cursor));
 }
