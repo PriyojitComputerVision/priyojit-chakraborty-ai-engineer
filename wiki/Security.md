@@ -153,12 +153,25 @@ logs.
   cookie is signed (tamper-proof), `httponly`, `SameSite=Lax` and `Secure`
   (https only; `SESSION_COOKIE_SECURE` defaults to true), not encrypted: it holds
   only a random session id and the session's question limit.
-- Server regular expressions that read visitor text (chat export links, the
-  SQL-like input guard) can't backtrack badly: possessive quantifiers, and the
-  `mailto:` check splits the address instead of using a regex. A test exports 80
-  worst-case 6,000-character messages and checks that the export finishes quickly.
-  The page's own link patterns stay as they are: they only read the visitor's own
-  chat, and lookbehind (the browser-side fix) breaks Safari before iOS 16.4.
+- Regular expressions that read visitor text can't backtrack badly (no ReDoS):
+  - Server: the chat export's link patterns use possessive quantifiers, and the
+    `mailto:` check splits the address instead of using a regex. The input
+    guard's `SELECT … FROM` check uses one bounded lazy match for the text
+    between the two words and checks the column list in Python. A test exports
+    80 worst-case 6,000-character messages and checks that the export finishes
+    quickly.
+  - Page (`app.js`): the email, web-address, phone and citation patterns use
+    flat character classes with no nested repetition. A run of citations such
+    as `[S1][S2]` is matched one marker at a time and joined in code. Lookbehind
+    is still avoided, because it breaks Safari before iOS 16.4.
+- Some routes are public on purpose, so code scanners may flag them as
+  missing an auth or ownership check:
+  - `GET /admin/session` runs before sign-in. It returns only the sign-in form's
+    CSRF token and whether this browser is signed in.
+  - `POST /admin/logout` only clears the caller's own session, and it checks
+    the CSRF token.
+  - `GET /api/certificates/{id}/icon` serves approved certificates only, the
+    same ones `/api/certificates` lists publicly. Any other id gets a 404.
 - `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
   `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
   closes anything else; a socket opened with no message is closed as a zombie.
