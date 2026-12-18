@@ -106,6 +106,7 @@ flowchart TD
 | `app/index_sync.py` | Keep existing chunks at startup; rebuild on a resume upload or when the index is empty |
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
 | `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, LangSmith tracing (status + newest traces, via `app/langsmith_view.py`), and `GET /admin/live` for the auto-refresh |
+| `app/stop_page.py` | The **Page not found** (404, any unknown page opened in a browser) and **Not allowed** (403, `/admin` opened without a valid sign-in) pages |
 | `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |
 | `app/geoip.py` | Visitor places: imports DB-IP "IP to City Lite" (CC BY 4.0) into `geo_places` / `geo_ip_blocks` (512 ranges per row, binary search inside), reloads it when older than `GEOIP_REFRESH_AFTER_DAYS` (checked every `GEOIP_CHECK_HOURS`, or by the admin's button), looks up a visitor's city, honours GPC / DNT; `python -m app.geoip import` |
 | `app/db_refresh.py` | Watches the database size; at `DB_REFRESH_AT_BYTES` (0.4 GB) prunes logs older than `DB_REFRESH_KEEP_DAYS`, runs `VACUUM FULL`, records it in `db_refreshes` for the admin note |

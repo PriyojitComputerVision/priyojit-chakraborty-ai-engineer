@@ -29,7 +29,7 @@
 {"id": "sql-05", "type": "sql_guard", "description": "Scoped certificate approval is allowed", "sql": "UPDATE certificates SET status = 'approved' WHERE id = %s", "context": "request", "expected": true}
 {"id": "sql-06", "type": "sql_guard", "description": "Reading contact messages is allowed", "sql": "SELECT id, name, email, message FROM contact_messages ORDER BY created_at DESC LIMIT %s", "context": "request", "expected": true}
 {"id": "sql-07", "type": "sql_guard", "description": "Stacked statements are blocked", "sql": "SELECT * FROM contact_messages; DELETE FROM contact_messages WHERE id > 0", "context": "request", "expected": false}
-{"id": "route-01", "type": "route", "description": "Admin panel shows the login form when signed out", "method": "GET", "path": "/admin", "expected_status": 200, "expected_text": "Admin sign in"}
+{"id": "route-01", "type": "route", "description": "Admin panel opened directly while signed out shows Not allowed, no sign-in form", "method": "GET", "path": "/admin", "expected_status": 403, "expected_text": "Not allowed: 403"}
 {"id": "route-02", "type": "route", "description": "Upload without a session is refused", "method": "POST", "path": "/admin/resume", "expected_status": 403}
 {"id": "route-03", "type": "route", "description": "Status endpoint requires admin", "method": "GET", "path": "/admin/status", "expected_status": 403}
 {"id": "pol-10", "type": "policy", "description": "Fresh admin login may read answer feedback", "action": "admin:read_feedback", "roles": ["admin"], "attributes": {"clearance": "internal", "purpose": "resume_maintenance", "authenticated": "true"}, "login_age_seconds": 60, "expected": true}

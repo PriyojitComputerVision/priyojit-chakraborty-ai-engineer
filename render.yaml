@@ -60,6 +60,10 @@ services:
         value: "10"
       - key: VISITOR_PLACE_RETRIES
         value: "3"
+      # "Page not found" / "Not allowed" pages: seconds before Bruno walks the
+      # visitor to the home page.
+      - key: STOP_PAGE_REDIRECT_SECONDS
+        value: "10"
 
       # --- OpenRouter -------------------------------------------------------
       # Key pool: every chat and embedding request goes to the key with the

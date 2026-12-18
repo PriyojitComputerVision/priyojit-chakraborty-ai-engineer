@@ -1,7 +1,9 @@
 """Password-protected admin panel.
 
-* ``GET  /admin``         login form, or the dashboard once signed in
-* ``POST /admin/login``   username + password (PBKDF2-hashed in .env)
+* ``GET  /admin``         the dashboard once signed in; otherwise "Not allowed"
+  (403, app.stop_page): there is no sign-in form here
+* ``POST /admin/login``   username + password (PBKDF2-hashed in .env), from the
+  home page's sign-in popup only (JSON); a plain form post gets "Not allowed"
 * ``POST /admin/logout``
 * ``POST /admin/resume``  upload a new resume PDF: validated, swapped in
   atomically, and re-indexed in the background. While that runs, the public
@@ -81,6 +83,7 @@ from app.langsmith_view import tracing_overview
 from app.link_clicks import RESUME, TARGETS, link_counts
 from app.reports_export import build_workbook as build_reports_workbook
 from app.settings import Settings
+from app.stop_page import not_allowed_page
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
 from app.usage import IST, daily_usage, ist_today
 from app.visitors import VISITORS_SINCE_LABEL, visitor_counts, visitor_locations
@@ -378,23 +381,11 @@ def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
 
 
 # The Admin agent (the manager), answers to the admin alone: he appears only on the
-# admin pages. A wrong username or password calls Bruno the bouncer, who stays
-# until the right ones are given. admin-agent.js draws them and acts out every
-# admin action; the words are in the HTML, so they read fine without JavaScript.
+# admin pages. Sign-in happens in the home page's popup (static/app.js), where he
+# asks for the username and password and Bruno the bouncer turns away wrong ones.
+# admin-agent.js draws him and acts out every admin action; the words are in the
+# HTML, so they read fine without JavaScript.
 AGENT_NAMES = {"manager": "Admin agent · Manager", "bouncer": "Bruno · Security"}
-AGENT_ASKS = "Admin agent here, the family's manager. I answer to Priyojit alone: username and password, please."
-BRUNO_WRONG = (
-    "Bruno, security. That username or password is wrong. Give me the correct "
-    "username and password, or I'm not going anywhere."
-)
-BRUNO_TOO_MANY = (
-    "Bruno, security. That's too many wrong tries: this door stays shut for this "
-    "browser session. Start a new browser session to try again."
-)
-BRUNO_PAUSED = (
-    "Bruno, security. Too many wrong tries at this door lately: it stays shut "
-    "for everyone for 15 minutes. Come back then."
-)
 
 
 def _office(scene: str, lines: list[tuple[str, str]], welcome: bool = False) -> str:
@@ -413,34 +404,6 @@ def _office(scene: str, lines: list[tuple[str, str]], welcome: bool = False) -> 
         f"<div class='office-stage'>{figures}<span class='office-props' aria-hidden='true'></span></div>"
         f"<div class='office-bubbles'>{bubbles}</div>"
         "</aside>"
-    )
-
-
-def _login_page(request: Request, error: str = "") -> HTMLResponse:
-    note = f"<p class='error'>{escape(error)}</p>" if error else ""
-    lines = [("manager", AGENT_ASKS)]
-    if error:
-        lines.append(
-            (
-                "bouncer",
-                BRUNO_TOO_MANY
-                if error == TOO_MANY_FAILURES_MESSAGE
-                else BRUNO_PAUSED
-                if error == LOGIN_PAUSED_MESSAGE
-                else BRUNO_WRONG,
-            )
-        )
-    return _page(
-        "Admin sign in",
-        "<h1>Admin sign in</h1>"
-        f"{_office('login', lines)}"
-        f"{note}"
-        "<form method='post' action='/admin/login' class='card'>"
-        f"<input type='hidden' name='csrf' value='{escape(_csrf_token(request))}'>"
-        "<label>Username<input name='username' autocomplete='username' required></label>"
-        "<label>Password<input name='password' type='password' "
-        "autocomplete='current-password' required></label>"
-        "<button type='submit'>Sign in</button></form>",
     )
 
 
@@ -1200,8 +1163,10 @@ def admin_home(request: Request, settings: SettingsDep) -> HTMLResponse:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     principal = admin_principal(request)
     if principal is None or not is_authorized(principal, "admin:view_dashboard", ADMIN_RESOURCE):
+        # Opened directly without a valid sign-in: no sign-in form here, just
+        # "Not allowed". The admin signs in from the home page's lock button.
         request.session.pop("admin_subject", None)
-        return _login_page(request)
+        return not_allowed_page(settings.stop_page_redirect_seconds)
     return _dashboard(request, settings, principal)
 
 
@@ -1260,11 +1225,10 @@ def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
 
 
 def _check_login_csrf(request: Request, token: str) -> None:
-    """Accept the popup's cookie token or the /admin form's session token."""
+    """Accept only the popup's token (issued by GET /admin/session, same-origin)."""
     cookie_token = request.cookies.get(LOGIN_CSRF_COOKIE, "")
-    if cookie_token and hmac.compare_digest(cookie_token, token):
-        return
-    _check_csrf(request, token)
+    if not (cookie_token and hmac.compare_digest(cookie_token, token)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
 
 @router.post("/admin/login", include_in_schema=False)
@@ -1275,19 +1239,19 @@ def admin_login(
     password: Annotated[str, Form(max_length=256)],
     csrf: Annotated[str, Form(max_length=64)],
 ) -> Any:
-    """Sign in. The homepage popup asks for JSON; the no-JS form gets HTML."""
+    """Sign in, from the home page's popup only (it asks for JSON). A plain form
+    post (no JavaScript, or typed by hand) gets the "Not allowed" page."""
     if not _admin_enabled(settings):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if not _wants_json(request):
+        return not_allowed_page(settings.stop_page_redirect_seconds)
     _check_login_csrf(request, csrf)
-    as_json = _wants_json(request)
 
     def failure(message: str, code: int) -> Any:
-        if as_json:
-            body: dict[str, Any] = {"ok": False, "error": message}
-            if message == LOGIN_PAUSED_MESSAGE:
-                body["paused"] = True  # the popup's bouncer says "15 minutes"
-            return JSONResponse(body, status_code=code)
-        return _login_page(request, message)
+        body: dict[str, Any] = {"ok": False, "error": message}
+        if message == LOGIN_PAUSED_MESSAGE:
+            body["paused"] = True  # the popup's bouncer says "15 minutes"
+        return JSONResponse(body, status_code=code)
 
     failures = int(request.session.get("admin_failures", 0))
     if failures >= MAX_LOGIN_FAILURES:
@@ -1310,11 +1274,7 @@ def admin_login(
     request.session["admin_login_at"] = time.time()
     request.session["admin_csrf"] = secrets.token_urlsafe(24)  # rotate on login
     request.session["admin_welcome"] = True  # the Admin agent welcomes the admin once
-    response: Any = (
-        JSONResponse({"ok": True, "redirect": "/admin"})
-        if as_json
-        else RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
-    )
+    response = JSONResponse({"ok": True, "redirect": "/admin"})
     response.delete_cookie(LOGIN_CSRF_COOKIE, path="/admin")  # single use
     return response
 

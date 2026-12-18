@@ -52,8 +52,10 @@ only enter the secrets.
    `DB_REFRESH_KEEP_DAYS=30` and `DB_REFRESH_CHECK_HOURS=6`, and the visitor
    location settings: `GEOIP_DOWNLOAD_URL` (https, with `{month}`),
    `GEOIP_REFRESH_AFTER_DAYS=35`, `GEOIP_CHECK_HOURS=24`,
-   `VISITOR_TOP_LOCATIONS=10` and `VISITOR_PLACE_RETRIES=3`. None is secret; the
-   app imports the DB-IP data into Neon by itself after start-up.
+   `VISITOR_TOP_LOCATIONS=10` and `VISITOR_PLACE_RETRIES=3`, and
+   `STOP_PAGE_REDIRECT_SECONDS=10` (how long the Page not found / Not allowed
+   pages wait before going to the home page). None is secret; the app imports
+   the DB-IP data into Neon by itself after start-up.
 4. Click **Apply** (or **Deploy Blueprint**). The first build takes about 3–6
    minutes. Watch it under the service's **Events** and **Logs**.
 

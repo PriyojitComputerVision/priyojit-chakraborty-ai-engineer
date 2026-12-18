@@ -32,6 +32,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     FileResponse,
@@ -45,6 +46,7 @@ from fastapi.staticfiles import StaticFiles
 from openai import APIError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
@@ -156,6 +158,7 @@ from app.load_shedding import overload_message, overloaded, should_shed
 from app.message_queue import DeadLetter, MessageBroker, QueueFullError, Record
 from app.retrieval import ANSWER_CACHE, HybridRetriever, SemanticAnswerCache
 from app.settings import PROJECT_ROOT, Settings
+from app.stop_page import not_found_page
 from app.storage import (
     RESUME_DOWNLOAD_NAME,
     S3ConfigurationError,
@@ -408,6 +411,25 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(admin_router)
 logger = logging.getLogger(__name__)
+
+
+def _browser_page_request(request: Request) -> bool:
+    """A page opened in a browser (it asks for HTML), not an API call or a file."""
+    path = request.url.path
+    return (
+        request.method in ("GET", "HEAD")
+        and not path.startswith(("/api/", "/static/"))
+        and "text/html" in request.headers.get("accept", "")
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _not_found_page(request: Request, exc: StarletteHTTPException) -> Response:
+    """Unknown pages opened in a browser get the "Page not found" page, which says
+    the visitor isn't allowed there; API calls and files keep the JSON error."""
+    if exc.status_code == status.HTTP_404_NOT_FOUND and _browser_page_request(request):
+        return not_found_page(get_settings().stop_page_redirect_seconds)
+    return await http_exception_handler(request, exc)
 
 
 def sync_resume_index(settings: Settings) -> None:

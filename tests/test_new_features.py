@@ -226,16 +226,23 @@ def test_admin_login_flow(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(admin_module, "_dashboard", lambda *_args: admin_module._page("Admin", "dashboard"))
     try:
         client = TestClient(main_module.app)
-        page = client.get("/admin")
-        csrf = page.text.split("name='csrf' value='")[1].split("'")[0]
-        bad = client.post("/admin/login", data={"username": "owner@example.com", "password": "nope", "csrf": csrf})
-        assert "Incorrect" in bad.text
+        assert client.get("/admin").status_code == 403  # opened directly: not allowed
+        popup = {"Accept": "application/json", "Sec-Fetch-Site": "same-origin"}
+        csrf = client.get("/admin/session", headers=popup).json()["csrf"]
+        json = {"Accept": "application/json"}
+        bad = client.post(
+            "/admin/login", data={"username": "owner@example.com", "password": "nope", "csrf": csrf}, headers=json
+        )
+        assert bad.status_code == 401 and "Incorrect" in bad.json()["error"]
         good = client.post(
             "/admin/login",
             data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf},
+            headers=json,
         )
-        assert good.status_code == 200 and "dashboard" in good.text
-        assert client.post("/admin/login", data={"username": "a", "password": "b", "csrf": "forged"}).status_code == 403
+        assert good.status_code == 200 and good.json()["ok"] is True
+        assert "dashboard" in client.get("/admin").text
+        forged = {"username": "a", "password": "b", "csrf": "forged"}
+        assert client.post("/admin/login", data=forged, headers=json).status_code == 403
     finally:
         main_module.app.dependency_overrides.clear()
 
@@ -377,7 +384,7 @@ def test_admin_pages_have_back_and_home_navigation() -> None:
     configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
     main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
     try:
-        page = TestClient(main_module.app).get("/admin").text
+        page = admin_module._page("Admin", "dashboard").body.decode()  # every admin page's frame
         assert "data-back>← Back</a>" in page
         assert "<a href='/' class='nav-home'>Home</a>" in page
         assert "/static/admin.js" in page
@@ -417,7 +424,7 @@ def test_admin_pages_link_versioned_assets() -> None:
     configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
     main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
     try:
-        page = TestClient(main_module.app).get("/admin").text
+        page = admin_module._page("Admin", "dashboard").body.decode()  # every admin page's frame
         assert "/static/admin.js?v=" in page and "/static/admin.css?v=" in page
     finally:
         main_module.app.dependency_overrides.clear()

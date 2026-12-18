@@ -1,7 +1,7 @@
-// The Admin agent (the manager), and Bruno, the bouncer, on the admin pages only.
-//
-// Sign-in page: the Admin agent asks for the username and password; after a wrong one
-// Bruno stands beside him (the server renders both, so it reads without JS).
+// The Admin agent (the manager), and Bruno, the bouncer, on the admin pages, and
+// Bruno alone on the "Page not found" (404) and "Not allowed" (403) pages, where
+// he stands at the door and says which it is (app/stop_page.py renders his words,
+// so they read without JS).
 // Dashboard: the Admin agent welcomes the admin after signing in, then acts out every
 // admin action with its own props: he pulls up his desk and opens his notes
 // for the stats and the latest 60 chats, opens the post for messages, files the
@@ -125,7 +125,19 @@
   const propsSlot = office.querySelector(".office-props");
   if (propsSlot) propsSlot.append(props());
 
-  // The sign-in page only needs the two of them standing there.
+  // The door pages (404 / 403): Bruno stands there and counts down to the home
+  // page (the page's meta refresh does the actual redirect, even without JS).
+  const redirect = document.querySelector("[data-redirect-seconds]");
+  const countdown = redirect && redirect.querySelector("[data-countdown]");
+  if (countdown) {
+    let left = Number(redirect.dataset.redirectSeconds) || 0;
+    const timer = setInterval(() => {
+      left = Math.max(0, left - 1);
+      countdown.textContent = String(left);
+      if (left === 0) clearInterval(timer);
+    }, 1000);
+  }
+
   if (office.dataset.scene !== "desk") {
     if (office.querySelector(".office-line-bouncer")) office.classList.add("has-bouncer");
     return;
