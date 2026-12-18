@@ -125,7 +125,7 @@ created (Blueprint, connected GitHub or a public Git URL).
 
 | Step | Where | Detail |
 | --- | --- | --- |
-| 1. CI | Actions → **CI** | Lint, security scan, tests (3.12 and 3.13), admin eval, Docker build + health check |
+| 1. CI | Actions → **CI** | Lint (79-character lines, complexity ≤ 10 per function), security scan, tests (3.12 and 3.13), admin eval, Docker build + health check |
 | 2. Trigger | Actions → **CD** → *Trigger Render deploy* | Runs only if CI passed on a push to `main`; calls the hook with `ref=<sha>`, so Render builds exactly the tested commit |
 | 3. Build | Render → **Events / Logs** | Docker build and start, usually 3–6 minutes |
 | 4. Verify | Actions → **CD** → *Wait for the new commit to go live* | Polls `/api/health` every 15 s, up to 15 min, until `commit` matches; the run summary shows the deployed sha |

@@ -68,3 +68,17 @@ uv run bandit -r app -ll
 uv run pytest --cov=app --cov-fail-under=70   # warnings fail the run
 uv run python -m scripts.evaluate_admin
 ```
+
+`ruff check` (configured in `pyproject.toml`) enforces, besides its defaults:
+
+| Rule | Limit | Fix |
+| --- | --- | --- |
+| E501 | Lines of at most 79 characters (PEP 8) | `uv run ruff format .` wraps code; split long strings and comments by hand |
+| W | No trailing whitespace, no blank lines with spaces, a final newline | `uv run ruff check --fix .` |
+| C901 | Cyclomatic complexity of at most 10 per function in `app/` and `scripts/` (tests are exempt: their inline fakes count toward the test) | Split the function into named steps |
+
+To see every function's complexity grade (radon's A is 1–5, B 6–10):
+
+```powershell
+uvx --from radon radon cc -s app scripts
+```
