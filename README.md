@@ -862,11 +862,17 @@ pentest-agent as `SoftwareSourceCode`). `/robots.txt` points to `/sitemap.xml`.
 impressions) in [Google Search Console](https://search.google.com/search-console):
 
 1. **Add property → URL prefix**, enter the site's address (`PUBLIC_BASE_URL`).
-2. Choose **HTML tag** and copy only the `content="..."` value.
-3. Set it as `GOOGLE_SITE_VERIFICATION` in Render (**Environment**), let it
-   redeploy, then click **Verify**. The page then carries
-   `<meta name="google-site-verification" content="...">`; when the setting is
-   empty, there is no tag.
+2. Verify with either method:
+   - **HTML file** (in use): Search Console names a file such as
+     `google48879a436794d541.html`. Set that name as
+     `GOOGLE_SITE_VERIFICATION_FILE` (in `render.yaml`); the site serves
+     `/<that name>` with `google-site-verification: <that name>`, to any client
+     (the crawler protection never blocks it). Only a `google` + 16 hex digits +
+     `.html` name is accepted; any other such address is a 404.
+   - **HTML tag:** copy only the `content="..."` value into
+     `GOOGLE_SITE_VERIFICATION`; the home page then carries
+     `<meta name="google-site-verification" content="...">`.
+3. After the deploy, click **Verify** in Search Console.
 4. Under **Sitemaps**, submit `sitemap.xml`, and use **URL inspection → Request
    indexing** for the home page.
 5. Rankings appear under **Performance → Search results** after a few days.

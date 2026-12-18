@@ -176,6 +176,9 @@ class Settings(BaseSettings):
     # <meta name="google-site-verification">), so the site can be verified and
     # its search rankings seen there. Empty: no tag.
     google_site_verification: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,100}$")
+    # Or Search Console's HTML-file method: the file name it gives (for example
+    # google0123456789abcdef.html), served at /<that name> with its one line.
+    google_site_verification_file: str = Field(default="", pattern=r"^(google[0-9a-f]{16}\.html)?$")
 
     @property
     def openrouter_api_keys(self) -> list[str]:

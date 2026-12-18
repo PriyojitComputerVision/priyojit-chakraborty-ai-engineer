@@ -129,8 +129,17 @@ def should_block(path: str, user_agent: str) -> bool:
         return False
     if is_ai_crawler(user_agent):
         return True
-    data_route = path not in PUBLIC_PAGES
+    data_route = path not in PUBLIC_PAGES and not is_google_verification_file(path)
     return data_route and (not user_agent.strip() or is_scraper(user_agent))
+
+
+# Google Search Console's HTML verification file (/google<16 hex>.html): always
+# reachable, so Google's verifier is never turned away.
+_GOOGLE_VERIFICATION_FILE = re.compile(r"/google[0-9a-f]{16}\.html")
+
+
+def is_google_verification_file(path: str) -> bool:
+    return bool(_GOOGLE_VERIFICATION_FILE.fullmatch(path))
 
 
 def robots_tag(path: str, allow_indexing: bool) -> str:
