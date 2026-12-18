@@ -47,7 +47,9 @@
 | HTTP 429 "server can take right now" | Memory above `MEMORY_SOFT_LIMIT_MB` | Normal under bursts; if frequent, lower `CHAT_QUEUE_PARTITIONS` or `MAX_CONVERSATION_SESSIONS` |
 | Render restarts (out of memory) | Limit too close to 512 MB | Lower `MEMORY_SOFT_LIMIT_MB` (e.g. 380) or `WORKER_THREADS`; keep `MALLOC_ARENA_MAX=2` in the Dockerfile |
 | Render restarts with no deploy | Free tier slept (no traffic for 15 min) | Check **Actions → Keep Render awake** runs every 5 min and `RENDER_URL` is set |
-| Admin popup doesn't open, goes to `/admin` | `/admin/session` refused (admin not configured, or not same-origin) | Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`; the `/admin` page still works |
+| Admin popup doesn't open, goes to `/admin` and shows **Not allowed** | `/admin/session` refused (admin not configured, or not same-origin), or JavaScript is off | Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`, and sign in from the home page with JavaScript on: `/admin` has no sign-in form of its own |
+| **Not allowed** when opening `/admin` | Not signed in, or the sign-in is over 8 hours old | Expected: sign in from the home page's lock icon |
+| **Page not found** in the browser | The address doesn't exist (typo, old link) | Expected; the page goes to the home page by itself after `STOP_PAGE_REDIRECT_SECONDS` (or click the button). API calls get a JSON 404 instead |
 | Admin popup: "Too many failed attempts" | 5 wrong passwords in this browser session | Close the browser (new session) and try again |
 | Admin popup: "Too many failed sign-in attempts. Try again in 15 minutes." | 10 wrong passwords from one address, or 30 from everyone, in 15 minutes (the log says "Admin sign-in paused") | Wait 15 minutes, or restart the service to clear the count. Often: someone is guessing the password |
 | PDF links point to the app, not storage | Storage unreachable, so `auto` fell back to local | Check `AWS_ENDPOINT_URL_S3`, `S3_REGION`, keys and bucket; upload with `app.ingest` |

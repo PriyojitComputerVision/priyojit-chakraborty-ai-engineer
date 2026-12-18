@@ -1,7 +1,7 @@
 # Admin panel
 
-URL: `/admin`. Sign in with `ADMIN_USERNAME` and the password whose hash is in
-`ADMIN_PASSWORD_HASH`.
+URL: `/admin`, once signed in. Sign in with `ADMIN_USERNAME` and the password
+whose hash is in `ADMIN_PASSWORD_HASH`, from the home page only.
 
 ## Signing in
 
@@ -10,13 +10,32 @@ URL: `/admin`. Sign in with `ADMIN_USERNAME` and the password whose hash is in
 - A wrong password shows the error in the popup; a correct one opens the
   dashboard. If you are already signed in, the links go straight to `/admin`.
 - Close the popup with **×**, Esc, or a click outside it.
-- Without JavaScript, the same links open the plain `/admin` sign-in page.
+- **Opening `/admin` directly** (typed, bookmarked, or after the 8-hour sign-in
+  expires) without a valid sign-in shows a **🛑 Not allowed** page (HTTP 403),
+  never a sign-in form. Bruno, the bouncer (small, in a red bubble, with a short
+  shake), angrily says *"HEY! Are you lost? Not allowed: 403…"* and escorts the
+  visitor to the home page. Sign in again from the home page's lock icon. The
+  popup needs JavaScript; there is no plain-HTML sign-in.
 
 How it works: the popup reads its CSRF token from `GET /admin/session`, which
 only answers this site's own pages (`Sec-Fetch-Site: same-origin`, otherwise
-403) and is never cached. It then posts to `/admin/login` asking for JSON
-(`{"ok": true, "redirect": "/admin"}`, or 401/429 with an error). The plain form
-posts to the same endpoint and gets HTML.
+403) and is never cached; the token is set in a `SameSite=Strict` cookie scoped
+to `/admin`. It then posts to `/admin/login` asking for JSON
+(`{"ok": true, "redirect": "/admin"}`, or 401/429 with an error). Sign-in
+accepts only that popup token; a plain form post (no `Accept: application/json`)
+gets the **Not allowed** page.
+
+Any other page that doesn't exist, opened in a browser, shows a **🚫 Page not
+found** page (HTTP 404), where Bruno calmly asks *"Are you lost? Wrong page:
+404…"* and offers to walk the visitor to the home page. API calls (`/api/...`)
+and files (`/static/...`) keep their plain JSON 404.
+
+On both pages a countdown ("Taking you to the home page in 10 seconds…") runs,
+then the page goes to `/` by itself; **← Go to the home page now** skips the
+wait. The redirect is a `<meta http-equiv="refresh">` to `/` only, so it works
+without JavaScript (the script just updates the number), and the page keeps its
+404/403 status. The delay is `STOP_PAGE_REDIRECT_SECONDS` (default 10, 3–60).
+Both pages are `noindex` and `Cache-Control: no-store` (`app/stop_page.py`).
 
 ## Navigation and mobile
 
@@ -283,7 +302,8 @@ What is stored, and what isn't:
 
 The page fetches `/admin/chats` (JSON, `Cache-Control: no-store`), which
 requires a signed-in admin (`admin:read_chats` permission). If the admin
-session expires, the page reloads to the sign-in form. Visitor text is rendered
+session expires, the page reloads to the **Not allowed** page; sign in again
+from the home page. Visitor text is rendered
 with `textContent` and DOM nodes, never as raw HTML.
 
 ## Replace the resume

@@ -43,55 +43,73 @@ def admin_client(monkeypatch: pytest.MonkeyPatch):
         main_module.app.dependency_overrides.clear()
 
 
-def _csrf(page_text: str) -> str:
-    return page_text.split("name='csrf' value='")[1].split("'")[0]
+POPUP = {"Accept": "application/json", "Sec-Fetch-Site": "same-origin"}
+JSON = {"Accept": "application/json"}
 
 
-def test_sign_in_page_has_the_admin_agent_and_no_bouncer(admin_client: TestClient) -> None:
-    page = admin_client.get("/admin").text
-    assert "id='office'" in page and "data-scene='login'" in page
-    assert "Admin agent · Manager" in page and "username and password, please" in page
-    assert "office-line-bouncer" not in page
-    assert "admin-agent.js" in page
+def _csrf(client: TestClient) -> str:
+    """The sign-in token, as the home page's popup gets it."""
+    return client.get("/admin/session", headers=POPUP).json()["csrf"]
 
 
-def test_wrong_password_calls_the_bouncer_until_it_is_right(admin_client: TestClient) -> None:
-    csrf = _csrf(admin_client.get("/admin").text)
-    bad = admin_client.post("/admin/login", data={"username": "owner@example.com", "password": "nope", "csrf": csrf})
-    assert "Incorrect username or password" in bad.text
-    assert "office-line-bouncer" in bad.text and "Bruno · Security" in bad.text
-    assert "Give me the correct username and password, or I&#x27;m not going anywhere" in bad.text
-    again = admin_client.post("/admin/login", data={"username": "someone", "password": "nope", "csrf": csrf})
-    assert "office-line-bouncer" in again.text  # he stays
-    good = admin_client.post("/admin/login", data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf})
-    assert good.status_code == 200
-    assert "office-line-bouncer" not in good.text  # gone once it's right
-    assert "Welcome back, sir!" in good.text and "data-scene='desk'" in good.text
+def _login(client: TestClient, username: str, password: str, csrf: str):
+    return client.post(
+        "/admin/login", data={"username": username, "password": password, "csrf": csrf}, headers=JSON
+    )
 
 
-def test_too_many_failures_keep_the_bouncer_at_the_door(admin_client: TestClient) -> None:
-    csrf = _csrf(admin_client.get("/admin").text)
+def test_admin_opened_directly_is_not_allowed(admin_client: TestClient) -> None:
+    page = admin_client.get("/admin", headers={"Accept": "text/html"})
+    assert page.status_code == 403
+    assert "Not allowed: 403" in page.text and "Are you lost?" in page.text and "open it directly" in page.text
+    assert "password" not in page.text.lower() and "<form" not in page.text  # no sign-in form
+    assert "href='/'" in page.text  # the way back
+
+
+def test_a_plain_form_sign_in_is_not_allowed(admin_client: TestClient) -> None:
+    csrf = _csrf(admin_client)
+    data = {"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf}
+    page = admin_client.post("/admin/login", data=data)  # no JSON: not the popup
+    assert page.status_code == 403 and "Not allowed" in page.text
+    assert "admin_subject" not in str(admin_client.cookies)  # not signed in
+    assert admin_client.get("/admin").status_code == 403
+
+
+def test_sign_in_needs_the_popup_token(admin_client: TestClient) -> None:
+    admin_client.get("/admin/session", headers=POPUP)
+    assert _login(admin_client, "owner@example.com", "s3cret-pass", "forged-token").status_code == 403
+
+
+def test_wrong_password_is_refused_until_it_is_right(admin_client: TestClient) -> None:
+    csrf = _csrf(admin_client)
+    bad = _login(admin_client, "owner@example.com", "nope", csrf)
+    assert bad.status_code == 401 and bad.json() == {"ok": False, "error": admin_module.INCORRECT_LOGIN_MESSAGE}
+    assert admin_client.get("/admin").status_code == 403  # still not signed in
+    good = _login(admin_client, "owner@example.com", "s3cret-pass", csrf)
+    assert good.status_code == 200 and good.json() == {"ok": True, "redirect": "/admin"}
+    page = admin_client.get("/admin")
+    assert page.status_code == 200
+    assert "Welcome back, sir!" in page.text and "data-scene='desk'" in page.text
+
+
+def test_too_many_failures_keep_the_door_shut(admin_client: TestClient) -> None:
+    csrf = _csrf(admin_client)
     for _ in range(admin_module.MAX_LOGIN_FAILURES):
-        admin_client.post("/admin/login", data={"username": "x", "password": "y", "csrf": csrf})
-    blocked = admin_client.post("/admin/login", data={"username": "x", "password": "y", "csrf": csrf})
-    assert "too many wrong tries" in blocked.text and "office-line-bouncer" in blocked.text
+        _login(admin_client, "x", "y", csrf)
+    blocked = _login(admin_client, "owner@example.com", "s3cret-pass", csrf)
+    assert blocked.status_code == 429
+    assert blocked.json()["error"] == admin_module.TOO_MANY_FAILURES_MESSAGE
 
 
 def test_dropping_the_cookie_does_not_reset_the_login_limit(admin_client: TestClient) -> None:
     """A script that starts a new session for every guess is still stopped."""
     for _ in range(admin_module.MAX_LOGIN_FAILURES_PER_CLIENT):
         admin_client.cookies.clear()
-        csrf = _csrf(admin_client.get("/admin").text)
-        wrong = {"username": "x", "password": "y", "csrf": csrf}
-        assert admin_client.post("/admin/login", data=wrong, headers={"Accept": "application/json"}).status_code == 401
+        assert _login(admin_client, "x", "y", _csrf(admin_client)).status_code == 401
     admin_client.cookies.clear()
-    csrf = _csrf(admin_client.get("/admin").text)
-    data = {"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf}
-    paused = admin_client.post("/admin/login", data=data, headers={"Accept": "application/json"})
+    paused = _login(admin_client, "owner@example.com", "s3cret-pass", _csrf(admin_client))
     assert paused.status_code == 429  # even the right password waits out the window
     assert paused.json() == {"ok": False, "error": admin_module.LOGIN_PAUSED_MESSAGE, "paused": True}
-    page = admin_client.post("/admin/login", data=data)
-    assert "stays shut for everyone for 15 minutes" in page.text
 
 
 def test_overall_cap_holds_across_client_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -102,14 +120,13 @@ def test_overall_cap_holds_across_client_addresses(monkeypatch: pytest.MonkeyPat
     assert not admin_module._login_throttled("10.9.9.9", now + admin_module.LOGIN_WINDOW_SECONDS)
 
 
-def test_the_paused_bouncer_line_matches_the_popup() -> None:
-    assert admin_module.BRUNO_PAUSED in SCRIPT and "result.paused === true" in SCRIPT
+def test_the_popup_bouncer_knows_about_the_pause() -> None:
+    assert "for everyone for 15 minutes" in SCRIPT and "result.paused === true" in SCRIPT
 
 
 def test_the_welcome_is_shown_once_per_sign_in(admin_client: TestClient) -> None:
-    csrf = _csrf(admin_client.get("/admin").text)
-    first = admin_client.post("/admin/login", data={"username": "owner@example.com", "password": "s3cret-pass", "csrf": csrf})
-    assert "Welcome back, sir!" in first.text
+    _login(admin_client, "owner@example.com", "s3cret-pass", _csrf(admin_client))
+    assert "Welcome back, sir!" in admin_client.get("/admin").text
     again = admin_client.get("/admin").text
     assert "Welcome back, sir!" not in again and "Admin agent at the desk" in again
 

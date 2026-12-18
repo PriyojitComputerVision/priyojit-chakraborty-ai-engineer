@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # fill in a place that was missing.
     visitor_top_locations: int = Field(default=10, ge=1, le=100)
     visitor_place_retries: int = Field(default=3, ge=0, le=20)
+    # "Page not found" / "Not allowed" pages (app.stop_page): seconds before Bruno
+    # walks the visitor to the home page.
+    stop_page_redirect_seconds: int = Field(default=10, ge=3, le=60)
     embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dimension: int = Field(default=2048, ge=2048, le=2048)
     embedding_max_retries: int = Field(default=2, ge=0, le=5)

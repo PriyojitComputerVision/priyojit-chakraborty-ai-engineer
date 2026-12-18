@@ -210,8 +210,20 @@ logs.
     is still avoided, because it breaks Safari before iOS 16.4.
 - Some routes are public on purpose, so code scanners may flag them as
   missing an auth or ownership check:
-  - `GET /admin/session` runs before sign-in. It returns only the sign-in form's
-    CSRF token and whether this browser is signed in.
+  - `GET /admin/session` runs before sign-in. It returns only the sign-in
+    popup's CSRF token and whether this browser is signed in, to this site's
+    own pages only (`Sec-Fetch-Site: same-origin`), never cached.
+  - `POST /admin/login` is the sign-in itself, so it can't require one. It
+    accepts only the popup's token (a `SameSite=Strict` cookie on `/admin`),
+    is rate-limited per browser, per address and overall, and a plain form post
+    gets **Not allowed**.
+- `GET /admin` without a valid sign-in shows **Not allowed** (403) and no
+  sign-in form, so the admin area isn't advertised to anyone opening it
+  directly. Unknown pages show **Page not found** (404), which says the visitor
+  isn't allowed there; API calls keep their JSON errors. Both pages send the
+  visitor back to the home page after `STOP_PAGE_REDIRECT_SECONDS`, through a
+  meta refresh whose target is fixed to `/` (never taken from the request, so
+  it can't become an open redirect), and keep their 404/403 status.
   - `POST /admin/logout` only clears the caller's own session, and it checks
     the CSRF token.
   - `GET /api/certificates/{id}/icon` serves approved certificates only, the

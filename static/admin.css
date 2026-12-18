@@ -303,3 +303,23 @@ table.traces td:last-child a { white-space: nowrap; }
 /* Maintenance buttons under the database and IP data notes */
 .maintenance-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0.75rem; }
 .maintenance-actions form { margin: 0; }
+
+/* "Page not found" and "Not allowed" pages (app/stop_page.py) */
+.stop-page { max-width: 640px; margin: 12vh auto 0; text-align: center; }
+.stop-page .stop-code { font-size: clamp(3rem, 12vw, 6rem); font-weight: 700; line-height: 1; margin: 0; opacity: 0.25; }
+.stop-page h1 { margin-top: 0.5rem; }
+/* Bruno on those pages: small, beside a compact speech bubble */
+.stop-page .office { max-width: 460px; margin: 1rem auto 1.25rem; padding: 8px 12px; gap: 10px; text-align: left; align-items: center; }
+.stop-page .office .agent { width: 34px; height: 37px; }
+.stop-page .office-props { display: none; }
+.stop-page .office-line { font-size: 0.84rem; }
+/* Someone tried the admin area without signing in: Bruno is angry */
+.stop-page .office-angry { border-color: #c0443a; background: #2a1614; }
+.stop-page .office-angry .office-line { border-color: #c0443a; background: rgba(192, 68, 58, 0.16); font-weight: 600; }
+.stop-page .office-angry .office-line strong { color: #ff8a7f; }
+.stop-page .office-angry .agent { animation: bruno-angry 0.12s linear 6; }
+@keyframes bruno-angry { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px) rotate(-3deg); } 75% { transform: translateX(2px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .stop-page .office-angry .agent { animation: none; } }
+.stop-page .office-bubbles{display:flex;flex-direction:column;gap:6px}
+.stop-redirect{margin:0.25rem 0 1rem;font-size:0.9rem;opacity:0.8}
+.stop-redirect [data-countdown]{font-weight:700;font-variant-numeric:tabular-nums}
