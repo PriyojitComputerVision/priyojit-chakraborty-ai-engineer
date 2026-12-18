@@ -273,7 +273,11 @@ def test_admin_shows_the_top_10_places_with_todays_date(monkeypatch: pytest.Monk
     assert "Top 10 visitor locations" in html and "Today (18 Dec 2026)" in html
     assert "<td>1</td><td>Kolkata, West Bengal, India</td><td>4</td><td>31</td>" in html
     assert "Opted out (Global Privacy Control or Do Not Track): 1 today · 2 all time" in html
-    assert "IP Geolocation by DB-IP" in html and "https://db-ip.com" in html  # CC BY 4.0
+    credit = (  # the CC BY 4.0 attribution, as one exact link
+        "<a href='https://db-ip.com' target='_blank' rel='noopener noreferrer'>"
+        "IP Geolocation by DB-IP</a>"
+    )
+    assert credit in html
     assert visitors_module.TOP_LOCATIONS == 10
 
 
