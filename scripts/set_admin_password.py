@@ -2,8 +2,8 @@
 
     uv run python -m scripts.set_admin_password --username you@example.com
 
-The password is read without echo (or from stdin when piped) and only its salted
-PBKDF2-SHA256 hash is written to .env, which is git-ignored.
+The password is read without echo (or from stdin when piped) and only its
+salted PBKDF2-SHA256 hash is written to .env, which is git-ignored.
 """
 
 import argparse
@@ -22,7 +22,9 @@ ENV_PATH = PROJECT_ROOT / ".env"
 
 
 def upsert_env(path: Path, values: dict[str, str]) -> None:
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    lines = (
+        path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    )
     remaining = dict(values)
     updated = []
     for line in lines:
@@ -55,7 +57,10 @@ def main() -> None:
             "ADMIN_PASSWORD_HASH": hash_password(password),
         },
     )
-    logger.info(f"Admin credentials saved to {ENV_PATH.name} (password stored as a hash).")
+    logger.info(
+        f"Admin credentials saved to {ENV_PATH.name} (password stored as a "
+        "hash)."
+    )
 
 
 if __name__ == "__main__":

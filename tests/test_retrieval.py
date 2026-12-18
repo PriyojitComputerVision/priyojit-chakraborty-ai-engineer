@@ -98,7 +98,10 @@ def _random_query_inputs() -> list[str]:
     alphabet = string.ascii_letters + string.digits + "'\";-%_()/* "
     return [
         "FUZZ_INPUT_"
-        + "".join(randomizer.choice(alphabet) for _ in range(randomizer.randint(1, 80)))
+        + "".join(
+            randomizer.choice(alphabet)
+            for _ in range(randomizer.randint(1, 80))
+        )
         for _ in range(100)
     ]
 
@@ -119,7 +122,12 @@ def test_search_binds_untrusted_query_text_as_sql_parameters(
     assert len(connection.calls) == 2
     for sql, _params in connection.calls:
         assert query not in sql
-    assert connection.calls[1][1] == (query, query, query, retrieval_module.TOP_K)
+    assert connection.calls[1][1] == (
+        query,
+        query,
+        query,
+        retrieval_module.TOP_K,
+    )
 
 
 def test_answer_cache_is_versioned_so_old_answers_are_never_served() -> None:
@@ -130,4 +138,7 @@ def test_answer_cache_is_versioned_so_old_answers_are_never_served() -> None:
     # v1 answers were cached while contact details were still redacted.
     assert ANSWER_CACHE_SCOPE != "resume_public"
     for method in (SemanticAnswerCache.lookup, SemanticAnswerCache.store):
-        assert inspect.signature(method).parameters["scope"].default == ANSWER_CACHE_SCOPE
+        assert (
+            inspect.signature(method).parameters["scope"].default
+            == ANSWER_CACHE_SCOPE
+        )

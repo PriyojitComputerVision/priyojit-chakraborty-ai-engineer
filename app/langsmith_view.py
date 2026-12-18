@@ -41,7 +41,16 @@ RUNS_SHOWN = 100
 RUNS_WINDOW_DAYS = 30  # v2 looks back 1 day unless told otherwise
 TIMEOUT_SECONDS = 6
 # v2 returns only the fields asked for; never INPUTS or OUTPUTS.
-RUN_FIELDS = ["ID", "NAME", "STATUS", "START_TIME", "END_TIME", "TOTAL_TOKENS", "ERROR", "APP_PATH"]
+RUN_FIELDS = [
+    "ID",
+    "NAME",
+    "STATUS",
+    "START_TIME",
+    "END_TIME",
+    "TOTAL_TOKENS",
+    "ERROR",
+    "APP_PATH",
+]
 
 
 @dataclass
@@ -73,7 +82,9 @@ def _parse_time(value: Any) -> datetime | None:
 def _app_url(path: Any) -> str:
     """A LangSmith link, only for paths LangSmith itself returned (/o/...)."""
     return (
-        f"{APP_URL}{path}" if isinstance(path, str) and path.startswith("/o/") else ""
+        f"{APP_URL}{path}"
+        if isinstance(path, str) and path.startswith("/o/")
+        else ""
     )
 
 
@@ -112,13 +123,17 @@ def _fetch(project: str) -> tuple[str, list[dict[str, Any]], str]:
             return (
                 "",
                 [],
-                f"No project named {project} yet: it appears with the first trace.",
+                (
+                    f"No project named {project} yet: it appears with the "
+                    "first trace."
+                ),
             )
         session = sessions[0]
         project_url = ""
         if session.get("tenant_id") and session.get("id"):
             project_url = (
-                f"{APP_URL}/o/{session['tenant_id']}/projects/p/{session['id']}"
+                f"{APP_URL}/o/{session['tenant_id']}/projects/p/"
+                f"{session['id']}"
             )
         since = datetime.now(UTC) - timedelta(days=RUNS_WINDOW_DAYS)
         response = requests.post(
@@ -145,9 +160,15 @@ def _fetch(project: str) -> tuple[str, list[dict[str, Any]], str]:
             if isinstance(item, dict)
         ]
         return project_url, runs, ""
-    except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+    except (
+        requests.RequestException,
+        ValueError,
+        KeyError,
+        TypeError,
+    ) as error:
         logger.warning(
-            "Could not read LangSmith for the admin panel (%s).", type(error).__name__
+            "Could not read LangSmith for the admin panel (%s).",
+            type(error).__name__,
         )
         return "", [], "LangSmith couldn't be reached just now."
 
@@ -164,9 +185,15 @@ def tracing_overview(force: bool = False) -> Overview:
     details = tracing_details() if status != "not configured" else {}
     overview = Overview(status=status, project=project, details=details)
     if status == "not configured":
-        overview.problem = "Tracing isn't configured (no LANGSMITH_API_KEY, or LANGSMITH_TRACING isn't true)."
+        overview.problem = (
+            "Tracing isn't configured (no LANGSMITH_API_KEY, or "
+            "LANGSMITH_TRACING isn't true)."
+        )
     elif status == "off":
-        overview.problem = "Tracing is off: LangSmith rejected the key or couldn't be reached at startup."
+        overview.problem = (
+            "Tracing is off: LangSmith rejected the key or couldn't be "
+            "reached at startup."
+        )
     else:
         overview.project_url, overview.runs, overview.problem = _fetch(project)
     with _lock:

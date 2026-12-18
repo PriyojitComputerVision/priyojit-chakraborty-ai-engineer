@@ -3,9 +3,9 @@
 Neon's free plan stops at 0.5 GB. When the database reaches
 ``DB_REFRESH_AT_BYTES`` (0.4 GB), rows older than ``DB_REFRESH_KEEP_DAYS`` (30)
 are deleted from the log-like tables in ``PRUNABLE``; each table that lost rows
-is then compacted (``VACUUM FULL``) so the space really comes back. Each refresh
-is recorded in ``db_refreshes``, and the admin panel shows a note about the
-latest one.
+is then compacted (``VACUUM FULL``) so the space really comes back. Each
+refresh is recorded in ``db_refreshes``, and the admin panel shows a note about
+the latest one.
 
 Never pruned: visitor and link counts (they hold the all-time totals), contact
 messages (their own retention), certificates, the resume index and the IP
@@ -38,16 +38,25 @@ PRUNABLE: tuple[tuple[str, str], ...] = (
 # The same statements written out, so no SQL is built from strings at run time
 # (a test checks they match PRUNABLE).
 PRUNE_STATEMENTS: dict[str, str] = {
-    "audit_events": "DELETE FROM audit_events WHERE occurred_at < now() - %s * interval '1 day'",
-    "chat_transcripts": "DELETE FROM chat_transcripts WHERE created_at < now() - %s * interval '1 day'",
-    "semantic_cache": "DELETE FROM semantic_cache WHERE created_at < now() - %s * interval '1 day'",
-    "answer_feedback": "DELETE FROM answer_feedback WHERE created_at < now() - %s * interval '1 day'",
-    "openrouter_key_usage": "DELETE FROM openrouter_key_usage WHERE usage_day < now() - %s * interval '1 day'",
-    "daily_call_usage": "DELETE FROM daily_call_usage WHERE usage_date < now() - %s * interval '1 day'",
+    "audit_events": "DELETE FROM audit_events WHERE occurred_at < now() - "
+    "%s * interval '1 day'",
+    "chat_transcripts": "DELETE FROM chat_transcripts WHERE created_at < "
+    "now() - %s * interval '1 day'",
+    "semantic_cache": "DELETE FROM semantic_cache WHERE created_at < now() "
+    "- %s * interval '1 day'",
+    "answer_feedback": "DELETE FROM answer_feedback WHERE created_at < "
+    "now() - %s * interval '1 day'",
+    "openrouter_key_usage": "DELETE FROM openrouter_key_usage WHERE "
+    "usage_day < now() - %s * interval '1 day'",
+    "daily_call_usage": "DELETE FROM daily_call_usage WHERE usage_date < "
+    "now() - %s * interval '1 day'",
 }
 AUTOMATIC = "automatic"
 BY_ADMIN = "admin"
-KEPT = "Visitor and link counts, contact messages, certificates, the resume index and the IP location data were kept."
+KEPT = (
+    "Visitor and link counts, contact messages, certificates, the resume "
+    "index and the IP location data were kept."
+)
 
 
 @dataclass(frozen=True)
@@ -93,7 +102,8 @@ def ensure_refresh_table(database_url: str) -> None:
         )
         guarded_execute(
             connection,
-            "ALTER TABLE db_refreshes ADD COLUMN IF NOT EXISTS triggered_by TEXT NOT NULL DEFAULT 'automatic'",
+            "ALTER TABLE db_refreshes ADD COLUMN IF NOT EXISTS triggered_by "
+            "TEXT NOT NULL DEFAULT 'automatic'",
         )
 
 
@@ -110,24 +120,35 @@ def gigabytes(size: int) -> str:
 
 
 def _prune(database_url: str, keep_days: int) -> dict[str, int]:
-    """Delete rows older than ``keep_days`` from each prunable table; rows per table."""
+    """Delete rows older than ``keep_days`` from each prunable table; rows per
+    table.
+    """
     deleted: dict[str, int] = {}
     with maintenance_session(), psycopg.connect(database_url) as connection:
         for table, _column in PRUNABLE:
-            cursor = guarded_execute(connection, PRUNE_STATEMENTS[table], (keep_days,))
+            cursor = guarded_execute(
+                connection, PRUNE_STATEMENTS[table], (keep_days,)
+            )
             deleted[table] = max(cursor.rowcount, 0)
     return deleted
 
 
 def _compact(database_url: str, tables: list[str]) -> None:
     """Give the freed space back (VACUUM can't run inside a transaction)."""
-    with maintenance_session(), psycopg.connect(database_url, autocommit=True) as connection:
+    with (
+        maintenance_session(),
+        psycopg.connect(database_url, autocommit=True) as connection,
+    ):
         for table in tables:
             guarded_execute(connection, f"VACUUM FULL {table}")
 
 
-def refresh_if_full(database_url: str, limit_bytes: int, keep_days: int) -> Refresh | None:
-    """Prune and compact once the database reaches ``limit_bytes``; the refresh made."""
+def refresh_if_full(
+    database_url: str, limit_bytes: int, keep_days: int
+) -> Refresh | None:
+    """Prune and compact once the database reaches ``limit_bytes``; the refresh
+    made.
+    """
     if not _refresh_lock.acquire(blocking=False):
         return None  # the admin's refresh is running
     try:
@@ -142,7 +163,9 @@ def refresh_if_full(database_url: str, limit_bytes: int, keep_days: int) -> Refr
 def _admin_refresh(database_url: str, keep_days: int) -> None:
     global _last_error
     try:
-        _refresh(database_url, keep_days, database_size(database_url), BY_ADMIN)
+        _refresh(
+            database_url, keep_days, database_size(database_url), BY_ADMIN
+        )
         _last_error = None
     except psycopg.Error as error:
         _last_error = f"The database refresh failed ({type(error).__name__})."
@@ -158,7 +181,10 @@ def start_admin_refresh(database_url: str, keep_days: int) -> bool:
         return False
     try:
         threading.Thread(
-            target=_admin_refresh, args=(database_url, keep_days), daemon=True, name="db-admin-refresh"
+            target=_admin_refresh,
+            args=(database_url, keep_days),
+            daemon=True,
+            name="db-admin-refresh",
         ).start()
     except RuntimeError:
         _refresh_lock.release()
@@ -166,28 +192,49 @@ def start_admin_refresh(database_url: str, keep_days: int) -> bool:
     return True
 
 
-def _refresh(database_url: str, keep_days: int, before: int, triggered_by: str) -> Refresh:
+def _refresh(
+    database_url: str, keep_days: int, before: int, triggered_by: str
+) -> Refresh:
     deleted = _prune(database_url, keep_days)
-    _compact(database_url, [table for table, count in deleted.items() if count])
+    _compact(
+        database_url, [table for table, count in deleted.items() if count]
+    )
     after = database_size(database_url)
-    detail = " · ".join(f"{table} {count:,}" for table, count in deleted.items() if count)
+    detail = " · ".join(
+        f"{table} {count:,}" for table, count in deleted.items() if count
+    )
     total = sum(deleted.values())
     with maintenance_session(), psycopg.connect(database_url) as connection:
         row = guarded_execute(
             connection,
             """
             INSERT INTO db_refreshes
-                (size_before, size_after, kept_days, rows_deleted, detail, triggered_by)
+                (size_before, size_after, kept_days, rows_deleted, detail,
+                triggered_by)
             VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING refreshed_at
             """,
-            (before, after, keep_days, total, detail or "nothing old enough to delete", triggered_by),
+            (
+                before,
+                after,
+                keep_days,
+                total,
+                detail or "nothing old enough to delete",
+                triggered_by,
+            ),
         ).fetchone()
     logger.warning(
-        "Database refreshed (%s) at %s: now %s, %d rows older than %d days deleted.",
-        triggered_by, gigabytes(before), gigabytes(after), total, keep_days,
+        "Database refreshed (%s) at %s: now %s, %d rows older than %d days "
+        "deleted.",
+        triggered_by,
+        gigabytes(before),
+        gigabytes(after),
+        total,
+        keep_days,
     )
-    return Refresh(row[0], before, after, keep_days, total, detail, triggered_by)
+    return Refresh(
+        row[0], before, after, keep_days, total, detail, triggered_by
+    )
 
 
 def last_refresh(database_url: str) -> Refresh | None:
@@ -195,13 +242,22 @@ def last_refresh(database_url: str) -> Refresh | None:
         row = guarded_execute(
             connection,
             """
-            SELECT refreshed_at, size_before, size_after, kept_days, rows_deleted, detail, triggered_by
+            SELECT refreshed_at, size_before, size_after, kept_days,
+            rows_deleted, detail, triggered_by
             FROM db_refreshes ORDER BY refreshed_at DESC LIMIT 1
             """,
         ).fetchone()
     if not row:
         return None
-    return Refresh(row[0], int(row[1]), int(row[2]), int(row[3]), int(row[4]), str(row[5]), str(row[6]))
+    return Refresh(
+        row[0],
+        int(row[1]),
+        int(row[2]),
+        int(row[3]),
+        int(row[4]),
+        str(row[5]),
+        str(row[6]),
+    )
 
 
 def start_size_watch(settings: Any) -> threading.Thread:

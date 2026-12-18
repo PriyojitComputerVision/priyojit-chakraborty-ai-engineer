@@ -23,7 +23,9 @@ def test_unknown_tools_are_denied_by_default() -> None:
 
 def test_rbac_requires_a_granted_role() -> None:
     stranger = Principal(
-        subject="x", roles=frozenset({"guest"}), attributes=dict(VISITOR.attributes)
+        subject="x",
+        roles=frozenset({"guest"}),
+        attributes=dict(VISITOR.attributes),
     )
     assert not is_authorized(stranger, "tool:search_resume", PUBLIC)
 

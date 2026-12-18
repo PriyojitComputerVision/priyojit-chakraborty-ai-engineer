@@ -1,5 +1,6 @@
 """Resume downloads and profile link clicks (admin only, split into website and
-chatbot), the public visitor counter, and the new skill notes in the assistant."""
+chatbot), the public visitor counter, and the new skill notes in the assistant.
+"""
 
 import time
 from datetime import date
@@ -49,7 +50,8 @@ def _admin() -> Principal:
     )
 
 
-# --- resume downloads --------------------------------------------------------------------
+# --- resume downloads
+# --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -63,31 +65,63 @@ def _admin() -> Principal:
         (None, "https://www.linkedin.com/feed/", "linkedin.com"),
         (None, "https://lnkd.in/abc", "linkedin.com"),
         (None, "https://github.com/PriyojitComputerVision", "github.com"),
-        ("<script>", "not a url", links.DIRECT),  # unknown tags are never stored
-        (None, "https://Evil.Example:99999/", "evil.example"),  # only a vetted host name is kept
+        (
+            "<script>",
+            "not a url",
+            links.DIRECT,
+        ),  # unknown tags are never stored
+        (
+            None,
+            "https://Evil.Example:99999/",
+            "evil.example",
+        ),  # only a vetted host name is kept
     ],
 )
-def test_every_download_gets_a_safe_source_label(tag, referer, expected) -> None:
+def test_every_download_gets_a_safe_source_label(
+    tag, referer, expected
+) -> None:
     assert links.download_source(tag, referer, HOST) == expected
 
 
 def test_bot_downloads_are_not_counted() -> None:
-    assert links.download_to_record("hero", None, HOST, "Googlebot/2.1") is None
-    assert links.download_to_record("hero", None, HOST, BROWSER) == "Hero button"
+    assert (
+        links.download_to_record("hero", None, HOST, "Googlebot/2.1") is None
+    )
+    assert (
+        links.download_to_record("hero", None, HOST, BROWSER) == "Hero button"
+    )
 
 
-def test_download_endpoint_counts_after_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_endpoint_counts_after_the_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     recorded: list[tuple] = []
-    monkeypatch.setattr(main_module, "record_download", lambda *args: recorded.append(args))
-    monkeypatch.setattr(main_module, "s3_delivery_available", lambda settings: True)
-    monkeypatch.setattr(main_module, "create_resume_download_url", lambda settings: "https://example.test/resume")
-    monkeypatch.setattr(main_module, "_audit_request", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        main_module, "record_download", lambda *args: recorded.append(args)
+    )
+    monkeypatch.setattr(
+        main_module, "s3_delivery_available", lambda settings: True
+    )
+    monkeypatch.setattr(
+        main_module,
+        "create_resume_download_url",
+        lambda settings: "https://example.test/resume",
+    )
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *args, **kwargs: None
+    )
     with TestClient(main_module.app) as client:
         response = client.get(
-            "/api/resume/download?from=hero", headers={"User-Agent": BROWSER}, follow_redirects=False
+            "/api/resume/download?from=hero",
+            headers={"User-Agent": BROWSER},
+            follow_redirects=False,
         )
         assert response.status_code == 307
-        client.get("/api/resume/download", headers={"User-Agent": "curl/8.4"}, follow_redirects=False)
+        client.get(
+            "/api/resume/download",
+            headers={"User-Agent": "curl/8.4"},
+            follow_redirects=False,
+        )
     assert [args[1] for args in recorded] == ["Hero button"]
 
 
@@ -95,49 +129,115 @@ def test_the_sites_own_resume_links_carry_their_source() -> None:
     html = (ROOT / "templates/index.html").read_text(encoding="utf-8")
     for tag in ("header", "hero", "chat"):
         assert f'href="/api/resume/download?from={tag}"' in html
-    assert 'href="/api/resume/download"' not in html  # every page link is tagged
-    assert "?from=viewer" in (ROOT / "templates/viewer.html").read_text(encoding="utf-8")
+    assert (
+        'href="/api/resume/download"' not in html
+    )  # every page link is tagged
+    assert "?from=viewer" in (ROOT / "templates/viewer.html").read_text(
+        encoding="utf-8"
+    )
     script = (ROOT / "static/app.js").read_text(encoding="utf-8")
     assert "`${internal}?from=answer`" in script
 
 
-# --- profile link clicks -----------------------------------------------------------------
+# --- profile link clicks
+# -----------------------------------------------------------------
 
 
 def test_clicks_count_once_per_link_place_and_day() -> None:
     session: dict = {}
-    assert links.click_to_record(session, "linkedin", "header", BROWSER, DAY) == ("linkedin", "Header")
-    assert links.click_to_record(session, "linkedin", "contact", BROWSER, DAY) is None  # website again
+    assert links.click_to_record(
+        session, "linkedin", "header", BROWSER, DAY
+    ) == ("linkedin", "Header")
+    assert (
+        links.click_to_record(session, "linkedin", "contact", BROWSER, DAY)
+        is None
+    )  # website again
     # The chatbot is counted apart from the website.
-    assert links.click_to_record(session, "linkedin", "answer", BROWSER, DAY) == ("linkedin", "Chat answer")
-    assert links.click_to_record(session, "linkedin", "chat", BROWSER, DAY) is None
-    assert links.click_to_record(session, "github", "footer", BROWSER, DAY) == ("github", "Footer")
-    assert links.click_to_record(session, "linkedin", "header", BROWSER, date(2026, 12, 13)) is not None
-    assert links.click_to_record({}, "twitter", "header", BROWSER, DAY) is None  # unknown link
-    assert links.click_to_record({}, "email", "nowhere", BROWSER, DAY) == ("email", "Elsewhere on the page")
-    assert links.click_to_record({}, "phone", "contact", "Googlebot/2.1", DAY) is None
+    assert links.click_to_record(
+        session, "linkedin", "answer", BROWSER, DAY
+    ) == ("linkedin", "Chat answer")
+    assert (
+        links.click_to_record(session, "linkedin", "chat", BROWSER, DAY)
+        is None
+    )
+    assert links.click_to_record(
+        session, "github", "footer", BROWSER, DAY
+    ) == ("github", "Footer")
+    assert (
+        links.click_to_record(
+            session, "linkedin", "header", BROWSER, date(2026, 12, 13)
+        )
+        is not None
+    )
+    assert (
+        links.click_to_record({}, "twitter", "header", BROWSER, DAY) is None
+    )  # unknown link
+    assert links.click_to_record({}, "email", "nowhere", BROWSER, DAY) == (
+        "email",
+        "Elsewhere on the page",
+    )
+    assert (
+        links.click_to_record({}, "phone", "contact", "Googlebot/2.1", DAY)
+        is None
+    )
 
 
-def test_click_endpoint_is_same_origin_and_counts_once(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_click_endpoint_is_same_origin_and_counts_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     recorded: list[tuple] = []
-    monkeypatch.setattr(main_module, "record_link_event", lambda *args: recorded.append(args))
+    monkeypatch.setattr(
+        main_module, "record_link_event", lambda *args: recorded.append(args)
+    )
     with TestClient(main_module.app) as client:
         headers = {"User-Agent": BROWSER, "Sec-Fetch-Site": "same-origin"}
-        assert client.post("/api/clicks?target=github&place=contact", headers=headers).status_code == 204
-        assert client.post("/api/clicks?target=github&place=header", headers=headers).status_code == 204
-        assert client.post("/api/clicks?target=github&place=answer", headers=headers).status_code == 204
+        assert (
+            client.post(
+                "/api/clicks?target=github&place=contact", headers=headers
+            ).status_code
+            == 204
+        )
+        assert (
+            client.post(
+                "/api/clicks?target=github&place=header", headers=headers
+            ).status_code
+            == 204
+        )
+        assert (
+            client.post(
+                "/api/clicks?target=github&place=answer", headers=headers
+            ).status_code
+            == 204
+        )
         cross = {"User-Agent": BROWSER, "Sec-Fetch-Site": "cross-site"}
-        assert client.post("/api/clicks?target=linkedin", headers=cross).status_code == 403
-    assert [args[1:3] for args in recorded] == [("github", "Contact section"), ("github", "Chat answer")]
+        assert (
+            client.post(
+                "/api/clicks?target=linkedin", headers=cross
+            ).status_code
+            == 403
+        )
+    assert [args[1:3] for args in recorded] == [
+        ("github", "Contact section"),
+        ("github", "Chat answer"),
+    ]
 
 
 def test_link_sql_passes_the_guard() -> None:
-    check_sql("INSERT INTO link_clicks (click_day, target, source) VALUES (%s, %s, %s)", "request")
     check_sql(
-        "SELECT target, count(*), count(*) FILTER (WHERE click_day = %s) FROM link_clicks GROUP BY target",
+        "INSERT INTO link_clicks (click_day, target, source) VALUES (%s, "
+        "%s, %s)",
         "request",
     )
-    check_sql("CREATE INDEX IF NOT EXISTS link_clicks_target_day_idx ON link_clicks (target, click_day)", "maintenance")
+    check_sql(
+        "SELECT target, count(*), count(*) FILTER (WHERE click_day = %s) "
+        "FROM link_clicks GROUP BY target",
+        "request",
+    )
+    check_sql(
+        "CREATE INDEX IF NOT EXISTS link_clicks_target_day_idx ON "
+        "link_clicks (target, click_day)",
+        "maintenance",
+    )
 
 
 class _Rows:
@@ -172,11 +272,20 @@ class _Connection:
         )
 
 
-def test_link_counts_split_website_and_chatbot(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_link_counts_split_website_and_chatbot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(links.psycopg, "connect", lambda url: _Connection())
     counts = links.link_counts("postgresql://example", DAY)
-    assert counts["linkedin"].total == 5 and counts["linkedin"].chatbot == 2 and counts["linkedin"].website == 3
-    assert counts["resume_pdf"].chatbot == 4 and counts["resume_pdf"].chatbot_today == 1
+    assert (
+        counts["linkedin"].total == 5
+        and counts["linkedin"].chatbot == 2
+        and counts["linkedin"].website == 3
+    )
+    assert (
+        counts["resume_pdf"].chatbot == 4
+        and counts["resume_pdf"].chatbot_today == 1
+    )
     assert counts["resume_pdf"].website_today == 1
     assert counts["github"].total == 0  # never clicked yet
 
@@ -188,59 +297,113 @@ def test_recording_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(links.psycopg, "connect", broken)
     links.record_download("postgresql://example", "Hero button", DAY)
     links.record_link_event("postgresql://example", "github", "Header", DAY)
-    links.record_link_event("", "github", "Header", DAY)  # no database configured
+    links.record_link_event(
+        "", "github", "Header", DAY
+    )  # no database configured
 
 
-def test_admin_card_shows_downloads_and_clicks_by_website_and_chatbot(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(admin_module, "visitor_counts", lambda url, day, fresh=False: VisitorCounts(9, 2))
-    counts = {target: links.LinkCounts(0, 0, []) for target in links.TARGET_LABELS}
-    counts["resume_pdf"] = links.LinkCounts(10, 2, [("Hero button", 6), ("Link in a chat answer", 4)], 4, 1)
-    counts["linkedin"] = links.LinkCounts(5, 1, [("Header", 3), ("Chat answer", 2)], 2, 0)
+def test_admin_card_shows_downloads_and_clicks_by_website_and_chatbot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        admin_module,
+        "visitor_counts",
+        lambda url, day, fresh=False: VisitorCounts(9, 2),
+    )
+    counts = {
+        target: links.LinkCounts(0, 0, []) for target in links.TARGET_LABELS
+    }
+    counts["resume_pdf"] = links.LinkCounts(
+        10, 2, [("Hero button", 6), ("Link in a chat answer", 4)], 4, 1
+    )
+    counts["linkedin"] = links.LinkCounts(
+        5, 1, [("Header", 3), ("Chat answer", 2)], 2, 0
+    )
     monkeypatch.setattr(admin_module, "link_counts", lambda url, day: counts)
     payload = admin_module.stats_payload(Settings(), _admin())
-    assert payload["downloads"]["website"] == 6 and payload["downloads"]["chatbot"] == 4
-    assert payload["clicks"]["total"] == 5 and payload["clicks"]["chatbot"] == 2
-    linkedin = next(item for item in payload["clicks"]["links"] if item["target"] == "linkedin")
-    assert linkedin == {"target": "linkedin", "label": "LinkedIn", "total": 5, "today": 1, "website": 3, "chatbot": 2}
+    assert (
+        payload["downloads"]["website"] == 6
+        and payload["downloads"]["chatbot"] == 4
+    )
+    assert (
+        payload["clicks"]["total"] == 5 and payload["clicks"]["chatbot"] == 2
+    )
+    linkedin = next(
+        item
+        for item in payload["clicks"]["links"]
+        if item["target"] == "linkedin"
+    )
+    assert linkedin == {
+        "target": "linkedin",
+        "label": "LinkedIn",
+        "total": 5,
+        "today": 1,
+        "website": 3,
+        "chatbot": 2,
+    }
     html = admin_module._stats_html(payload)
     assert "resume PDF downloads" in html and "Website 6 · Chatbot 4" in html
-    assert "clicks on profile and project links" in html and "<span>LinkedIn</span><b>Website 3 · Chatbot 2</b>" in html
+    assert (
+        "clicks on profile and project links" in html
+        and "<span>LinkedIn</span><b>Website 3 · Chatbot 2</b>" in html
+    )
     assert "<span>Hero button</span><b>6</b>" in html
 
 
-def test_admin_card_survives_a_database_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(admin_module, "visitor_counts", lambda url, day, fresh=False: VisitorCounts(9, 2))
+def test_admin_card_survives_a_database_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        admin_module,
+        "visitor_counts",
+        lambda url, day, fresh=False: VisitorCounts(9, 2),
+    )
 
     def broken(url: str, day: date) -> None:
         raise psycopg.OperationalError("down")
 
     monkeypatch.setattr(admin_module, "link_counts", broken)
-    html = admin_module._stats_html(admin_module.stats_payload(Settings(), _admin()))
-    assert "Download count unavailable" in html and "Link clicks unavailable" in html
+    html = admin_module._stats_html(
+        admin_module.stats_payload(Settings(), _admin())
+    )
+    assert (
+        "Download count unavailable" in html
+        and "Link clicks unavailable" in html
+    )
 
 
 def test_page_reports_profile_link_clicks_from_website_and_chatbot() -> None:
     script = (ROOT / "static/app.js").read_text(encoding="utf-8")
-    assert 'fetch(`/api/clicks?${query}`, { method: "POST", keepalive: true' in script
+    assert 'new URL("/api/clicks", window.location.origin)' in script
+    assert 'fetch(url, { method: "POST", keepalive: true' in script
     assert 'link.closest(".message-content") ? "answer" : "chat"' in script
-    assert '!link.closest(".footer-links")' in script  # the License link is not a profile visit
+    assert (
+        '!link.closest(".footer-links")' in script
+    )  # the License link is not a profile visit
 
 
-# --- public visitor counter ----------------------------------------------------------------
+# --- public visitor counter
+# ----------------------------------------------------------------
 
 
 def test_visitor_counter_band_and_footer_are_on_the_page() -> None:
     html = (ROOT / "templates/index.html").read_text(encoding="utf-8")
-    assert 'data-visitor-band hidden' in html and 'data-agent-figure="counter"' in html
+    assert (
+        "data-visitor-band hidden" in html
+        and 'data-agent-figure="counter"' in html
+    )
     assert html.count("data-visitor-total") == 2  # band and footer
     assert "visitors since 12 Dec 2026" in html
     styles = (ROOT / "static/styles.css").read_text(encoding="utf-8")
-    assert ".footer-visitors { order: 3; flex: 1 1 100%;" in styles  # its own row on phones
+    assert (
+        ".footer-visitors { order: 3; flex: 1 1 100%;" in styles
+    )  # its own row on phones
     script = (ROOT / "static/app.js").read_text(encoding="utf-8")
     assert "window.setTimeout(loadVisitorTally, 1500);" in script
 
 
-# --- skill notes ----------------------------------------------------------------------------
+# --- skill notes
+# ----------------------------------------------------------------------------
 
 
 NOTES = (
@@ -315,7 +478,8 @@ def test_general_lessons_stay_out_of_scope(question: str) -> None:
         "How does he secure and deploy AI agents?",
         "does he know kubernetes",
         "which clients has he worked for",
-        "does he use sandboxed agents",  # in the resume: the cited deployment answer
+        # In the resume: the cited deployment answer.
+        "does he use sandboxed agents",
     ],
 )
 def test_resume_questions_are_not_taken_by_the_notes(question: str) -> None:
@@ -324,35 +488,96 @@ def test_resume_questions_are_not_taken_by_the_notes(question: str) -> None:
 
 def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
     prompt = load_resume_system_prompt()
-    ids = {item.question: note_id for note_id, item in PROFILE_NOTE_IDS.items()}
-    assert [ids[note.question] for note in NOTES] == ["P7", "P8", "P9", "P10", "P11", "P12"]
+    ids = {
+        item.question: note_id for note_id, item in PROFILE_NOTE_IDS.items()
+    }
+    assert [ids[note.question] for note in NOTES] == [
+        "P7",
+        "P8",
+        "P9",
+        "P10",
+        "P11",
+        "P12",
+    ]
     for note in NOTES:
         assert not note.from_resume
         assert f"[{ids[note.question]}] Q: {note.question}" in prompt
-    for term in ("vLLM", "SGLang", "QLoRA", "KV cach", "A100", "MLOps", "SFT", "PPO", "RLHF",
-                 "Kafka", "Key Vault", "KMS", "IAM", "CDN", "system design", "customer satisfaction",
-                 "sandboxed code interpreters", "malicious content detection", "duplicate detection"):
+    for term in (
+        "vLLM",
+        "SGLang",
+        "QLoRA",
+        "KV cach",
+        "A100",
+        "MLOps",
+        "SFT",
+        "PPO",
+        "RLHF",
+        "Kafka",
+        "Key Vault",
+        "KMS",
+        "IAM",
+        "CDN",
+        "system design",
+        "customer satisfaction",
+        "sandboxed code interpreters",
+        "malicious content detection",
+        "duplicate detection",
+    ):
         assert term in prompt, term
-    assert "**none**" in MODEL_INTERNALS_FAQ.answer and "lora_only" in MODEL_INTERNALS_FAQ.answer
+    assert (
+        "**none**" in MODEL_INTERNALS_FAQ.answer
+        and "lora_only" in MODEL_INTERNALS_FAQ.answer
+    )
 
 
 def test_skills_are_shown_on_the_page() -> None:
     html = (ROOT / "templates/index.html").read_text(encoding="utf-8")
-    for group in ("Model internals &amp; training", "Model serving &amp; MLOps",
-                  "Cloud messaging &amp; security", "System design &amp; customers",
-                  "AI safety &amp; data quality"):
+    for group in (
+        "Model internals &amp; training",
+        "Model serving &amp; MLOps",
+        "Cloud messaging &amp; security",
+        "System design &amp; customers",
+        "AI safety &amp; data quality",
+    ):
         assert f"<h3>{group}</h3>" in html
-    for chip in ("vLLM", "SGLang", "QLoRA", "KV caching", "A100", "SFT", "PPO", "RLHF", "Kafka",
-                 "Azure Service Bus", "Pub/Sub", "Key Vault", "KMS", "IAM", "CDN", "Customer satisfaction"):
+    for chip in (
+        "vLLM",
+        "SGLang",
+        "QLoRA",
+        "KV caching",
+        "A100",
+        "SFT",
+        "PPO",
+        "RLHF",
+        "Kafka",
+        "Azure Service Bus",
+        "Pub/Sub",
+        "Key Vault",
+        "KMS",
+        "IAM",
+        "CDN",
+        "Customer satisfaction",
+    ):
         assert f"<span>{chip}</span>" in html, chip
 
 
 def test_golden_dataset_covers_the_notes() -> None:
-    from scripts.evaluate_golden import classify_behavior, load_dataset, score_item
+    from scripts.evaluate_golden import (
+        classify_behavior,
+        load_dataset,
+        score_item,
+    )
 
-    items = [item for item in load_dataset() if item.expected_behavior == "note"]
+    items = [
+        item for item in load_dataset() if item.expected_behavior == "note"
+    ]
     assert len(items) == 18  # 14, and 4 on pentest-agent
     for item in items:
         note = find_faq(item.question)
         assert note in (*NOTES, PENTEST_AGENT_FAQ), item.id
-        assert score_item(item, note.answer, [], classify_behavior(note.answer, [], False, True))["passed"], item.id
+        assert score_item(
+            item,
+            note.answer,
+            [],
+            classify_behavior(note.answer, [], False, True),
+        )["passed"], item.id

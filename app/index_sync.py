@@ -27,11 +27,11 @@ _sync_lock = threading.Lock()
 _verified_fingerprint: tuple[str, int, int, str] | None = None
 
 # How the resume is split (app.ingest). Each chunk stores CHUNKING, so the
-# admin panel can tell an index cut with other settings; it is rebuilt only when
-# a resume is uploaded (see ensure_index_current).
-# About a third of a page per chunk: a citation highlights the passage that
-# backs the claim, not half the page. app.retrieval.TOP_K (8) passages give the
-# model about as much text as five 2000-character chunks did.
+# admin panel can tell an index cut with other settings; it is rebuilt only
+# when a resume is uploaded (see ensure_index_current). About a third of a page
+# per chunk: a citation highlights the passage that backs the claim, not half
+# the page. app.retrieval.TOP_K (8) passages give the model about as much text
+# as five 2000-character chunks did.
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 200
 CHUNKING = f"{CHUNK_SIZE}/{CHUNK_OVERLAP}"
@@ -69,15 +69,17 @@ def _fingerprint(settings: Settings) -> tuple[str, int, int, str]:
 
 def read_index_status(settings: Settings) -> IndexStatus:
     with psycopg.connect(settings.database_url) as connection:
-        exists = guarded_execute(connection, 
-            "SELECT to_regclass('resume_chunks') IS NOT NULL"
+        exists = guarded_execute(
+            connection, "SELECT to_regclass('resume_chunks') IS NOT NULL"
         ).fetchone()
         rows = (
-            guarded_execute(connection, 
+            guarded_execute(
+                connection,
                 """
-                SELECT metadata->>'document_sha256', metadata->>'chunking', count(*)
+                SELECT metadata->>'document_sha256', metadata->>'chunking',
+                count(*)
                 FROM resume_chunks GROUP BY 1, 2
-                """
+                """,
             ).fetchall()
             if exists and exists[0]
             else []
@@ -86,18 +88,21 @@ def read_index_status(settings: Settings) -> IndexStatus:
         pdf_sha256=pdf_sha256(settings.resume_pdf_path),
         indexed_sha256=frozenset(digest for digest, _, _ in rows if digest),
         chunk_count=sum(count for _, _, count in rows),
-        # Chunks indexed before CHUNKING was stored have none: "" never matches.
+        # Chunks indexed before CHUNKING was stored have none: "" never
+        # matches.
         indexed_chunking=frozenset(chunking or "" for _, chunking, _ in rows),
     )
 
 
 def ensure_index_current(settings: Settings, force: bool = False) -> str:
-    """Make sure the search index has chunks. Returns "current", "reindexed", or "skipped".
+    """Make sure the search index has chunks. Returns "current", "reindexed",
+    or "skipped".
 
-    At startup (``force=False``) existing chunks are kept as they are, even when
-    they came from an earlier PDF or chunk size: the index is rebuilt only when
-    it is empty. A resume uploaded in /admin rebuilds it with ``force=True``.
-    Rebuilding embeds the whole resume, so restarts never pay for it."""
+    At startup (``force=False``) existing chunks are kept as they are, even
+    when they came from an earlier PDF or chunk size: the index is rebuilt only
+    when it is empty. A resume uploaded in /admin rebuilds it with
+    ``force=True``. Rebuilding embeds the whole resume, so restarts never pay
+    for it."""
     global _verified_fingerprint
     if not settings.auto_reindex and not force:
         return "skipped"
@@ -116,13 +121,16 @@ def ensure_index_current(settings: Settings, force: bool = False) -> str:
             if status.chunk_count > 0:
                 if not status.is_current:
                     logger.info(
-                        "Search index has %d chunks from an earlier resume PDF or chunk "
-                        "size; keeping them (upload the resume in /admin to rebuild).",
+                        "Search index has %d chunks from an earlier resume "
+                        "PDF or chunk size; keeping them (upload the resume "
+                        "in /admin to rebuild).",
                         status.chunk_count,
                     )
                 _verified_fingerprint = fingerprint
                 return "current"
-            logger.info("Search index is empty; building it from the resume PDF.")
+            logger.info(
+                "Search index is empty; building it from the resume PDF."
+            )
         else:
             logger.info("Resume uploaded; rebuilding the search index.")
         from app.ingest import ingest_resume

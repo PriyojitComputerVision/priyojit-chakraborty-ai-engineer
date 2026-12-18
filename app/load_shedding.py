@@ -18,9 +18,9 @@ import sys
 from app.settings import Settings
 
 OVERLOAD_MESSAGE = (
-    "Unfortunately, the assistant is handling more requests than this small server "
-    "can take right now. Your question was not counted. Please try again in about "
-    "{seconds} seconds, or contact Priyojit directly."
+    "Unfortunately, the assistant is handling more requests than this small "
+    "server can take right now. Your question was not counted. Please try "
+    "again in about {seconds} seconds, or contact Priyojit directly."
 )
 SHED_PATH_PREFIXES = ("/api/chat", "/api/contact", "/admin/resume")
 
@@ -47,7 +47,9 @@ def overloaded(settings: Settings) -> bool:
 
 
 def overload_message(settings: Settings) -> str:
-    return OVERLOAD_MESSAGE.format(seconds=settings.overload_retry_after_seconds)
+    return OVERLOAD_MESSAGE.format(
+        seconds=settings.overload_retry_after_seconds
+    )
 
 
 def should_shed(path: str) -> bool:

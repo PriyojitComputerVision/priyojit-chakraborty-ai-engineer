@@ -36,7 +36,9 @@ TRANSIENT_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 
 def _status_and_body(error: BaseException) -> tuple[int | None, str]:
     response = getattr(error, "response", None)
-    status = getattr(error, "status_code", None) or getattr(response, "status_code", None)
+    status = getattr(error, "status_code", None) or getattr(
+        response, "status_code", None
+    )
     try:
         body = response.text if response is not None else ""
     except (httpx.ResponseNotRead, httpx.StreamError, UnicodeDecodeError):
@@ -50,7 +52,9 @@ def is_daily_limit(error: BaseException) -> bool:
 
 
 def is_transient(error: BaseException) -> bool:
-    """Worth one more try? Never for the daily limit or for our own mistakes (4xx)."""
+    """Worth one more try? Never for the daily limit or for our own mistakes
+    (4xx).
+    """
     if is_daily_limit(error):
         return False
     if isinstance(
@@ -98,7 +102,9 @@ class ModelRetryMiddleware(AgentMiddleware):
         for attempt in retrying(self.attempts, self.max_wait):
             with attempt, _retry_phase(attempt.retry_state.attempt_number):
                 return handler(request)
-        raise AssertionError("unreachable")  # reraise=True raises the last error
+        raise AssertionError(
+            "unreachable"
+        )  # reraise=True raises the last error
 
     async def awrap_model_call(self, request: Any, handler: Any) -> Any:
         async for attempt in async_retrying(self.attempts, self.max_wait):

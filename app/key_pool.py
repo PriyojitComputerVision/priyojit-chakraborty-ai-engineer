@@ -14,16 +14,16 @@ up until 00:00 UTC.
 
 Each key also allows only so many requests a minute (20 on OpenRouter's free
 tier, OPENROUTER_KEY_REQUESTS_PER_MINUTE). The pool keeps a sliding one-minute
-window of what it sent on each key and never sends a key over it: when every key
-is at its limit, the request waits (sleeping, never failing) until the first
-slot frees, so the chat queue's workers simply slow down to what the keys allow
-instead of collecting 429s. The wait is capped (MAX_RATE_WAIT_SECONDS); past it
-the request goes anyway and OpenRouter's answer decides.
+window of what it sent on each key and never sends a key over it: when every
+key is at its limit, the request waits (sleeping, never failing) until the
+first slot frees, so the chat queue's workers simply slow down to what the keys
+allow instead of collecting 429s. The wait is capped (MAX_RATE_WAIT_SECONDS);
+past it the request goes anyway and OpenRouter's answer decides.
 
 Any 429 is retried at once on the next key (the chat model's transport and the
-embeddings both do this), so a visitor only sees an error when every key refuses:
-a per-day 429 retires the key until 00:00 UTC, a per-minute one rests it for
-RATE_LIMIT_COOLDOWN_SECONDS.
+embeddings both do this), so a visitor only sees an error when every key
+refuses: a per-day 429 retires the key until 00:00 UTC, a per-minute one rests
+it for RATE_LIMIT_COOLDOWN_SECONDS.
 """
 
 import asyncio
@@ -53,7 +53,9 @@ MAX_RATE_WAIT_SECONDS = 90.0  # longest a request waits for a free key
 
 
 def is_daily_limit_body(body: str) -> bool:
-    """OpenRouter's free-tier daily cap ("free-models-per-day"), not a per-minute limit."""
+    """OpenRouter's free-tier daily cap ("free-models-per-day"), not a
+    per-minute limit.
+    """
     return "per-day" in body
 
 
@@ -93,10 +95,14 @@ class PoolUsage:
 def fetch_key_status(key: str, timeout: float = 10.0) -> KeyStatus | None:
     """OpenRouter's own count of today's free-model requests for this key."""
     response = requests.get(
-        KEY_STATUS_URL, headers={"Authorization": f"Bearer {key}"}, timeout=timeout
+        KEY_STATUS_URL,
+        headers={"Authorization": f"Bearer {key}"},
+        timeout=timeout,
     )
     response.raise_for_status()
-    counter = (response.json().get("data") or {}).get("free_model_daily_requests")
+    counter = (response.json().get("data") or {}).get(
+        "free_model_daily_requests"
+    )
     if not isinstance(counter, dict):
         return None
     used, limit = counter.get("used"), counter.get("limit")
@@ -110,13 +116,16 @@ class KeyPool:
         self,
         keys: Sequence[str],
         per_key_limit: int,
-        fetch_status: Callable[[str], KeyStatus | None] | None = fetch_key_status,
+        fetch_status: Callable[[str], KeyStatus | None]
+        | None = fetch_key_status,
         sync_interval_seconds: float = 120.0,
         store: UsageStore | None = None,
         flush_delay_seconds: float = 3.0,
         per_minute: int | None = None,
     ) -> None:
-        self._states = [_KeyState(key=key, limit=per_key_limit) for key in keys]
+        self._states = [
+            _KeyState(key=key, limit=per_key_limit) for key in keys
+        ]
         self._per_key_limit = per_key_limit
         self._fetch_status = fetch_status
         self._sync_interval = sync_interval_seconds
@@ -131,7 +140,9 @@ class KeyPool:
         self._pending: dict[tuple[date, str], list[int]] = {}
         self._resting_until: dict[str, float] = {}  # key -> monotonic time
         self._per_minute = per_minute  # None: no per-minute limit
-        self._recent: dict[str, deque[float]] = {}  # key -> send times, last minute
+        self._recent: dict[
+            str, deque[float]
+        ] = {}  # key -> send times, last minute
 
     def __len__(self) -> int:
         return len(self._states)
@@ -160,7 +171,9 @@ class KeyPool:
                 wait = max(wait, recent[0] + RATE_WINDOW_SECONDS - now)
         return wait
 
-    def try_acquire(self, kind: str = "model", force: bool = False) -> tuple[str | None, float]:
+    def try_acquire(
+        self, kind: str = "model", force: bool = False
+    ) -> tuple[str | None, float]:
         """A key that may send now, counted, and 0.0; or None and the seconds
         until the first key frees up (every key at its per-minute limit).
 
@@ -175,14 +188,17 @@ class KeyPool:
             self._roll_over()
             now = time.monotonic()
             live = [item for item in self._states if item.remaining > 0]
-            ready = [item for item in live if self._free_in(item.key, now) == 0.0]
+            ready = [
+                item for item in live if self._free_in(item.key, now) == 0.0
+            ]
             if live and not ready and not force:
                 return None, min(self._free_in(item.key, now) for item in live)
             state = max(
                 ready or self._states,
                 key=lambda item: (
                     item.remaining > 0,
-                    self._resting_until.get(item.key, 0.0) <= now,  # not rate-limited
+                    self._resting_until.get(item.key, 0.0)
+                    <= now,  # not rate-limited
                     item.remaining,
                     -item.used,
                 ),
@@ -194,7 +210,9 @@ class KeyPool:
         self._flush_soon()
         return state.key, 0.0
 
-    def acquire(self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS) -> str:
+    def acquire(
+        self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS
+    ) -> str:
         """The best key, counted; waits (blocking) while every key is at its
         per-minute limit. For worker threads; async code uses acquire_async."""
         deadline = time.monotonic() + max_wait
@@ -205,10 +223,16 @@ class KeyPool:
                 return key
             pause = min(wait, left) + 0.05
             call_tally.record_wait(pause)
-            logger.info("Every OpenRouter key is at its per-minute limit; waiting %.1fs.", pause)
+            logger.info(
+                "Every OpenRouter key is at its per-minute limit; waiting "
+                "%.1fs.",
+                pause,
+            )
             time.sleep(pause)
 
-    async def acquire_async(self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS) -> str:
+    async def acquire_async(
+        self, kind: str = "model", max_wait: float = MAX_RATE_WAIT_SECONDS
+    ) -> str:
         deadline = time.monotonic() + max_wait
         while True:
             left = deadline - time.monotonic()
@@ -217,7 +241,11 @@ class KeyPool:
                 return key
             pause = min(wait, left) + 0.05
             call_tally.record_wait(pause)
-            logger.info("Every OpenRouter key is at its per-minute limit; waiting %.1fs.", pause)
+            logger.info(
+                "Every OpenRouter key is at its per-minute limit; waiting "
+                "%.1fs.",
+                pause,
+            )
             await asyncio.sleep(pause)
 
     def mark_exhausted(self, key: str) -> None:
@@ -229,7 +257,9 @@ class KeyPool:
                     self._note_pending(state)
         self._flush_soon()
 
-    def rest(self, key: str, seconds: float = RATE_LIMIT_COOLDOWN_SECONDS) -> None:
+    def rest(
+        self, key: str, seconds: float = RATE_LIMIT_COOLDOWN_SECONDS
+    ) -> None:
         """A per-minute 429: prefer the other keys for a while."""
         with self._lock:
             self._resting_until[key] = time.monotonic() + seconds
@@ -241,7 +271,7 @@ class KeyPool:
             self.rest(key)
 
     def mark_all_exhausted(self) -> None:
-        """OpenRouter refused every key for today: all used up until 00:00 UTC."""
+        """OpenRouter refused every key: all used up until 00:00 UTC."""
         with self._lock:
             self._roll_over()
             for state in self._states:
@@ -255,7 +285,9 @@ class KeyPool:
             return PoolUsage(
                 keys=len(self._states),
                 limit=sum(state.limit for state in self._states),
-                used=sum(min(state.used, state.limit) for state in self._states),
+                used=sum(
+                    min(state.used, state.limit) for state in self._states
+                ),
             )
 
     def sync(self, force: bool = False) -> None:
@@ -268,13 +300,18 @@ class KeyPool:
             due = [
                 state.key
                 for state in self._states
-                if force or now - state.synced_at >= self._sync_interval or not state.synced_at
+                if force
+                or now - state.synced_at >= self._sync_interval
+                or not state.synced_at
             ]
         for key in due:
             try:
                 status = self._fetch_status(key)
             except (requests.RequestException, ValueError) as error:
-                logger.warning("Could not read OpenRouter key usage: %s", type(error).__name__)
+                logger.warning(
+                    "Could not read OpenRouter key usage: %s",
+                    type(error).__name__,
+                )
                 continue
             with self._lock:
                 for state in self._states:
@@ -282,7 +319,8 @@ class KeyPool:
                         state.synced_at = time.monotonic()
                         if status is not None:
                             state.limit = status.limit
-                            # Requests in flight are counted locally first; never go down.
+                            # Requests in flight are counted locally first;
+                            # never go down.
                             state.used = max(state.used, status.used)
                             self._note_pending(state)
         self._flush_soon()
@@ -294,7 +332,9 @@ class KeyPool:
             if self._syncing:
                 return
             now = time.monotonic()
-            load_due = self._store is not None and self._loaded_day != _utc_today()
+            load_due = (
+                self._store is not None and self._loaded_day != _utc_today()
+            )
             sync_due = self._fetch_status is not None and not all(
                 state.synced_at and now - state.synced_at < self._sync_interval
                 for state in self._states
@@ -313,9 +353,12 @@ class KeyPool:
                 with self._lock:
                     self._syncing = False
 
-        threading.Thread(target=run, name="openrouter-key-sync", daemon=True).start()
+        threading.Thread(
+            target=run, name="openrouter-key-sync", daemon=True
+        ).start()
 
-    # Persistence (PostgreSQL) -------------------------------------------------
+    # Persistence (PostgreSQL)
+    # -------------------------------------------------
 
     def attach_store(self, store: UsageStore | None) -> None:
         with self._lock:
@@ -328,7 +371,9 @@ class KeyPool:
             return
         entry = self._pending.setdefault((self._day, state.key), [0, 0])
         entry[0] += delta
-        entry[1] = max(entry[1], min(state.used, state.limit) if delta == 0 else 0)
+        entry[1] = max(
+            entry[1], min(state.used, state.limit) if delta == 0 else 0
+        )
 
     def load_persisted(self) -> None:
         """Start from today's stored counts (blocking; database)."""
@@ -339,7 +384,10 @@ class KeyPool:
         try:
             stored = store.load(day)
         except psycopg.Error as error:
-            logger.warning("Could not read stored OpenRouter usage: %s", type(error).__name__)
+            logger.warning(
+                "Could not read stored OpenRouter usage: %s",
+                type(error).__name__,
+            )
             return
         with self._lock:
             self._roll_over()
@@ -361,13 +409,21 @@ class KeyPool:
         if store is None or not pending:
             return
         items = [
-            PendingUsage(day, key_digest(key), delta, floor, limits.get(key, self._per_key_limit))
+            PendingUsage(
+                day,
+                key_digest(key),
+                delta,
+                floor,
+                limits.get(key, self._per_key_limit),
+            )
             for (day, key), (delta, floor) in pending.items()
         ]
         try:
             totals = store.add(items)
         except psycopg.Error as error:
-            logger.warning("Could not store OpenRouter usage: %s", type(error).__name__)
+            logger.warning(
+                "Could not store OpenRouter usage: %s", type(error).__name__
+            )
             with self._lock:  # keep the counts for the next attempt
                 for (day, key), (delta, floor) in pending.items():
                     entry = self._pending.setdefault((day, key), [0, 0])
@@ -400,7 +456,9 @@ class KeyPool:
                 if again:
                     self._flush_soon()
 
-        threading.Thread(target=run, name="openrouter-usage-flush", daemon=True).start()
+        threading.Thread(
+            target=run, name="openrouter-usage-flush", daemon=True
+        ).start()
 
     # httpx transports for the chat model (ChatOpenAI / openai SDK) -----------
 
@@ -408,13 +466,17 @@ class KeyPool:
         self, transport: httpx.BaseTransport | None = None, **kwargs: Any
     ) -> httpx.Client:
         inner = transport or httpx.HTTPTransport()
-        return httpx.Client(transport=_RotatingTransport(self, inner), **kwargs)
+        return httpx.Client(
+            transport=_RotatingTransport(self, inner), **kwargs
+        )
 
     def http_async_client(
         self, transport: httpx.AsyncBaseTransport | None = None, **kwargs: Any
     ) -> httpx.AsyncClient:
         inner = transport or httpx.AsyncHTTPTransport()
-        return httpx.AsyncClient(transport=_AsyncRotatingTransport(self, inner), **kwargs)
+        return httpx.AsyncClient(
+            transport=_AsyncRotatingTransport(self, inner), **kwargs
+        )
 
 
 def _key_of(request: httpx.Request) -> str:
@@ -422,8 +484,9 @@ def _key_of(request: httpx.Request) -> str:
 
 
 class _RotatingTransport(httpx.BaseTransport):
-    """Each OpenRouter request gets the pool's best key; a 429 is retried at once
-    on the next key, so one rate-limited key never fails a visitor's question."""
+    """Each OpenRouter request gets the pool's best key; a 429 is retried at
+    once on the next key, so one rate-limited key never fails a visitor's
+    question."""
 
     def __init__(self, pool: KeyPool, inner: httpx.BaseTransport) -> None:
         self.pool = pool
@@ -435,7 +498,9 @@ class _RotatingTransport(httpx.BaseTransport):
         attempts = max(1, len(self.pool))
         for attempt in range(attempts):
             kind = "model" if attempt == 0 else "key_switch"
-            request.headers["Authorization"] = f"Bearer {self.pool.acquire(kind)}"
+            request.headers["Authorization"] = (
+                f"Bearer {self.pool.acquire(kind)}"
+            )
             response = self.inner.handle_request(request)
             if response.status_code != 429:
                 return response
@@ -444,7 +509,9 @@ class _RotatingTransport(httpx.BaseTransport):
             if attempt == attempts - 1:
                 return response
             response.close()
-            logger.info("OpenRouter key rate-limited (429); retrying on the next key.")
+            logger.info(
+                "OpenRouter key rate-limited (429); retrying on the next key."
+            )
         raise AssertionError("unreachable")
 
     def close(self) -> None:
@@ -456,13 +523,17 @@ class _AsyncRotatingTransport(httpx.AsyncBaseTransport):
         self.pool = pool
         self.inner = inner
 
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(
+        self, request: httpx.Request
+    ) -> httpx.Response:
         if request.url.host != OPENROUTER_HOST:
             return await self.inner.handle_async_request(request)
         attempts = max(1, len(self.pool))
         for attempt in range(attempts):
             kind = "model" if attempt == 0 else "key_switch"
-            request.headers["Authorization"] = f"Bearer {await self.pool.acquire_async(kind)}"
+            request.headers["Authorization"] = (
+                f"Bearer {await self.pool.acquire_async(kind)}"
+            )
             response = await self.inner.handle_async_request(request)
             if response.status_code != 429:
                 return response
@@ -471,7 +542,9 @@ class _AsyncRotatingTransport(httpx.AsyncBaseTransport):
             if attempt == attempts - 1:
                 return response
             await response.aclose()
-            logger.info("OpenRouter key rate-limited (429); retrying on the next key.")
+            logger.info(
+                "OpenRouter key rate-limited (429); retrying on the next key."
+            )
         raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
@@ -510,7 +583,10 @@ def mark_all_pools_exhausted() -> None:
 
 
 def get_key_pool(
-    keys: Sequence[str], per_key_limit: int, sync: bool = True, per_minute: int | None = None
+    keys: Sequence[str],
+    per_key_limit: int,
+    sync: bool = True,
+    per_minute: int | None = None,
 ) -> KeyPool:
     """One shared pool per key set, so every request path counts against it."""
     identity = (tuple(keys), per_key_limit, sync, per_minute)

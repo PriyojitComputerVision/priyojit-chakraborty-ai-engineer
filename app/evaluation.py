@@ -30,13 +30,21 @@ def ranking_metrics(
     top_pages = ranked_pages[:k]
     relevant_found = sum(page in relevant_pages for page in top_pages)
     first_relevant_rank = next(
-        (rank for rank, page in enumerate(top_pages, start=1) if page in relevant_pages),
+        (
+            rank
+            for rank, page in enumerate(top_pages, start=1)
+            if page in relevant_pages
+        ),
         None,
     )
     return {
         "precision_at_k": relevant_found / k,
-        "recall_at_k": relevant_found / len(relevant_pages) if relevant_pages else 0.0,
-        "reciprocal_rank": 1 / first_relevant_rank if first_relevant_rank else 0.0,
+        "recall_at_k": relevant_found / len(relevant_pages)
+        if relevant_pages
+        else 0.0,
+        "reciprocal_rank": 1 / first_relevant_rank
+        if first_relevant_rank
+        else 0.0,
     }
 
 
@@ -59,9 +67,10 @@ def retrieval_metrics_at_k(
 
     A retrieved chunk is relevant when its page is a labelled relevant page.
 
-    * Precision@K = relevant chunks in the top K / chunks returned in the top K.
-      The denominator is min(K, returned) because the resume index can hold fewer
-      than K chunks; dividing by K would cap precision below 1 for a perfect run.
+    * Precision@K = relevant chunks in the top K / chunks returned in the top
+      K. The denominator is min(K, returned) because the resume index can hold
+      fewer than K chunks; dividing by K would cap precision below 1 for a
+      perfect run.
     * Recall@K = labelled relevant pages covered by the top K / labelled pages.
     * Reciprocal rank = 1 / rank of the first relevant chunk (0 if none); its
       mean over queries is MRR.
@@ -73,7 +82,12 @@ def retrieval_metrics_at_k(
     pages = [_page_of(result) for result in results[:k]]
     relevant_flags = [page in relevant_pages for page in pages]
     first_rank = next(
-        (rank for rank, relevant in enumerate(relevant_flags, start=1) if relevant), None
+        (
+            rank
+            for rank, relevant in enumerate(relevant_flags, start=1)
+            if relevant
+        ),
+        None,
     )
     covered = {page for page in pages if page in relevant_pages}
     return {

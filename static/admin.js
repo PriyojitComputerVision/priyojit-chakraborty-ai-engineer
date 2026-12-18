@@ -458,3 +458,15 @@ document.addEventListener("submit", (event) => {
   const question = form instanceof HTMLFormElement ? form.dataset.confirm : undefined;
   if (question && !window.confirm(question)) event.preventDefault();
 });
+
+// Resume upload: the browser refuses a file over the size the server accepts
+// (data-max-bytes), before sending it. The server checks type and size again.
+document.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.type !== "file" || !input.dataset.maxBytes) return;
+  const limit = Number(input.dataset.maxBytes);
+  const file = input.files && input.files[0];
+  const tooBig = Boolean(file && limit > 0 && file.size > limit);
+  input.setCustomValidity(tooBig ? `This file is over ${(limit / 1048576).toFixed(1)} MB. Choose a smaller PDF.` : "");
+  if (tooBig) input.reportValidity();
+});

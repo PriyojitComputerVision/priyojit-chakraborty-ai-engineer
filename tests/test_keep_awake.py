@@ -8,16 +8,27 @@ from app.crawl_protection import should_block
 from app.settings import Settings
 
 
-def test_the_ping_url_comes_from_render(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_ping_url_comes_from_render(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://example.onrender.com/")
-    assert keep_awake_module.keep_awake_url() == "https://example.onrender.com/api/health"
+    assert (
+        keep_awake_module.keep_awake_url()
+        == "https://example.onrender.com/api/health"
+    )
     monkeypatch.delenv("RENDER_EXTERNAL_URL")
-    assert keep_awake_module.keep_awake_url() == ""  # local runs and tests: off
+    assert (
+        keep_awake_module.keep_awake_url() == ""
+    )  # local runs and tests: off
     monkeypatch.setenv("RENDER_EXTERNAL_URL", "http://127.0.0.1:8000")
-    assert keep_awake_module.keep_awake_url() == ""  # only the public https URL
+    assert (
+        keep_awake_module.keep_awake_url() == ""
+    )  # only the public https URL
 
 
-def test_keep_awake_is_off_without_a_url_or_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_keep_awake_is_off_without_a_url_or_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
     assert keep_awake_module.start_keep_awake(True, 600) is None
     monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://example.onrender.com")
@@ -30,7 +41,9 @@ def test_keep_awake_is_off_without_a_url_or_when_disabled(monkeypatch: pytest.Mo
         Settings(keep_awake_interval_seconds=900)
 
 
-def test_the_loop_pings_health_on_schedule_and_survives_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_loop_pings_health_on_schedule_and_survives_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen: list[tuple[str, str]] = []
     answers = iter([500, 200])
 
@@ -42,7 +55,9 @@ def test_the_loop_pings_health_on_schedule_and_survives_failures(monkeypatch: py
     monkeypatch.setattr(
         keep_awake_module.httpx,
         "AsyncClient",
-        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+        lambda **kwargs: real_client(
+            transport=httpx.MockTransport(handler), **kwargs
+        ),
     )
     sleeps: list[float] = []
     real_sleep = asyncio.sleep
@@ -58,6 +73,8 @@ def test_the_loop_pings_health_on_schedule_and_survives_failures(monkeypatch: py
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(keep_awake_module.keep_awake(url, 600))
     assert sleeps[:3] == [600, 600, 600]
-    assert seen == [(url, "keep-awake (self)")] * 3  # a failed ping doesn't stop it
+    assert (
+        seen == [(url, "keep-awake (self)")] * 3
+    )  # a failed ping doesn't stop it
     # The crawler filter lets the ping through.
     assert not should_block("/api/health", keep_awake_module.USER_AGENT)

@@ -41,29 +41,31 @@ class ResumeAgentContext(BaseModel):
 
 
 class ResumeSearchInput(BaseModel):
-    # "ignore", not "forbid": LangChain validates the injected `runtime` argument
-    # against this schema too, and "forbid" rejected it, so every search failed.
-    # Unknown fields from the model are still dropped.
+    # "ignore", not "forbid": LangChain validates the injected `runtime`
+    # argument against this schema too, and "forbid" rejected it, so every
+    # search failed. Unknown fields from the model are still dropped.
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     query: str = Field(
         min_length=2,
         max_length=500,
         description=(
-            "The visitor's question rewritten as a clear, standalone search query about "
-            "Priyojit: spelling fixed, 'you/your' changed to 'Priyojit/Priyojit's', and "
-            "references such as 'that project' replaced with what they mean. "
-            "For a multi-part message, the first rewritten question."
+            "The visitor's question rewritten as a clear, standalone search "
+            "query about Priyojit: spelling fixed, 'you/your' changed to "
+            "'Priyojit/Priyojit's', and references such as 'that project' "
+            "replaced with what they mean. For a multi-part message, the "
+            "first rewritten question."
         ),
     )
     queries: list[str] = Field(
         default_factory=list,
         max_length=4,
         description=(
-            "Only when the message holds several questions: every question, each "
-            "rewritten to stand alone, in the order asked (at most four). For example "
-            "['What are Priyojit's core skills?', 'Which projects has Priyojit built "
-            "with his core skills?']. Leave empty for a single question."
+            "Only when the message holds several questions: every question, "
+            "each rewritten to stand alone, in the order asked (at most "
+            "four). For example ['What are Priyojit's core skills?', 'Which "
+            "projects has Priyojit built with his core skills?']. Leave "
+            "empty for a single question."
         ),
     )
 
@@ -73,23 +75,31 @@ def load_resume_system_prompt() -> str:
     try:
         prompt = prompt_path.read_text(encoding="utf-8").strip()
     except OSError as error:
-        raise RuntimeError(f"Unable to load resume-agent prompt: {prompt_path}") from error
+        raise RuntimeError(
+            f"Unable to load resume-agent prompt: {prompt_path}"
+        ) from error
     if not prompt:
         raise ValueError(f"Resume-agent prompt is empty: {prompt_path}")
     # The stored FAQ answers (app/faq.py) are appended so the agent answers
-    # matching questions directly from them; app/faq.py stays the single source.
+    # matching questions directly from them; app/faq.py stays the single
+    # source.
     return f"{prompt}\n\n{faq_prompt_section()}"
 
 
 def load_summary_prompt() -> str:
-    """The resume-only prompt for summarising long conversations ({messages})."""
+    """Resume-only prompt for summarising long chats ({messages})."""
     prompt_path = PROJECT_ROOT / "prompts" / "conversation_summary.md"
     try:
         prompt = prompt_path.read_text(encoding="utf-8").strip()
     except OSError as error:
-        raise RuntimeError(f"Unable to load the summary prompt: {prompt_path}") from error
+        raise RuntimeError(
+            f"Unable to load the summary prompt: {prompt_path}"
+        ) from error
     if "{messages}" not in prompt:
-        raise ValueError(f"The summary prompt needs a {{messages}} placeholder: {prompt_path}")
+        raise ValueError(
+            f"The summary prompt needs a {{messages}} placeholder: "
+            f"{prompt_path}"
+        )
     return prompt
 
 
@@ -106,7 +116,8 @@ class TrackedSummarization(SummarizationMiddleware):
             return await super().abefore_model(state, runtime)
 
 
-SEARCH_TOOL_DESCRIPTION = """Search Priyojit's public resume and return the passages that can answer the question.
+SEARCH_TOOL_DESCRIPTION = """Search Priyojit's public resume and return the \
+passages that can answer the question.
 
 Call this exactly once per visitor message, before answering. Results come
 back as numbered passages, each labelled `[S#] [Resume page N]`; cite those
@@ -143,7 +154,9 @@ def build_resume_agent(
     retriever: HybridRetriever,
     checkpointer: InMemorySaver | None = None,
 ) -> Any:
-    def wanted_queries(query: str, queries: list[str] | None, context: ResumeAgentContext) -> list[str]:
+    def wanted_queries(
+        query: str, queries: list[str] | None, context: ResumeAgentContext
+    ) -> list[str]:
         # RBAC/ABAC at the tool boundary: the model can only use tools the
         # calling principal is granted, regardless of what it asks for.
         authorize(
@@ -157,7 +170,11 @@ def build_resume_agent(
         return list(dict.fromkeys([query, *wanted]))[:5]
 
     def run_search(wanted: list[str]) -> list[dict[str, Any]]:
-        return retriever.search(wanted[0]) if len(wanted) == 1 else retriever.search_many(wanted)
+        return (
+            retriever.search(wanted[0])
+            if len(wanted) == 1
+            else retriever.search_many(wanted)
+        )
 
     def search_failed(error: Exception) -> Exception:
         if is_daily_limit(error):
@@ -215,9 +232,10 @@ def build_resume_agent(
         max_retries=settings.openrouter_max_retries,
         timeout=settings.openrouter_timeout_seconds,
         # Passing `reasoning=` to ChatOpenAI silently switches it to the OpenAI
-        # Responses API, which OpenRouter only supports in beta and which returns
-        # reasoning blocks with provider-temporary ids. Chat Completions plus
-        # OpenRouter's own `reasoning` body field is the stable path.
+        # Responses API, which OpenRouter only supports in beta and which
+        # returns reasoning blocks with provider-temporary ids. Chat
+        # Completions plus OpenRouter's own `reasoning` body field is the
+        # stable path.
         use_responses_api=False,
         extra_body={
             "reasoning": {
@@ -227,7 +245,9 @@ def build_resume_agent(
             "provider": {
                 "only": [
                     provider.strip()
-                    for provider in settings.openrouter_provider_only.split(",")
+                    for provider in settings.openrouter_provider_only.split(
+                        ","
+                    )
                     if provider.strip()
                 ],
                 "allow_fallbacks": settings.openrouter_allow_fallbacks,
@@ -237,7 +257,10 @@ def build_resume_agent(
     middleware = [
         TrackedSummarization(
             model=model,
-            trigger=("tokens", 20_000),  # summarise older turns past 20k tokens
+            trigger=(
+                "tokens",
+                20_000,
+            ),  # summarise older turns past 20k tokens
             keep=("messages", 10),
             # Resume discussion only; greetings, off-topic turns, refusals and
             # injection attempts are left out of the summary.
@@ -253,19 +276,21 @@ def build_resume_agent(
             apply_to_output=True,
             apply_to_tool_results=True,
         ),
-        # "error" raised ToolCallLimitExceededError / ModelCallLimitExceededError,
-        # which the API did not catch: a model that emitted two parallel searches,
-        # or searched again before answering, turned the whole turn into a 500.
-        # "continue" returns a blocked-call message to the model so it answers from
-        # the first search; the model budget leaves room for that recovery call.
+        # "error" raised ToolCallLimitExceededError /
+        # ModelCallLimitExceededError, which the API did not catch: a model
+        # that emitted two parallel searches, or searched again before
+        # answering, turned the whole turn into a 500. "continue" returns a
+        # blocked-call message to the model so it answers from the first
+        # search; the model budget leaves room for that recovery call.
         ToolCallLimitMiddleware(
             tool_name="search_resume",
             run_limit=1,
             exit_behavior="continue",
         ),
         ModelCallLimitMiddleware(run_limit=3, exit_behavior="end"),
-        # Model level: a transient failure (connection, 5xx, every key rate-limited
-        # for a moment) gets another try; the daily limit never does.
+        # Model level: a transient failure (connection, 5xx, every key
+        # rate-limited for a moment) gets another try; the daily limit never
+        # does.
         ModelRetryMiddleware(attempts=settings.model_retry_attempts),
     ]
     return create_agent(

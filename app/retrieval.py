@@ -16,8 +16,9 @@ RRF_K = 60
 # 2000-character chunks did, while each citation points at a smaller passage.
 TOP_K = 8
 
-# Exact-repeat answers (normalised question -> (answer, sources)) served without
-# an embedding, database, or model call. Cleared whenever the index is rebuilt.
+# Exact-repeat answers (normalised question -> (answer, sources)) served
+# without an embedding, database, or model call. Cleared whenever the index is
+# rebuilt.
 ANSWER_CACHE: TTLCache[tuple[str, list[dict[str, Any]]]] = TTLCache(
     ttl_seconds=3_600, max_entries=512
 )
@@ -35,7 +36,10 @@ def reciprocal_rank_fusion(
             scores[identifier] = scores.get(identifier, 0.0) + 1.0 / (
                 rank_constant + rank
             )
-            documents[identifier] = {**documents.get(identifier, {}), **document}
+            documents[identifier] = {
+                **documents.get(identifier, {}),
+                **document,
+            }
     return [
         {**documents[identifier], "score": score}
         for identifier, score in sorted(
@@ -65,13 +69,23 @@ class HybridRetriever:
         limit: int = TOP_K,
         query_vector: list[float] | None = None,
     ) -> list[dict[str, Any]]:
-        vector_results, keyword_results = self._ranked_lists(query, limit, query_vector)
-        return reciprocal_rank_fusion([vector_results, keyword_results])[:limit]
+        vector_results, keyword_results = self._ranked_lists(
+            query, limit, query_vector
+        )
+        return reciprocal_rank_fusion([vector_results, keyword_results])[
+            :limit
+        ]
 
-    def search_many(self, queries: Sequence[str], limit: int = TOP_K) -> list[dict[str, Any]]:
+    def search_many(
+        self, queries: Sequence[str], limit: int = TOP_K
+    ) -> list[dict[str, Any]]:
         """Search several sub-questions and fuse the rankings, so passages for
         every part of a multi-part question come back in one result list."""
-        unique = list(dict.fromkeys(" ".join(query.split()) for query in queries if query.strip()))
+        unique = list(
+            dict.fromkeys(
+                " ".join(query.split()) for query in queries if query.strip()
+            )
+        )
         if len(unique) <= 1:
             return self.search(unique[0] if unique else "", limit)
         embed_many = getattr(self.embeddings, "embed_queries", None)
@@ -83,7 +97,8 @@ class HybridRetriever:
         ranked: list[list[dict[str, Any]]] = []
         for query, vector in zip(unique, vectors, strict=True):
             ranked.extend(self._ranked_lists(query, limit, vector))
-        # A little more room than one question gets, so each part keeps its evidence.
+        # A little more room than one question gets, so each part keeps its
+        # evidence.
         return reciprocal_rank_fusion(ranked)[: limit + len(unique) - 1]
 
     def vector_search(
@@ -92,7 +107,9 @@ class HybridRetriever:
         limit: int = 5,
         query_vector: list[float] | None = None,
     ) -> list[dict[str, Any]]:
-        """Raw pgvector (cosine) ranking, before keyword fusion - for evaluation."""
+        """Raw pgvector (cosine) ranking, before keyword fusion - for
+        evaluation.
+        """
         return self._ranked_lists(query, limit, query_vector)[0]
 
     def _ranked_lists(
@@ -103,7 +120,8 @@ class HybridRetriever:
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         vector = Vector(query_vector or self.embeddings.embed_query(query))
         with connect(self.settings.database_url) as connection:
-            vector_rows = guarded_execute(connection,
+            vector_rows = guarded_execute(
+                connection,
                 """
                 SELECT id, content, metadata,
                     1 - (embedding::halfvec(2048) <=> %s::halfvec(2048))
@@ -114,19 +132,24 @@ class HybridRetriever:
                 """,
                 (vector, vector, limit),
             ).fetchall()
-            keyword_rows = guarded_execute(connection, 
+            keyword_rows = guarded_execute(
+                connection,
                 """
                 SELECT id, content, metadata,
-                    ts_rank_cd(search_vector, websearch_to_tsquery('english', %s)) AS keyword_score
+                    ts_rank_cd(search_vector, websearch_to_tsquery('english',
+                    %s)) AS keyword_score
                 FROM resume_chunks
                 WHERE search_vector @@ websearch_to_tsquery('english', %s)
-                ORDER BY ts_rank_cd(search_vector, websearch_to_tsquery('english', %s)) DESC
+                ORDER BY ts_rank_cd(search_vector,
+                websearch_to_tsquery('english', %s)) DESC
                 LIMIT %s
                 """,
                 (query, query, query, limit),
             ).fetchall()
 
-        vector_results = [_row_to_document(row, "similarity") for row in vector_rows]
+        vector_results = [
+            _row_to_document(row, "similarity") for row in vector_rows
+        ]
         keyword_results = [
             _row_to_document(row, "keyword_score") for row in keyword_rows
         ]
@@ -136,14 +159,18 @@ class HybridRetriever:
         return bool(results) and (
             max(float(result.get("similarity", 0.0)) for result in results)
             >= self.settings.resume_relevance_threshold
-            or any(float(result.get("keyword_score", 0.0)) > 0 for result in results)
+            or any(
+                float(result.get("keyword_score", 0.0)) > 0
+                for result in results
+            )
         )
 
 
 # Answers are cached under a versioned scope. Bump the version whenever the
-# rules that shape answers change (redaction, prompt, citations): answers cached
-# under the old rules are then never served, and expire on their own (72 h).
-# v2: contact details are no longer redacted; v1 answers said [REDACTED_EMAIL].
+# rules that shape answers change (redaction, prompt, citations): answers
+# cached under the old rules are then never served, and expire on their own (72
+# h). v2: contact details are no longer redacted; v1 answers said
+# [REDACTED_EMAIL].
 ANSWER_CACHE_SCOPE = "resume_public:v2"
 
 
@@ -156,7 +183,8 @@ class SemanticAnswerCache:
     ) -> tuple[str, list[dict[str, Any]]] | None:
         vector = Vector(query_vector)
         with connect(self.settings.database_url) as connection:
-            result = guarded_execute(connection, 
+            result = guarded_execute(
+                connection,
                 """
                 SELECT answer, sources,
                     1 - (embedding::halfvec(2048) <=> %s::halfvec(2048))
@@ -172,7 +200,8 @@ class SemanticAnswerCache:
             return None
         answer, sources, similarity = result
         if semantic_cache_hit(
-            float(similarity), self.settings.semantic_cache_similarity_threshold
+            float(similarity),
+            self.settings.semantic_cache_similarity_threshold,
         ):
             return str(answer), sources
         return None
@@ -188,11 +217,16 @@ class SemanticAnswerCache:
         normalized_question = " ".join(question.casefold().split())
         vector = Vector(query_vector)
         with connect(self.settings.database_url) as connection:
-            guarded_execute(connection, "DELETE FROM semantic_cache WHERE expires_at <= now()")
-            guarded_execute(connection, 
+            guarded_execute(
+                connection,
+                "DELETE FROM semantic_cache WHERE expires_at <= now()",
+            )
+            guarded_execute(
+                connection,
                 """
                 INSERT INTO semantic_cache
-                    (scope, question_key, question, answer, sources, embedding, expires_at)
+                    (scope, question_key, question, answer, sources,
+                    embedding, expires_at)
                 VALUES
                     (%s, %s, %s, %s, %s, %s,
                      now() + (%s * interval '1 hour'))

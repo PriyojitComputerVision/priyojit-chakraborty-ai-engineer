@@ -1,5 +1,5 @@
-"""FIFO queue with a dead-letter queue, retries (tenacity), error replies and the
-per-answer LLM request tally."""
+"""FIFO queue with a dead-letter queue, retries (tenacity), error replies and
+the per-answer LLM request tally."""
 
 import asyncio
 import time
@@ -17,7 +17,8 @@ from app.message_queue import DeadLetter, MessageBroker, QueueFullError
 from app.resilience import ModelRetryMiddleware, is_daily_limit, is_transient
 from app.usage import reset_provider_exhausted
 
-# --- FIFO queue and dead letters ---------------------------------------------------
+# --- FIFO queue and dead letters
+# ---------------------------------------------------
 
 
 def test_queue_is_first_in_first_out_across_sessions() -> None:
@@ -28,8 +29,16 @@ def test_queue_is_first_in_first_out_across_sessions() -> None:
             started.append(record.value)
             await asyncio.sleep(0.01)
 
-        broker = MessageBroker("t", handler, partitions=1, max_queued_per_partition=20)
-        for value, key in [("a1", "a"), ("b1", "b"), ("c1", "c"), ("a2", "a"), ("b2", "b")]:
+        broker = MessageBroker(
+            "t", handler, partitions=1, max_queued_per_partition=20
+        )
+        for value, key in [
+            ("a1", "a"),
+            ("b1", "b"),
+            ("c1", "c"),
+            ("a2", "a"),
+            ("b2", "b"),
+        ]:
             await broker.produce(key, value)
         await asyncio.sleep(0.2)
         return started
@@ -37,7 +46,7 @@ def test_queue_is_first_in_first_out_across_sessions() -> None:
     assert asyncio.run(scenario()) == ["a1", "b1", "c1", "a2", "b2"]
 
 
-def test_parallel_consumers_start_in_order_and_keep_each_session_in_order() -> None:
+def test_parallel_consumers_keep_each_session_in_order() -> None:
     async def scenario() -> tuple[list[str], list[str]]:
         started: list[str] = []
         finished: list[str] = []
@@ -47,7 +56,9 @@ def test_parallel_consumers_start_in_order_and_keep_each_session_in_order() -> N
             await asyncio.sleep(0.03 if record.value == "a1" else 0.005)
             finished.append(record.value)
 
-        broker = MessageBroker("t", handler, partitions=3, max_queued_per_partition=20)
+        broker = MessageBroker(
+            "t", handler, partitions=3, max_queued_per_partition=20
+        )
         positions = []
         for value, key in [("a1", "a"), ("b1", "b"), ("a2", "a"), ("c1", "c")]:
             _record, ahead = await broker.produce(key, value)
@@ -67,7 +78,9 @@ def test_a_full_queue_rejects_new_records() -> None:
         async def handler(record) -> None:
             await asyncio.sleep(1)
 
-        broker = MessageBroker("t", handler, partitions=1, max_queued_per_partition=1)
+        broker = MessageBroker(
+            "t", handler, partitions=1, max_queued_per_partition=1
+        )
         await broker.produce("k", "x")
         await asyncio.sleep(0)  # the consumer takes x
         await broker.produce("k", "y")
@@ -94,7 +107,11 @@ def test_failing_records_are_retried_then_dead_lettered() -> None:
             letters.append(letter)
 
         broker = MessageBroker(
-            "t", handler, partitions=1, max_attempts=2, retry_delay_seconds=0,
+            "t",
+            handler,
+            partitions=1,
+            max_attempts=2,
+            retry_delay_seconds=0,
             on_dead_letter=on_dead_letter,
         )
         await broker.produce("secret-session", "secret question")
@@ -103,9 +120,10 @@ def test_failing_records_are_retried_then_dead_lettered() -> None:
 
     attempts, letters, stats = asyncio.run(scenario())
     assert attempts == 2
-    assert [(letter.reason, letter.error_type, letter.attempts) for letter in letters] == [
-        ("failed", "ValueError", 2)
-    ]
+    assert [
+        (letter.reason, letter.error_type, letter.attempts)
+        for letter in letters
+    ] == [("failed", "ValueError", 2)]
     assert stats["dead_letter"]["total"] == 1
     assert stats["dead_letter"]["topic"] == "t.dlq"
     shown = str(stats)
@@ -121,7 +139,9 @@ def test_a_record_that_succeeds_on_retry_is_not_dead_lettered() -> None:
             if len(calls) == 1:
                 raise RuntimeError("flaky")
 
-        broker = MessageBroker("t", handler, partitions=1, max_attempts=2, retry_delay_seconds=0)
+        broker = MessageBroker(
+            "t", handler, partitions=1, max_attempts=2, retry_delay_seconds=0
+        )
         await broker.produce("k", "x")
         await asyncio.sleep(0.05)
         return calls, broker.dead_letter_total
@@ -141,7 +161,11 @@ def test_records_that_waited_too_long_are_dead_lettered_unprocessed() -> None:
             reasons.append(letter.reason)
 
         broker = MessageBroker(
-            "t", handler, partitions=1, max_age_seconds=60, on_dead_letter=on_dead_letter
+            "t",
+            handler,
+            partitions=1,
+            max_age_seconds=60,
+            on_dead_letter=on_dead_letter,
         )
         record, _ = await broker.produce("k", "old")
         record.timestamp = time.time() - 120  # waited two minutes
@@ -151,9 +175,15 @@ def test_records_that_waited_too_long_are_dead_lettered_unprocessed() -> None:
     assert asyncio.run(scenario()) == ([], ["expired"])
 
 
-def test_dead_lettered_chat_replies_with_the_agent_down_message(monkeypatch) -> None:
+def test_dead_lettered_chat_replies_with_the_agent_down_message(
+    monkeypatch,
+) -> None:
     released: list[str] = []
-    monkeypatch.setattr(main_module, "_release_session_call", lambda _s, sid: released.append(sid))
+    monkeypatch.setattr(
+        main_module,
+        "_release_session_call",
+        lambda _s, sid: released.append(sid),
+    )
 
     class Connection:
         def __init__(self) -> None:
@@ -171,7 +201,9 @@ def test_dead_lettered_chat_replies_with_the_agent_down_message(monkeypatch) -> 
     record = main_module.Record("chat.requests", 0, 0, "s1", job)
 
     async def scenario() -> dict:
-        await main_module._dead_letter_chat(DeadLetter(record, "failed", "ValueError", 2))
+        await main_module._dead_letter_chat(
+            DeadLetter(record, "failed", "ValueError", 2)
+        )
         return await job.reply.get()
 
     event = asyncio.run(scenario())
@@ -180,27 +212,51 @@ def test_dead_lettered_chat_replies_with_the_agent_down_message(monkeypatch) -> 
     assert event["calls_remaining"] == 5 and released == ["s1"]
 
 
-# --- error replies ------------------------------------------------------------------
+# --- error replies
+# ------------------------------------------------------------------
 
 
 def _daily_429() -> openai.RateLimitError:
-    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
-    response = httpx.Response(429, request=request, text="Rate limit exceeded: free-models-per-day")
-    return openai.RateLimitError("Rate limit exceeded: free-models-per-day", response=response, body=None)
+    request = httpx.Request(
+        "POST", "https://openrouter.ai/api/v1/chat/completions"
+    )
+    response = httpx.Response(
+        429, request=request, text="Rate limit exceeded: free-models-per-day"
+    )
+    return openai.RateLimitError(
+        "Rate limit exceeded: free-models-per-day",
+        response=response,
+        body=None,
+    )
 
 
 def _minute_429() -> openai.RateLimitError:
-    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
-    response = httpx.Response(429, request=request, text="Rate limit exceeded: try again later")
-    return openai.RateLimitError("Rate limit exceeded", response=response, body=None)
+    request = httpx.Request(
+        "POST", "https://openrouter.ai/api/v1/chat/completions"
+    )
+    response = httpx.Response(
+        429, request=request, text="Rate limit exceeded: try again later"
+    )
+    return openai.RateLimitError(
+        "Rate limit exceeded", response=response, body=None
+    )
 
 
 def test_service_errors_map_to_human_messages_and_codes(monkeypatch) -> None:
     pool = KeyPool(["k1"], 50, fetch_status=None)
     monkeypatch.setattr(main_module, "key_pool", lambda _settings: pool)
-    assert main_module._service_error(_daily_429()) == (main_module.MODEL_BUSY_MESSAGE, "model_busy")
-    assert main_module._service_error(ResumeSearchUnavailable("x"))[1] == "tool_error"
-    assert main_module._service_error(httpx.ConnectError("down"))[1] == "service_error"
+    assert main_module._service_error(_daily_429()) == (
+        main_module.MODEL_BUSY_MESSAGE,
+        "model_busy",
+    )
+    assert (
+        main_module._service_error(ResumeSearchUnavailable("x"))[1]
+        == "tool_error"
+    )
+    assert (
+        main_module._service_error(httpx.ConnectError("down"))[1]
+        == "service_error"
+    )
     assert main_module._service_error(KeyError("bug"))[1] == "agent_error"
     pool.mark_all_exhausted()
     message, code = main_module._service_error(_daily_429())
@@ -217,17 +273,33 @@ def client():
 @pytest.mark.parametrize(
     ("error", "status", "code", "message"),
     [
-        (ResumeSearchUnavailable("db down"), 503, "tool_error", "TOOL_ERROR_MESSAGE"),
+        (
+            ResumeSearchUnavailable("db down"),
+            503,
+            "tool_error",
+            "TOOL_ERROR_MESSAGE",
+        ),
         (KeyError("bug"), 503, "agent_error", "AGENT_ERROR_MESSAGE"),
-        (httpx.ConnectError("down"), 503, "service_error", "SERVICE_ERROR_MESSAGE"),
+        (
+            httpx.ConnectError("down"),
+            503,
+            "service_error",
+            "SERVICE_ERROR_MESSAGE",
+        ),
     ],
 )
 def test_rest_chat_failures_are_free_and_human(
     client: TestClient, monkeypatch, error, status, code, message
 ) -> None:
-    monkeypatch.setattr(main_module, "record_audit_event", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        main_module, "record_audit_event", lambda *_a, **_k: None
+    )
     settings = main_module.Settings(openrouter_api_key_1="test-key-1")
-    monkeypatch.setitem(main_module.app.dependency_overrides, main_module.get_settings, lambda: settings)
+    monkeypatch.setitem(
+        main_module.app.dependency_overrides,
+        main_module.get_settings,
+        lambda: settings,
+    )
 
     class FakeEmbeddings:
         def embed_query(self, _query: str) -> list[float]:
@@ -238,7 +310,9 @@ def test_rest_chat_failures_are_free_and_human(
             pass
 
         def search(self, _query, query_vector=None):
-            return [{"content": "Relevant resume passage", "metadata": {"page": 1}}]
+            return [
+                {"content": "Relevant resume passage", "metadata": {"page": 1}}
+            ]
 
         def is_resume_related(self, _results: object) -> bool:
             return True
@@ -256,23 +330,35 @@ def test_rest_chat_failures_are_free_and_human(
     def broken(*_args, **_kwargs):
         raise error
 
-    monkeypatch.setattr(main_module, "OpenRouterEmbeddings", lambda **_kwargs: FakeEmbeddings())
+    monkeypatch.setattr(
+        main_module, "OpenRouterEmbeddings", lambda **_kwargs: FakeEmbeddings()
+    )
     monkeypatch.setattr(main_module, "HybridRetriever", FakeRetriever)
     monkeypatch.setattr(main_module, "SemanticAnswerCache", FakeCache)
-    monkeypatch.setattr(main_module, "model_budget_available", lambda *_args: True)
-    monkeypatch.setattr(main_module, "_get_resume_agent", lambda *_args: object())
+    monkeypatch.setattr(
+        main_module, "model_budget_available", lambda *_args: True
+    )
+    monkeypatch.setattr(
+        main_module, "_get_resume_agent", lambda *_args: object()
+    )
     monkeypatch.setattr(main_module, "_agent_answer", broken)
     before = client.get("/api/session").json()
-    response = client.post("/api/chat", json={"question": "Which databases has he used in projects?"})
+    response = client.post(
+        "/api/chat",
+        json={"question": "Which databases has he used in projects?"},
+    )
     assert response.status_code == status
     assert response.headers["x-error-code"] == code
-    assert response.headers["retry-after"] == str(main_module.ERROR_RETRY_SECONDS[code])
+    assert response.headers["retry-after"] == str(
+        main_module.ERROR_RETRY_SECONDS[code]
+    )
     assert response.json()["detail"] == getattr(main_module, message)
     after = client.get("/api/session").json()
     assert after["used"] == before["used"]  # the failed question is free
 
 
-# --- tenacity -----------------------------------------------------------------------
+# --- tenacity
+# -----------------------------------------------------------------------
 
 
 def test_transient_errors_are_retried_but_never_the_daily_limit() -> None:
@@ -283,7 +369,9 @@ def test_transient_errors_are_retried_but_never_the_daily_limit() -> None:
     assert is_transient(openai.APIConnectionError(request=request))
     assert not is_transient(ValueError("bad input"))
     response = httpx.Response(400, request=request)
-    assert not is_transient(openai.BadRequestError("bad", response=response, body=None))
+    assert not is_transient(
+        openai.BadRequestError("bad", response=response, body=None)
+    )
 
 
 def test_model_retry_middleware_retries_once_and_labels_the_retry() -> None:
@@ -297,7 +385,12 @@ def test_model_retry_middleware_retries_once_and_labels_the_retry() -> None:
             raise httpx.ConnectError("reset")
         return "ok"
 
-    assert ModelRetryMiddleware(attempts=2, max_wait=0.01).wrap_model_call(None, handler) == "ok"
+    assert (
+        ModelRetryMiddleware(attempts=2, max_wait=0.01).wrap_model_call(
+            None, handler
+        )
+        == "ok"
+    )
     assert tally == {"model": 1, "retry": 1}
 
 
@@ -309,11 +402,16 @@ def test_model_retry_middleware_does_not_retry_the_daily_limit() -> None:
         raise _daily_429()
 
     with pytest.raises(openai.RateLimitError):
-        asyncio.run(ModelRetryMiddleware(attempts=3, max_wait=0.01).awrap_model_call(None, handler))
+        asyncio.run(
+            ModelRetryMiddleware(attempts=3, max_wait=0.01).awrap_model_call(
+                None, handler
+            )
+        )
     assert len(calls) == 1
 
 
-# --- request tally ------------------------------------------------------------------
+# --- request tally
+# ------------------------------------------------------------------
 
 
 def test_tally_counts_every_level_and_describes_the_cost() -> None:
@@ -326,15 +424,23 @@ def test_tally_counts_every_level_and_describes_the_cost() -> None:
     with call_tally.phase("revision"):
         pool.acquire()
     pool.acquire("key_switch")
-    assert tally == {"embedding": 1, "model": 1, "summary": 1, "revision": 1, "key_switch": 1}
+    assert tally == {
+        "embedding": 1,
+        "model": 1,
+        "summary": 1,
+        "revision": 1,
+        "key_switch": 1,
+    }
     assert call_tally.describe(tally) == (
-        "This answer used 5 free-model requests: 1 embedding, 1 model call, 1 summary, "
-        "1 revision, 1 retry on another key."
+        "This answer used 5 free-model requests: 1 embedding, 1 model call, "
+        "1 summary, 1 revision, 1 retry on another key."
     )
     assert call_tally.describe({}) == ""
 
 
-def test_chat_transport_switches_key_on_a_per_minute_429_and_rests_it() -> None:
+def test_chat_transport_switches_key_on_a_per_minute_429_and_rests_it() -> (
+    None
+):
     pool = KeyPool(["k1", "k2"], 50, fetch_status=None)
     tally = call_tally.start()
     seen: list[str] = []
@@ -346,10 +452,26 @@ def test_chat_transport_switches_key_on_a_per_minute_429_and_rests_it() -> None:
         return httpx.Response(200, json={})
 
     client = pool.http_client(transport=httpx.MockTransport(handler))
-    assert client.post("https://openrouter.ai/api/v1/chat/completions", json={}).status_code == 200
-    assert client.post("https://openrouter.ai/api/v1/chat/completions", json={}).status_code == 200
-    assert seen == ["Bearer k1", "Bearer k2", "Bearer k2"]  # k1 rests after its 429
-    assert pool.usage().remaining == 100 - 3  # a per-minute 429 doesn't retire the key
+    assert (
+        client.post(
+            "https://openrouter.ai/api/v1/chat/completions", json={}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "https://openrouter.ai/api/v1/chat/completions", json={}
+        ).status_code
+        == 200
+    )
+    assert seen == [
+        "Bearer k1",
+        "Bearer k2",
+        "Bearer k2",
+    ]  # k1 rests after its 429
+    assert (
+        pool.usage().remaining == 100 - 3
+    )  # a per-minute 429 doesn't retire the key
     assert tally == {"model": 2, "key_switch": 1}
 
 
@@ -357,15 +479,20 @@ def test_every_key_refusing_reaches_the_caller_as_429() -> None:
     pool = KeyPool(["k1", "k2", "k3"], 50, fetch_status=None)
 
     def handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(429, text="Rate limit exceeded: free-models-per-day")
+        return httpx.Response(
+            429, text="Rate limit exceeded: free-models-per-day"
+        )
 
     client = pool.http_client(transport=httpx.MockTransport(handler))
-    response = client.post("https://openrouter.ai/api/v1/chat/completions", json={})
+    response = client.post(
+        "https://openrouter.ai/api/v1/chat/completions", json={}
+    )
     assert response.status_code == 429
     assert pool.usage().remaining == 0  # all three retired until 00:00 UTC
 
 
-# --- async search tool --------------------------------------------------------------
+# --- async search tool
+# --------------------------------------------------------------
 
 
 def test_search_tool_runs_async_with_retries(monkeypatch) -> None:
@@ -385,12 +512,25 @@ def test_search_tool_runs_async_with_retries(monkeypatch) -> None:
             FlakyRetriever.calls += 1
             if FlakyRetriever.calls == 1:
                 raise httpx.ConnectError("db reset")
-            return [{"content": "Built GraphRAG on Neo4j.", "metadata": {"page": 2}}]
+            return [
+                {
+                    "content": "Built GraphRAG on Neo4j.",
+                    "metadata": {"page": 2},
+                }
+            ]
 
     captured: dict = {}
-    monkeypatch.setattr(agent_module, "create_agent", lambda **kwargs: captured.update(kwargs) or kwargs)
+    monkeypatch.setattr(
+        agent_module,
+        "create_agent",
+        lambda **kwargs: captured.update(kwargs) or kwargs,
+    )
     build_resume_agent(
-        Settings(openrouter_api_key_1="x", openrouter_key_usage_sync=False, tool_retry_attempts=2),
+        Settings(
+            openrouter_api_key_1="x",
+            openrouter_key_usage_sync=False,
+            tool_retry_attempts=2,
+        ),
         FlakyRetriever(),
     )
     (search_tool,) = captured["tools"]
@@ -424,9 +564,17 @@ def test_search_tool_failure_becomes_a_tool_error(monkeypatch) -> None:
             raise httpx.ConnectError("db down")
 
     captured: dict = {}
-    monkeypatch.setattr(agent_module, "create_agent", lambda **kwargs: captured.update(kwargs) or kwargs)
+    monkeypatch.setattr(
+        agent_module,
+        "create_agent",
+        lambda **kwargs: captured.update(kwargs) or kwargs,
+    )
     build_resume_agent(
-        Settings(openrouter_api_key_1="x", openrouter_key_usage_sync=False, tool_retry_attempts=1),
+        Settings(
+            openrouter_api_key_1="x",
+            openrouter_key_usage_sync=False,
+            tool_retry_attempts=1,
+        ),
         DownRetriever(),
     )
     (search_tool,) = captured["tools"]
@@ -442,7 +590,12 @@ def test_search_tool_failure_becomes_a_tool_error(monkeypatch) -> None:
 
 
 def test_passages_are_numbered_and_fenced() -> None:
-    text = format_passages([{"content": "A", "metadata": {"page": 1}}, {"content": "B", "metadata": {}}])
+    text = format_passages(
+        [
+            {"content": "A", "metadata": {"page": 1}},
+            {"content": "B", "metadata": {}},
+        ]
+    )
     assert text.startswith("[S1] [Resume page 1]\n<resume_passage>")
     assert "[S2] [Resume page ?]" in text
     assert format_passages([]) == "No relevant resume information was found."

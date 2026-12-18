@@ -62,7 +62,9 @@ def test_profile_overview_questions_are_resume_related(question: str) -> None:
     assert is_resume_overview_request(question)
 
 
-def test_specific_unrelated_personal_question_is_not_a_profile_overview() -> None:
+def test_specific_unrelated_personal_question_is_not_a_profile_overview() -> (
+    None
+):
     assert not is_resume_overview_request("Is Priyojit married?")
 
 
@@ -80,7 +82,9 @@ def test_specific_unrelated_personal_question_is_not_a_profile_overview() -> Non
         "TL;DR",
     ],
 )
-def test_resume_summary_requests_become_a_cited_overview(question: str) -> None:
+def test_resume_summary_requests_become_a_cited_overview(
+    question: str,
+) -> None:
     assert is_resume_summary_request(question)
     assert is_resume_overview_request(question)
     assert not is_conversation_summary_request(question)
@@ -97,7 +101,9 @@ def test_resume_summary_requests_become_a_cited_overview(question: str) -> None:
         "Is the resume up to date?",
     ],
 )
-def test_other_questions_are_passed_to_the_agent_unchanged(question: str) -> None:
+def test_other_questions_are_passed_to_the_agent_unchanged(
+    question: str,
+) -> None:
     assert not is_resume_summary_request(question)
     assert agent_question(question) == question
 
@@ -119,7 +125,9 @@ def test_summary_requests_are_recognized(question: str) -> None:
 
 def test_conversation_summary_keeps_prior_citations() -> None:
     messages = [
-        SimpleNamespace(type="human", content="What projects has Priyojit built?"),
+        SimpleNamespace(
+            type="human", content="What projects has Priyojit built?"
+        ),
         SimpleNamespace(
             type="tool",
             content="[S1] [Resume page 2] Project planning assistant",
@@ -135,9 +143,7 @@ def test_conversation_summary_keeps_prior_citations() -> None:
 
     assert "What projects has Priyojit built?" in summary
     assert "project planning assistant [S1]" in summary
-    assert sources == [
-        {"id": "S1", "page": 2, "url": "/api/resume/page/2"}
-    ]
+    assert sources == [{"id": "S1", "page": 2, "url": "/api/resume/page/2"}]
 
 
 def test_empty_conversation_has_a_helpful_summary() -> None:
@@ -169,7 +175,9 @@ def test_summarize_his_exp_is_a_resume_summary() -> None:
     question, social = prepare_conversational_message("summarize his exp")
     assert social is None
     assert question == "summarize his experience"
-    assert is_resume_summary_request(question) and is_resume_overview_request(question)
+    assert is_resume_summary_request(question) and is_resume_overview_request(
+        question
+    )
 
 
 @pytest.mark.parametrize(
@@ -192,7 +200,9 @@ def test_contact_requests_are_resume_questions(question: str) -> None:
     assert is_contact_request(question)
 
 
-@pytest.mark.parametrize("question", ["what is the weather", "write me a poem", "is he married"])
+@pytest.mark.parametrize(
+    "question", ["what is the weather", "write me a poem", "is he married"]
+)
 def test_unrelated_questions_are_not_contact_requests(question: str) -> None:
     from app.conversation import is_contact_request
 
@@ -251,10 +261,15 @@ def test_short_keyword_questions_are_resume_questions(question: str) -> None:
         "tell me a joke",
         "who won the cricket match",
         # Long messages are left to the normal similarity and keyword check.
-        "write a long story about a dragon who wants to learn about python one day",
+        (
+            "write a long story about a dragon who wants to learn about "
+            "python one day"
+        ),
     ],
 )
-def test_unrelated_or_long_messages_are_not_keyword_questions(question: str) -> None:
+def test_unrelated_or_long_messages_are_not_keyword_questions(
+    question: str,
+) -> None:
     from app.conversation import is_resume_topic_query
 
     assert not is_resume_topic_query(question)
@@ -276,16 +291,26 @@ def test_unrelated_or_long_messages_are_not_keyword_questions(question: str) -> 
         "tech stak",
     ],
 )
-def test_misspelled_keyword_questions_are_resume_questions(question: str) -> None:
+def test_misspelled_keyword_questions_are_resume_questions(
+    question: str,
+) -> None:
     from app.conversation import is_resume_topic_query
 
     assert is_resume_topic_query(question)
 
 
 @pytest.mark.parametrize(
-    "question", ["whats the weathr", "tell me a jok", "cricket scor today", "recipe for cake"]
+    "question",
+    [
+        "whats the weathr",
+        "tell me a jok",
+        "cricket scor today",
+        "recipe for cake",
+    ],
 )
-def test_misspelled_unrelated_questions_stay_out_of_scope(question: str) -> None:
+def test_misspelled_unrelated_questions_stay_out_of_scope(
+    question: str,
+) -> None:
     from app.conversation import is_resume_topic_query
 
     assert not is_resume_topic_query(question)

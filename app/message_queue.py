@@ -13,16 +13,16 @@
 * **Backpressure** – the queue is bounded (``partitions`` ×
   ``max_queued_per_partition``); a full queue rejects the produce call instead
   of growing without limit.
-* **Retries and a dead-letter queue** – a record whose handler raises is retried
-  (``max_attempts``); one that still fails, or that waited longer than
+* **Retries and a dead-letter queue** – a record whose handler raises is
+  retried (``max_attempts``); one that still fails, or that waited longer than
   ``max_age_seconds`` (the visitor has most likely left), goes to the bounded
-  dead-letter topic ``<topic>.dlq`` with the reason, and ``on_dead_letter`` tells
-  the producer (the visitor gets a reply instead of waiting forever). The
+  dead-letter topic ``<topic>.dlq`` with the reason, and ``on_dead_letter``
+  tells the producer (the visitor gets a reply instead of waiting forever). The
   dead-letter log keeps no record values or keys: only where and why.
 
-The app runs a single process with in-memory agent state, so an in-process queue
-is the right fit. ``MessageBroker`` is the seam for an external broker if the
-app is ever scaled out.
+The app runs a single process with in-memory agent state, so an in-process
+queue is the right fit. ``MessageBroker`` is the seam for an external broker if
+the app is ever scaled out.
 """
 
 import asyncio
@@ -43,7 +43,9 @@ class QueueFullError(RuntimeError):
 @dataclass
 class Record:
     topic: str
-    partition: int  # always 0: a single FIFO queue (kept for the client's event)
+    partition: (
+        int  # always 0: a single FIFO queue (kept for the client's event)
+    )
     offset: int
     key: str
     value: Any
@@ -97,7 +99,9 @@ class MessageBroker:
         self.retry_delay = retry_delay_seconds
         self.max_age = max_age_seconds
         self.on_dead_letter = on_dead_letter
-        self.dead_letters: deque[DeadLetter] = deque(maxlen=dead_letter_capacity)
+        self.dead_letters: deque[DeadLetter] = deque(
+            maxlen=dead_letter_capacity
+        )
         self.dead_letter_total = 0
         self._loop: asyncio.AbstractEventLoop | None = None
         self._queue: asyncio.Queue[Record] | None = None
@@ -110,7 +114,9 @@ class MessageBroker:
 
     def _ensure_started(self) -> None:
         loop = asyncio.get_running_loop()
-        if self._loop is loop and all(not task.done() for task in self._consumers):
+        if self._loop is loop and all(
+            not task.done() for task in self._consumers
+        ):
             return
         # (Re)start the consumers on the current loop. This also covers test
         # clients that run each connection on a fresh event loop.
@@ -120,18 +126,26 @@ class MessageBroker:
         self._key_users.clear()
         self.started = self.committed = self.next_offset
         self._consumers = [
-            loop.create_task(self._consume(), name=f"{self.topic}-consumer-{index}")
+            loop.create_task(
+                self._consume(), name=f"{self.topic}-consumer-{index}"
+            )
             for index in range(self.consumer_count)
         ]
 
     async def produce(self, key: str, value: Any) -> tuple[Record, int]:
-        """Append a record at the tail; return it with the number ahead of it."""
+        """Append a record; return it and how many records are ahead of it."""
         self._ensure_started()
         if self._queue is None:  # _ensure_started() always creates it
             raise RuntimeError(f"{self.topic} queue did not start.")
         if self._queue.full():
             raise QueueFullError(f"{self.topic} is at capacity.")
-        record = Record(topic=self.topic, partition=0, offset=self.next_offset, key=key, value=value)
+        record = Record(
+            topic=self.topic,
+            partition=0,
+            offset=self.next_offset,
+            key=key,
+            value=value,
+        )
         ahead = self._queue.qsize()  # waiting records that arrived earlier
         self.next_offset += 1
         # Claim the key's place now, in arrival order (FIFO per session).
@@ -140,11 +154,15 @@ class MessageBroker:
         return record, ahead
 
     def position(self, record: Record) -> int:
-        """Records that arrived earlier and have not started (0 = next or running)."""
+        """Records that arrived earlier and have not started (0 = next or
+        running).
+        """
         return max(0, record.offset - self.started)
 
     async def _consume(self) -> None:
-        if self._queue is None:  # started only by _ensure_started(), after the queue
+        if (
+            self._queue is None
+        ):  # started only by _ensure_started(), after the queue
             raise RuntimeError(f"{self.topic} queue did not start.")
         queue = self._queue
         while True:
@@ -152,7 +170,9 @@ class MessageBroker:
             self.started += 1
             lock = self._key_locks.setdefault(record.key, asyncio.Lock())
             try:
-                async with lock:  # an earlier turn of the same session finishes first
+                async with (
+                    lock
+                ):  # an earlier turn of the same session finishes first
                     await self._deliver(record)
             finally:
                 self.committed += 1
@@ -166,8 +186,11 @@ class MessageBroker:
                 queue.task_done()
 
     async def _deliver(self, record: Record) -> None:
-        """Hand the record to the handler, retrying; dead-letter it on failure."""
-        if self.max_age is not None and time.time() - record.timestamp > self.max_age:
+        """Handle the record with retries; dead-letter it if they all fail."""
+        if (
+            self.max_age is not None
+            and time.time() - record.timestamp > self.max_age
+        ):
             await self._dead_letter(DeadLetter(record, "expired", "", 0))
             return
         for attempt in range(1, self.max_attempts + 1):
@@ -184,7 +207,9 @@ class MessageBroker:
                 )
                 if attempt == self.max_attempts:
                     await self._dead_letter(
-                        DeadLetter(record, "failed", type(error).__name__, attempt)
+                        DeadLetter(
+                            record, "failed", type(error).__name__, attempt
+                        )
                     )
                     return
                 await asyncio.sleep(self.retry_delay * attempt)
@@ -213,6 +238,9 @@ class MessageBroker:
             "dead_letter": {
                 "topic": f"{self.topic}.dlq",
                 "total": self.dead_letter_total,
-                "recent": [letter.summary() for letter in list(self.dead_letters)[-10:]],
+                "recent": [
+                    letter.summary()
+                    for letter in list(self.dead_letters)[-10:]
+                ],
             },
         }

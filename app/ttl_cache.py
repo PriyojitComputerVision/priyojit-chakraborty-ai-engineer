@@ -1,4 +1,4 @@
-"""Small thread-safe TTL + LRU cache used in front of quota-limited services."""
+"""Small thread-safe TTL + LRU cache in front of quota-limited services."""
 
 import threading
 import time

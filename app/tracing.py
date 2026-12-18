@@ -37,13 +37,20 @@ _lock = threading.Lock()
 _available: bool | None = None  # None = not checked yet (traces are attempted)
 
 
-def export_tracing_environment(env_file: Path = PROJECT_ROOT / ".env") -> list[str]:
+def export_tracing_environment(
+    env_file: Path = PROJECT_ROOT / ".env",
+) -> list[str]:
     """Copy LANGSMITH_* settings from .env into os.environ (real env vars win),
-    then tidy them and pick the project, before LangSmith reads (and caches) them."""
+    then tidy them and pick the project, before LangSmith reads (and caches)
+    them."""
     exported = []
     if env_file.is_file():
         for name, value in dotenv_values(env_file).items():
-            if name.startswith(TRACING_PREFIX) and value and name not in os.environ:
+            if (
+                name.startswith(TRACING_PREFIX)
+                and value
+                and name not in os.environ
+            ):
                 os.environ[name] = value
                 exported.append(name)
     normalize_tracing_environment()
@@ -83,7 +90,10 @@ def _clear_langsmith_cache() -> None:
         from langsmith import utils as langsmith_utils
 
         langsmith_utils.get_env_var.cache_clear()
-    except (ImportError, AttributeError):  # older/newer client: env change is enough
+    except (
+        ImportError,
+        AttributeError,
+    ):  # older/newer client: env change is enough
         pass
 
 
@@ -110,26 +120,37 @@ def resolve_destination() -> str:
         if os.environ.pop("LANGSMITH_PROJECT", "").strip():
             logger.warning(
                 "LANGSMITH_PROJECT is ignored: LANGSMITH_AGENT_ID and "
-                "LANGSMITH_AGENT_ENVIRONMENT already choose where traces go. Remove it."
+                "LANGSMITH_AGENT_ENVIRONMENT already choose where traces "
+                "go. Remove it."
             )
         os.environ.pop("LANGCHAIN_PROJECT", None)
         return "address"
-    return "project" if os.environ.get("LANGSMITH_PROJECT", "").strip() else "default"
+    return (
+        "project"
+        if os.environ.get("LANGSMITH_PROJECT", "").strip()
+        else "default"
+    )
 
 
 def tracing_status() -> str:
     """For /api/health: "on", "off" (configured, but the startup check failed),
-    "checking" (startup check not finished) or "not configured". Never the key."""
+    "checking" (startup check not finished) or "not configured". Never the key.
+    """
     if not tracing_enabled():
         with _lock:
             return "off" if _available is False else "not configured"
     with _lock:
-        return "checking" if _available is None else ("on" if _available else "off")
+        return (
+            "checking"
+            if _available is None
+            else ("on" if _available else "off")
+        )
 
 
 def tracing_project() -> str:
-    """Where traces land: the agent environment's project ("<agent>-<environment>",
-    e.g. resume-production) when the agent address is set, else LANGSMITH_PROJECT."""
+    """Where traces land: the agent environment's project
+    ("<agent>-<environment>", e.g. resume-production) when the agent address is
+    set, else LANGSMITH_PROJECT."""
     if address := _agent_address():
         return f"{address[0]}-{address[1]}"
     return os.environ.get("LANGSMITH_PROJECT", "").strip() or "default"
@@ -149,7 +170,8 @@ class _UploadErrors(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             text = record.getMessage()
-        except Exception:  # noqa: BLE001 - a bad log record must never break tracing
+        # A bad log record must never break tracing.
+        except Exception:  # noqa: BLE001
             text = ""
         match = self.REASON.search(text)
         if match:
@@ -167,18 +189,26 @@ UPLOAD_ERRORS = _UploadErrors()
 
 
 def tracing_details() -> dict[str, object]:
-    """What the LangSmith client itself will do, for /api/health (never the key):
-    whether it traces, the project it sends to, and upload failures so far."""
+    """What the LangSmith client itself will do, for /api/health (never the
+    key): whether it traces, the project it sends to, and upload failures so
+    far."""
     details: dict[str, object] = {}
     try:
         from langsmith import utils as langsmith_utils
 
-        details["tracing_client"] = "on" if langsmith_utils.tracing_is_enabled() else "off"
+        details["tracing_client"] = (
+            "on" if langsmith_utils.tracing_is_enabled() else "off"
+        )
         if address := _agent_address():
-            details["tracing_destination"] = f"agent {address[0]} / {address[1]}"
+            details["tracing_destination"] = (
+                f"agent {address[0]} / {address[1]}"
+            )
         else:
-            details["tracing_destination"] = f"project {langsmith_utils.get_tracer_project()}"
-    except Exception:  # noqa: BLE001 - health must answer even if the client changes
+            details["tracing_destination"] = (
+                f"project {langsmith_utils.get_tracer_project()}"
+            )
+    # Health must answer even if the client changes.
+    except Exception:  # noqa: BLE001
         details["tracing_client"] = "unknown"
     with _lock:
         details["tracing_upload_errors"] = UPLOAD_ERRORS.count
@@ -188,7 +218,9 @@ def tracing_details() -> dict[str, object]:
 
 
 def tracing_enabled() -> bool:
-    return os.environ.get("LANGSMITH_TRACING", "").strip().lower() == "true" and bool(
+    return os.environ.get(
+        "LANGSMITH_TRACING", ""
+    ).strip().lower() == "true" and bool(
         os.environ.get("LANGSMITH_API_KEY", "").strip()
     )
 
@@ -205,7 +237,9 @@ def api_base() -> str:
     The SDK accepts the endpoint with or without a trailing /api or /api/v1,
     so both are trimmed here the same way it does.
     """
-    endpoint = (os.environ.get("LANGSMITH_ENDPOINT", "").strip() or DEFAULT_ENDPOINT).rstrip("/")
+    endpoint = (
+        os.environ.get("LANGSMITH_ENDPOINT", "").strip() or DEFAULT_ENDPOINT
+    ).rstrip("/")
     for suffix in ("/api/v1", "/api"):
         if endpoint.endswith(suffix):
             return endpoint[: -len(suffix)]
@@ -218,7 +252,8 @@ def check_tracing_connection(timeout: float = 5.0) -> bool:
     if not tracing_enabled():
         return False
     try:
-        # v2: LangSmith retires the v1 project endpoints (brownouts answer 410).
+        # v2: LangSmith retires the v1 project endpoints (brownouts answer
+        # 410).
         response = requests.get(
             f"{api_base()}/api/v2/sessions",
             params={"page_size": 1},
@@ -236,9 +271,12 @@ def check_tracing_connection(timeout: float = 5.0) -> bool:
     else:
         disable_tracing()
         logger.warning(
-            "LangSmith tracing is off for this run (%s%s); chat is unaffected.",
+            "LangSmith tracing is off for this run (%s%s); chat is "
+            "unaffected.",
             reason,
-            ": check LANGSMITH_API_KEY" if reason in {"HTTP 401", "HTTP 403"} else "",
+            ": check LANGSMITH_API_KEY"
+            if reason in {"HTTP 401", "HTTP 403"}
+            else "",
         )
     return ok
 
@@ -252,7 +290,10 @@ def disable_tracing() -> None:
 def start_tracing_check() -> None:
     if not tracing_enabled():
         if os.environ.get("LANGSMITH_TRACING", "").strip().lower() == "true":
-            logger.warning("LANGSMITH_TRACING is true but LANGSMITH_API_KEY is empty: no traces are sent.")
+            logger.warning(
+                "LANGSMITH_TRACING is true but LANGSMITH_API_KEY is empty: "
+                "no traces are sent."
+            )
         return
     normalize_tracing_environment()
     # The uploader retries on its own; keep its per-batch warnings out of the
@@ -261,7 +302,9 @@ def start_tracing_check() -> None:
     client_logger.setLevel(logging.ERROR)
     if UPLOAD_ERRORS not in client_logger.handlers:
         client_logger.addHandler(UPLOAD_ERRORS)
-    threading.Thread(target=check_tracing_connection, name="langsmith-check", daemon=True).start()
+    threading.Thread(
+        target=check_tracing_connection, name="langsmith-check", daemon=True
+    ).start()
 
 
 def reset_tracing_state() -> None:

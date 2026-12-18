@@ -44,7 +44,13 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from openai import APIError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
@@ -54,7 +60,11 @@ from app import call_tally
 from app.access_control import VISITOR, Principal
 from app.admin import resume_update_in_progress
 from app.admin import router as admin_router
-from app.agent import ResumeAgentContext, ResumeSearchUnavailable, build_resume_agent
+from app.agent import (
+    ResumeAgentContext,
+    ResumeSearchUnavailable,
+    build_resume_agent,
+)
 from app.assets import version_asset_links
 from app.audit import record_audit_event
 from app.certificates import (
@@ -198,19 +208,29 @@ from app.visitors import (
 
 export_tracing_environment()
 
-FAQ_STEP = "This is one of the frequently asked questions, so here's the verified answer straight away."
-SOCIAL_STEP = "This is a greeting or small talk, so I replied directly without searching the resume."
+FAQ_STEP = (
+    "This is one of the frequently asked questions, so here's the verified "
+    "answer straight away."
+)
+SOCIAL_STEP = (
+    "This is a greeting or small talk, so I replied directly without "
+    "searching the resume."
+)
 ENGLISH_ONLY_STEP = (
-    "The question isn't in English. I answer in English only for now, so it wasn't "
-    "sent to the agent and didn't use a question."
+    "The question isn't in English. I answer in English only for now, so it "
+    "wasn't sent to the agent and didn't use a question."
 )
 DEFERRAL_STEP = (
-    "This is a personal topic Priyojit prefers to discuss directly, so I pointed you to him."
+    "This is a personal topic Priyojit prefers to discuss directly, so I "
+    "pointed you to him."
 )
-SUMMARY_STEP = "Recapped this session's conversation from its memory; nothing new was searched."
+SUMMARY_STEP = (
+    "Recapped this session's conversation from its memory; nothing new was "
+    "searched."
+)
 PROFILE_FAQ_STEP = (
-    "This is one of the frequently asked questions, answered with details Priyojit "
-    "shared himself."
+    "This is one of the frequently asked questions, answered with details "
+    "Priyojit shared himself."
 )
 PDF_ROUTES = {"/api/resume/view", "/api/resume/download"}
 
@@ -220,19 +240,20 @@ TEMPLATES_DIR = PROJECT_ROOT / "templates"
 # remaining OpenRouter requests (see _session_limit), so it can be as low as 1.
 _STARTUP_SETTINGS = Settings()
 SESSION_CALL_LIMIT = _STARTUP_SETTINGS.session_question_limit
-# Question input rules (QUESTION_MIN_CHARACTERS / _MAX_WORDS / _MAX_CHARACTERS).
+# Question input rules (QUESTION_MIN_CHARACTERS / _MAX_WORDS /
+# _MAX_CHARACTERS).
 MIN_QUESTION_CHARACTERS = _STARTUP_SETTINGS.question_min_characters
 MAX_QUESTION_WORDS = _STARTUP_SETTINGS.question_max_words
 MAX_QUESTION_CHARACTERS = _STARTUP_SETTINGS.question_max_characters
 TOO_SHORT_MESSAGE = too_short_message(MIN_QUESTION_CHARACTERS)
 TOO_LONG_MESSAGE = too_long_message(MAX_QUESTION_WORDS)
 SESSION_EXPIRED_MESSAGE = (
-    "Unfortunately, the number of calls for this session has expired. You can try "
-    "with a new session or call Priyojit to get more details."
+    "Unfortunately, the number of calls for this session has expired. You "
+    "can try with a new session or call Priyojit to get more details."
 )
 RESUME_UPDATING_MESSAGE = (
-    "A new resume is being loaded and will be live within 10 minutes. Please try "
-    "again shortly, or contact Priyojit directly for details."
+    "A new resume is being loaded and will be live within 10 minutes. Please "
+    "try again shortly, or contact Priyojit directly for details."
 )
 OUT_OF_SCOPE_ANSWER = (
     "I can only help with questions about Priyojit's resume, experience, "
@@ -243,7 +264,8 @@ _resume_agent: Any | None = None
 _session_usage_lock = threading.Lock()
 _session_call_counts: dict[str, int] = {}
 _session_limits: dict[str, int] = {}
-# Last question time per session (monotonic seconds) and recently ended sessions.
+# Last question time per session (monotonic seconds) and recently ended
+# sessions.
 _session_last_seen: OrderedDict[str, float] = OrderedDict()
 _ended_sessions: OrderedDict[str, None] = OrderedDict()
 
@@ -257,7 +279,9 @@ class ChatRequest(BaseModel):
     @classmethod
     def question_must_contain_text(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("Question must contain non-whitespace characters.")
+            raise ValueError(
+                "Question must contain non-whitespace characters."
+            )
         text = question_text(value)
         if visible_length(text) < MIN_QUESTION_CHARACTERS:
             raise ValueError(TOO_SHORT_MESSAGE)
@@ -278,10 +302,20 @@ class CitationSource(BaseModel):
 
 
 class AgentStep(BaseModel):
-    """One user-visible step of the agent's thought process (not raw reasoning)."""
+    """One user-visible step of the agent's thought process (not raw
+    reasoning).
+    """
 
     stage: Literal[
-        "guardrails", "scope", "plan", "cache", "search", "evidence", "draft", "verify", "usage"
+        "guardrails",
+        "scope",
+        "plan",
+        "cache",
+        "search",
+        "evidence",
+        "draft",
+        "verify",
+        "usage",
     ]
     detail: str
 
@@ -294,12 +328,15 @@ class ChatResponse(BaseModel):
     calls_remaining: int
     steps: list[AgentStep] = Field(default_factory=list)
     blocked: bool = False
-    # For thumbs up/down on this answer (POST /api/feedback); empty when votes are off.
+    # For thumbs up/down on this answer (POST /api/feedback); empty when votes
+    # are off.
     answer_id: str = ""
 
 
 class FeedbackRequest(BaseModel):
-    answer_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    answer_id: str = Field(
+        min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
+    )
     rating: Literal["up", "down"]
     comment: str = Field(default="", max_length=MAX_FEEDBACK_COMMENT * 2)
 
@@ -325,7 +362,9 @@ STREAM_WORDS_PER_CHUNK = 3
 STREAM_CHUNK_DELAY_SECONDS = 0.018
 
 
-async def _stream_text(emit: Callable[[dict[str, Any]], Awaitable[None]], text: str) -> None:
+async def _stream_text(
+    emit: Callable[[dict[str, Any]], Awaitable[None]], text: str
+) -> None:
     """Send an already-known answer (stored FAQ, cache hit, refusal) as token
     events, a few words at a time, so it appears like the model's answers."""
     words = _STREAM_PIECE.findall(text)
@@ -339,16 +378,21 @@ class SessionStatus(BaseModel):
     limit: int
     used: int
     remaining: int
-    session_id: str = ""  # hashed; for support and tracing, never the cookie value
+    session_id: str = (
+        ""  # hashed; for support and tracing, never the cookie value
+    )
     idle_timeout_seconds: int = 900
     nudge_after_seconds: int = 120
     min_question_characters: int = MIN_QUESTION_CHARACTERS
     max_question_words: int = MAX_QUESTION_WORDS
     max_question_characters: int = MAX_QUESTION_CHARACTERS
-    restarted: Literal["idle", "new"] | None = None  # set once after a session ended
+    restarted: Literal["idle", "new"] | None = (
+        None  # set once after a session ended
+    )
     restarted_message: str | None = None
     # The day's call count (used / limit / keys) is admin-only: the admin panel
-    # shows it behind admin:view_llm_usage. Visitors get availability and reset.
+    # shows it behind admin:view_llm_usage. Visitors get availability and
+    # reset.
     daily_resets_at: str = ""
     daily_resets_label: str = ""
     chatbot_available: bool = True
@@ -368,10 +412,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Table setup, PDF restore and index sync run in the background so the port
     # opens immediately (Render health checks); see _startup_maintenance.
     start_index_sync()
-    start_tracing_check()  # background; tracing turns itself off if LangSmith fails
-    # Render's free plan sleeps after 15 idle minutes: ping our own URL meanwhile.
+    # In the background; tracing turns itself off if LangSmith fails.
+    start_tracing_check()
+    # Render's free plan sleeps after 15 idle minutes: ping our own URL
+    # meanwhile.
     awake = start_keep_awake(
-        session_settings.keep_awake_enabled, session_settings.keep_awake_interval_seconds
+        session_settings.keep_awake_enabled,
+        session_settings.keep_awake_interval_seconds,
     )
     yield
     if awake is not None:
@@ -414,7 +461,9 @@ logger = logging.getLogger(__name__)
 
 
 def _browser_page_request(request: Request) -> bool:
-    """A page opened in a browser (it asks for HTML), not an API call or a file."""
+    """A page opened in a browser (it asks for HTML), not an API call or a
+    file.
+    """
     path = request.url.path
     return (
         request.method in ("GET", "HEAD")
@@ -424,10 +473,15 @@ def _browser_page_request(request: Request) -> bool:
 
 
 @app.exception_handler(StarletteHTTPException)
-async def _not_found_page(request: Request, exc: StarletteHTTPException) -> Response:
-    """Unknown pages opened in a browser get the "Page not found" page, which says
-    the visitor isn't allowed there; API calls and files keep the JSON error."""
-    if exc.status_code == status.HTTP_404_NOT_FOUND and _browser_page_request(request):
+async def _not_found_page(
+    request: Request, exc: StarletteHTTPException
+) -> Response:
+    """Unknown pages opened in a browser get the "Page not found" page, which
+    says the visitor isn't allowed there; API calls and files keep the JSON
+    error."""
+    if exc.status_code == status.HTTP_404_NOT_FOUND and _browser_page_request(
+        request
+    ):
         return not_found_page(get_settings().stop_page_redirect_seconds)
     return await http_exception_handler(request, exc)
 
@@ -437,12 +491,14 @@ def sync_resume_index(settings: Settings) -> None:
     try:
         ensure_index_current(settings)
     except Exception:
-        logger.exception("Resume index sync failed; continuing with the existing index.")
+        logger.exception(
+            "Resume index sync failed; continuing with the existing index."
+        )
 
 
 def _startup_maintenance(settings: Settings) -> None:
-    # Ephemeral disks (Render): restore an admin-uploaded PDF before indexing, so
-    # the image's older bundled copy is never re-indexed over it.
+    # Ephemeral disks (Render): restore an admin-uploaded PDF before indexing,
+    # so the image's older bundled copy is never re-indexed over it.
     restore_resume_from_storage(settings)
     try:
         # OpenRouter request counts survive restarts and deployments.
@@ -450,7 +506,9 @@ def _startup_maintenance(settings: Settings) -> None:
         usage_store.ensure_table()
         enable_key_usage_persistence(usage_store)
     except psycopg.Error:
-        logger.exception("Could not set up stored OpenRouter usage; counting in memory.")
+        logger.exception(
+            "Could not set up stored OpenRouter usage; counting in memory."
+        )
     try:
         ensure_contact_table(settings.database_url)
         ensure_certificates_table(settings.database_url)
@@ -459,10 +517,13 @@ def _startup_maintenance(settings: Settings) -> None:
         ensure_link_clicks_table(settings.database_url)
         ensure_feedback_table(settings.database_url)
         ensure_refresh_table(settings.database_url)
-        # Queue certificates found in the PDF for admin review (never auto-published).
+        # Queue certificates found in the PDF for admin review (never
+        # auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
-        logger.exception("Could not create the contact/certificates/chat tables.")
+        logger.exception(
+            "Could not create the contact/certificates/chat tables."
+        )
     sync_resume_index(settings)
     # Prune old log rows once the database reaches its size limit (checked now,
     # then every few hours), and load this month's IP-to-place data when it is
@@ -474,7 +535,10 @@ def _startup_maintenance(settings: Settings) -> None:
 
 def start_index_sync() -> None:
     threading.Thread(
-        target=_startup_maintenance, args=(Settings(),), daemon=True, name="startup-maintenance"
+        target=_startup_maintenance,
+        args=(Settings(),),
+        daemon=True,
+        name="startup-maintenance",
     ).start()
 
 
@@ -495,7 +559,8 @@ def certificates_api() -> dict[str, Any]:
 @app.get("/api/certificates/{certificate_id}/icon", include_in_schema=False)
 def certificate_icon(certificate_id: int) -> Response:
     # Public on purpose, no owner to check: the lookup returns only approved
-    # certificates, the same ones /api/certificates lists; any other id is a 404.
+    # certificates, the same ones /api/certificates lists; any other id is a
+    # 404.
     settings = Settings()
     try:
         source = get_certificate_icon_source(settings, certificate_id)
@@ -504,11 +569,14 @@ def certificate_icon(certificate_id: int) -> Response:
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     url, name, issuer = source
-    # The brand's logo (Gemini, Claude, OpenAI...), not the badge host's (Credly).
+    # The brand's logo (Gemini, Claude, OpenAI...), not the badge host's
+    # (Credly).
     brand = brand_icon_host(name, issuer)
     if not url and not brand:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    body, content_type = fetch_icon(url, urlsplit(url).hostname or issuer or name, brand)
+    body, content_type = fetch_icon(
+        url, urlsplit(url).hostname or issuer or name, brand
+    )
     return Response(
         content=body,
         media_type=content_type,
@@ -527,14 +595,17 @@ def contact(
     http_request: Request,
     settings: Annotated[Settings, Depends(lambda: get_settings())],
 ) -> ContactResponse:
-    """Store a contact-form message so the owner can read it (and email them)."""
+    """Store a contact-form message for the owner (and email them)."""
     sent = int(http_request.session.get("contact_sent", 0))
     if sent >= CONTACT_LIMIT_PER_SESSION:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Thanks! You've already sent a few messages; Priyojit will be in touch.",
+            detail="Thanks! You've already sent a few messages; Priyojit "
+            "will be in touch.",
         )
-    session_id = http_request.session.setdefault("session_id", secrets.token_urlsafe(18))
+    session_id = http_request.session.setdefault(
+        "session_id", secrets.token_urlsafe(18)
+    )
     try:
         message_id = store_contact_message(
             settings, request, hashlib.sha256(session_id.encode()).hexdigest()
@@ -542,13 +613,15 @@ def contact(
     except psycopg.Error as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Your message couldn't be saved right now; please email Priyojit directly.",
+            detail="Your message couldn't be saved right now; please email "
+            "Priyojit directly.",
         ) from error
     http_request.session["contact_sent"] = sent + 1
     notify_owner_async(settings, message_id, request)
     _audit_request(http_request, settings, VISITOR, "contact_form", "stored")
     return ContactResponse(
-        message="Thanks for reaching out! Your message was delivered to Priyojit."
+        message="Thanks for reaching out! Your message was delivered to "
+        "Priyojit."
     )
 
 
@@ -557,13 +630,17 @@ UPLOAD_FORM_OVERHEAD = 64 * 1024  # multipart boundaries and the CSRF field
 UPLOAD_ROUTES = frozenset({"/admin/resume"})
 
 
-def _body_too_large(path: str, content_length: str | None) -> tuple[str, int] | None:
-    """(message, status) when a request body must be refused unread, else None."""
+def _body_too_large(
+    path: str, content_length: str | None
+) -> tuple[str, int] | None:
+    """(message, status) when a body must be refused unread, else None."""
     upload = path in UPLOAD_ROUTES
     if content_length is None or not content_length.isdigit():
         # Browsers always send a length with a form upload; a stream of unknown
         # size could be anything.
-        return ("A file upload needs a Content-Length.", 411) if upload else None
+        return (
+            ("A file upload needs a Content-Length.", 411) if upload else None
+        )
     limit = (
         session_settings.admin_max_upload_bytes + UPLOAD_FORM_OVERHEAD
         if upload
@@ -581,7 +658,8 @@ async def apply_security_headers(request: Request, call_next):
     # scripts see these 403s, not the pages).
     refused: Response | None = None
     # Anti-crawling: robots.txt is only a request, so known AI crawlers and
-    # scraping clients are refused outright (robots/security.txt stay readable).
+    # scraping clients are refused outright (robots/security.txt stay
+    # readable).
     if should_block_crawler(path, request.headers.get("user-agent", "")):
         refused = PlainTextResponse(
             "Automated access to this site is not permitted.",
@@ -598,11 +676,13 @@ async def apply_security_headers(request: Request, call_next):
             "This file is part of the website and can't be opened directly.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
-    # Too-large bodies are refused from Content-Length, before anything is read:
-    # FastAPI would otherwise receive the whole upload before the handler's own
-    # sign-in and CSRF checks run.
+    # Too-large bodies are refused from Content-Length, before anything is
+    # read: FastAPI would otherwise receive the whole upload before the
+    # handler's own sign-in and CSRF checks run.
     elif request.method in {"POST", "PUT", "PATCH"} and (
-        too_large := _body_too_large(path, request.headers.get("content-length"))
+        too_large := _body_too_large(
+            path, request.headers.get("content-length")
+        )
     ):
         refused = PlainTextResponse(too_large[0], status_code=too_large[1])
     if refused is not None:
@@ -620,7 +700,11 @@ async def apply_security_headers(request: Request, call_next):
                 "code": "overloaded",
                 "retry_after": session_settings.overload_retry_after_seconds,
             },
-            headers={"Retry-After": str(session_settings.overload_retry_after_seconds)},
+            headers={
+                "Retry-After": str(
+                    session_settings.overload_retry_after_seconds
+                )
+            },
         )
     else:
         response = await call_next(request)
@@ -632,21 +716,30 @@ async def apply_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
-    response.headers["X-Robots-Tag"] = robots_tag(path, session_settings.allow_search_indexing)
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(self), geolocation=()"
+    )
+    response.headers["X-Robots-Tag"] = robots_tag(
+        path, session_settings.allow_search_indexing
+    )
     if request.url.scheme == "https":
         # Browsers then refuse plain http to this host for a year. Only over
         # https (browsers ignore it on http). Render's TLS proxy makes requests
         # look like https here; local http://localhost never gets it.
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
     if refused is not None:
         response.headers["X-Robots-Tag"] = NO_INDEX
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
         response.headers["Cache-Control"] = "no-store"
         return response
     if request.url.path in PDF_ROUTES:
-        # The page CSP (object-src 'none') and COEP block the browser's built-in
-        # PDF viewer, so the app-served PDF gets a viewer-compatible policy.
+        # The page CSP (object-src 'none') and COEP block the browser's
+        # built-in PDF viewer, so the app-served PDF gets a viewer-compatible
+        # policy.
         response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -665,9 +758,10 @@ async def apply_security_headers(request: Request, call_next):
         "/privacy",
         "/resume/viewer",
     }:
-        # Pages and their scripts/styles: always revalidate (cheap 304s via ETag),
-        # so a deploy never leaves a browser on an old app.js. Asset links also
-        # carry a content-hash ?v= (app.assets), which changes on every edit.
+        # Pages and their scripts/styles: always revalidate (cheap 304s via
+        # ETag), so a deploy never leaves a browser on an old app.js. Asset
+        # links also carry a content-hash ?v= (app.assets), which changes on
+        # every edit.
         response.headers.setdefault("Cache-Control", "no-cache")
     _reset_stale_visitor(request, response)
     return response
@@ -680,7 +774,7 @@ _PAGE_PATHS = {"/", "/privacy", "/admin", "/resume/viewer"}
 
 
 def site_version() -> str:
-    """The deployed commit (Render sets RENDER_GIT_COMMIT); empty when local."""
+    """The deployed commit (RENDER_GIT_COMMIT on Render); empty locally."""
     return os.environ.get("RENDER_GIT_COMMIT", "")[:12]
 
 
@@ -730,7 +824,9 @@ def get_settings() -> Settings:
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
 
 
-def _get_resume_agent(settings: Settings, embeddings: OpenRouterEmbeddings) -> Any:
+def _get_resume_agent(
+    settings: Settings, embeddings: OpenRouterEmbeddings
+) -> Any:
     global _resume_agent
     if _resume_agent is None:
         with _agent_lock:
@@ -780,8 +876,8 @@ def _faq_answer(
 
     Matches the suggested questions, their listed rephrasings and patterns, and
     any "summarize the resume" style request. Resume answers cite their stored
-    pages; profile notes Priyojit shared (not in the resume) carry no citations.
-    Returns (answer, sources, thought-process step text).
+    pages; profile notes Priyojit shared (not in the resume) carry no
+    citations. Returns (answer, sources, thought-process step text).
     """
     item = find_faq(question)
     if item is None and (
@@ -798,8 +894,12 @@ def _faq_answer(
         for index, page in enumerate(item.source_pages, start=1)
     ]
     answer = item.answer
-    if "[S" not in answer:  # answers without inline markers cite all their pages
-        answer = f"{answer} " + "".join(f"[{source['id']}]" for source in sources)
+    if (
+        "[S" not in answer
+    ):  # answers without inline markers cite all their pages
+        answer = f"{answer} " + "".join(
+            f"[{source['id']}]" for source in sources
+        )
     return answer, sources, FAQ_STEP
 
 
@@ -837,7 +937,9 @@ def _agent_answer(
 ) -> tuple[str, list[dict[str, int | str]]]:
     settings = Settings()
     _touch_thread(agent, session_id, settings.max_conversation_sessions)
-    context = ResumeAgentContext(principal=principal, sub_questions=list(sub_questions))
+    context = ResumeAgentContext(
+        principal=principal, sub_questions=list(sub_questions)
+    )
     result = _invoke_agent(agent, question, session_id, context)
     attempts = 1
     while attempts < settings.agent_max_iterations:
@@ -855,7 +957,8 @@ def _invoke_agent(
 ) -> dict[str, Any]:
     """Run the agent asynchronously (agent.ainvoke on the server's event loop,
     so model calls, retries and the search tool are all async), from the REST
-    path's worker thread. Outside the server (scripts) it runs synchronously."""
+    path's worker thread. Outside the server (scripts) it runs synchronously.
+    """
     payload = {"messages": [{"role": "user", "content": content}]}
     config = _agent_config(session_id)
     tally, phase = call_tally.snapshot()
@@ -863,7 +966,8 @@ def _invoke_agent(
     if ainvoke is not None and asyncio.iscoroutinefunction(ainvoke):
 
         async def run() -> dict[str, Any]:
-            # Context variables don't cross into the loop: carry the tally over.
+            # Context variables don't cross into the loop: carry the tally
+            # over.
             call_tally.restore(tally, phase)
             return await ainvoke(payload, config=config, context=context)
 
@@ -930,7 +1034,9 @@ class RelevanceDecision(BaseModel):
 
 
 def _max_similarity(results: Sequence[dict[str, Any]]) -> float:
-    return max((float(item.get("similarity", 0.0)) for item in results), default=0.0)
+    return max(
+        (float(item.get("similarity", 0.0)) for item in results), default=0.0
+    )
 
 
 def assess_relevance(
@@ -939,11 +1045,12 @@ def assess_relevance(
     query_vector: list[float],
     previous_question: str | None,
 ) -> RelevanceDecision:
-    """Decide whether a question is about the resume before spending a model call.
+    """Decide whether a question is about the resume before spending a model
+    call.
 
-    Follow-ups such as "Which model did he train for it?" carry no resume terms on
-    their own, so when the standalone check fails and the session has a previous
-    question, the check is repeated on the two questions together.
+    Follow-ups such as "Which model did he train for it?" carry no resume terms
+    on their own, so when the standalone check fails and the session has a
+    previous question, the check is repeated on the two questions together.
     """
     results = retriever.search(question, query_vector=query_vector)
     similarity = _max_similarity(results)
@@ -955,7 +1062,9 @@ def assess_relevance(
     ):
         return RelevanceDecision(related=True, max_similarity=similarity)
     if previous_question:
-        contextual_results = retriever.search(f"{previous_question}\n{question}")
+        contextual_results = retriever.search(
+            f"{previous_question}\n{question}"
+        )
         if retriever.is_resume_related(contextual_results):
             return RelevanceDecision(
                 related=True,
@@ -965,10 +1074,16 @@ def assess_relevance(
     return RelevanceDecision(related=False, max_similarity=similarity)
 
 
-def _latest_turn(messages: Sequence[Any], turns: int = 1) -> tuple[str | None, list[str]]:
+def _latest_turn(
+    messages: Sequence[Any], turns: int = 1
+) -> tuple[str | None, list[str]]:
     """The last AI answer text and the search results of the last `turns` user
     turns (a revision turn may reuse the first turn's search)."""
-    human = [index for index, message in enumerate(messages) if message.type == "human"]
+    human = [
+        index
+        for index, message in enumerate(messages)
+        if message.type == "human"
+    ]
     start = human[-turns] + 1 if len(human) >= turns else 0
     tool_results = [
         message.content
@@ -1004,28 +1119,43 @@ def _revision_request(messages: Sequence[Any]) -> str | None:
     answer, tool_results = _latest_turn(messages)
     if answer is None or detect_prompt_leakage(answer):
         return None
-    if enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)[0] != UNSUPPORTED_ANSWER:
+    if (
+        enforce_resume_citations(answer, tool_results, PROFILE_NOTE_IDS)[0]
+        != UNSUPPORTED_ANSWER
+    ):
         return None
-    problem = citation_problem(answer, tool_results) or "The citations could not be matched."
+    problem = (
+        citation_problem(answer, tool_results)
+        or "The citations could not be matched."
+    )
     return (
-        "Your previous reply could not be verified against the resume, so it was not "
-        f"shown. Problem: {problem} Rewrite the reply for the same question. Call "
-        "search_resume if you have not searched yet, put one marker per bracket after "
-        "each claim (for example [S1][S2], never [S1, S2]), and use only markers from "
-        "the search results. If the resume does not cover the question, say so in one "
-        "sentence, add one cited sentence about the closest thing the resume does "
+        "Your previous reply could not be verified against the resume, so "
+        f"it was not shown. Problem: {problem} Rewrite the reply for the "
+        "same question. Call search_resume if you have not searched yet, "
+        "put one marker per bracket after each claim (for example [S1][S2], "
+        "never [S1, S2]), and use only markers from the search results. If "
+        "the resume does not cover the question, say so in one sentence, "
+        "add one cited sentence about the closest thing the resume does "
         "cover, and suggest a related question."
     )
 
 
-REVISION_STEP = "First draft wasn't fully backed by the resume, so the agent is revising it."
+REVISION_STEP = (
+    "First draft wasn't fully backed by the resume, so the agent is revising "
+    "it."
+)
 
 
 def _new_session_allowance(settings: Settings) -> int:
-    """Questions a new session gets: up to the cap, fewer when the day is nearly spent."""
+    """Questions a new session gets: up to the cap, fewer when the day is
+    nearly spent.
+    """
     daily = daily_usage(settings)
     per_question = max(1, settings.openrouter_requests_per_question)
-    return max(1, min(settings.session_question_limit, daily.remaining // per_question))
+    return max(
+        1,
+        min(settings.session_question_limit, daily.remaining // per_question),
+    )
 
 
 SESSION_TRACKING_MAX = 10_000
@@ -1034,13 +1164,14 @@ SESSION_TRACKING_MAX = 10_000
 def _session_idle_message(settings: Settings) -> str:
     minutes = max(1, round(settings.session_idle_timeout_seconds / 60))
     return (
-        f"This chat session ended after {minutes} minutes of inactivity. A new session "
-        "has started, so the earlier conversation context is gone. Please ask again."
+        f"This chat session ended after {minutes} minutes of inactivity. A "
+        "new session has started, so the earlier conversation context is "
+        "gone. Please ask again."
     )
 
 
 def _end_session(session_id: str) -> None:
-    """Forget a session: its question count, allowance and conversation memory."""
+    """Forget a session: its question count, allowance and chat memory."""
     with _session_usage_lock:
         _session_call_counts.pop(session_id, None)
         _session_limits.pop(session_id, None)
@@ -1058,7 +1189,9 @@ def _end_session(session_id: str) -> None:
 
 
 def _session_expired(session: dict[str, Any]) -> bool:
-    """Ended, or idle longer than SESSION_IDLE_TIMEOUT_SECONDS since its last question."""
+    """Ended, or idle longer than SESSION_IDLE_TIMEOUT_SECONDS since its last
+    question.
+    """
     session_id = session.get("session_id")
     if not isinstance(session_id, str) or not session_id:
         return False
@@ -1074,13 +1207,14 @@ def _session_expired(session: dict[str, Any]) -> bool:
 
 
 def _session_id(session: dict[str, Any]) -> str:
-    """This visitor's session id; a new one replaces an ended or idle session."""
+    """This visitor's session id; a new one replaces an ended or idle one."""
     if _session_expired(session):
         session.pop("session_id", None)
         session.pop("chat_calls_used", None)
         session.pop("chat_call_limit", None)
         session["session_restarted"] = "idle"
-    # At the daily refill (5:30 AM IST) every visitor starts a fresh session: 0/10.
+    # At the daily refill (5:30 AM IST) every visitor starts a fresh session:
+    # 0/10.
     day = current_reset().isoformat()
     if session.get("chat_day") != day:
         session.pop("session_id", None)
@@ -1176,24 +1310,35 @@ def _audit_request(
     outcome: str,
     details: dict[str, Any] | None = None,
 ) -> None:
-    session_id = request.session.setdefault("session_id", secrets.token_urlsafe(18))
+    session_id = request.session.setdefault(
+        "session_id", secrets.token_urlsafe(18)
+    )
     try:
-        record_audit_event(settings, principal, session_id, action, outcome, details)
+        record_audit_event(
+            settings, principal, session_id, action, outcome, details
+        )
     except psycopg.Error as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Audit logging is unavailable; the request was not completed.",
+            detail="Audit logging is unavailable; the request was not "
+            "completed.",
         ) from error
 
 
 @functools.lru_cache(maxsize=4)
-def _render_home(public_base_url: str, modified_ns: int, google_verification: str = "") -> str:
+def _render_home(
+    public_base_url: str, modified_ns: int, google_verification: str = ""
+) -> str:
     """index.html with the canonical/Open Graph/JSON-LD base URL filled in, and
-    Google Search Console's verification tag when GOOGLE_SITE_VERIFICATION is set."""
+    Google Search Console's verification tag when GOOGLE_SITE_VERIFICATION is
+    set."""
     html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
-    html = html.replace("__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/")))
+    html = html.replace(
+        "__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/"))
+    )
     verification = (
-        f'<meta name="google-site-verification" content="{escape(google_verification)}">'
+        '<meta name="google-site-verification" '
+        f'content="{escape(google_verification)}">'
         if google_verification
         else ""
     )
@@ -1221,7 +1366,9 @@ def home() -> Response:
 
 @app.get("/api/visitors")
 def visitors(settings: SettingsDependency) -> JSONResponse:
-    """Distinct visitors so far, for Tilly the visitor counter in the agent family."""
+    """Distinct visitors so far, for Tilly the visitor counter in the agent
+    family.
+    """
     try:
         counts = visitor_counts(settings.database_url, ist_today())
     except psycopg.Error:
@@ -1246,12 +1393,13 @@ def health() -> dict[str, Any]:
     # to confirm the new commit is the one serving traffic.
     commit = site_version()
     body = {"status": "ok", "commit": commit} if commit else {"status": "ok"}
-    # LangSmith: on / off (key rejected or unreachable) / checking / not configured,
-    # and which project the traces go to. Never the key.
+    # LangSmith: on / off (key rejected or unreachable) / checking / not
+    # configured, and which project the traces go to. Never the key.
     body["tracing"] = tracing_status()
     if body["tracing"] != "not configured":
         body["tracing_project"] = tracing_project()
-        # The LangSmith client's own view, and upload failures (short reason only).
+        # The LangSmith client's own view, and upload failures (short reason
+        # only).
         body.update(tracing_details())
     return body
 
@@ -1261,19 +1409,34 @@ def faqs() -> FAQResponse:
     return FAQResponse(items=list(FAQS))
 
 
-@app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+@app.get(
+    "/robots.txt", response_class=PlainTextResponse, include_in_schema=False
+)
 def robots_txt(settings: SettingsDependency) -> PlainTextResponse:
     return PlainTextResponse(
-        build_robots_txt(settings.public_base_url, settings.allow_search_indexing),
+        build_robots_txt(
+            settings.public_base_url, settings.allow_search_indexing
+        ),
         headers={"Cache-Control": "public, max-age=86400"},
     )
 
 
-@app.get("/google{code}.html", response_class=PlainTextResponse, include_in_schema=False)
-def google_verification_file(code: str, settings: SettingsDependency) -> PlainTextResponse:
-    """Google Search Console's HTML-file verification (GOOGLE_SITE_VERIFICATION_FILE)."""
+@app.get(
+    "/google{code}.html",
+    response_class=PlainTextResponse,
+    include_in_schema=False,
+)
+def google_verification_file(
+    code: str, settings: SettingsDependency
+) -> PlainTextResponse:
+    """Google Search Console's HTML-file verification
+    (GOOGLE_SITE_VERIFICATION_FILE).
+    """
     name = f"google{code}.html"
-    if not settings.google_site_verification_file or name != settings.google_site_verification_file:
+    if (
+        not settings.google_site_verification_file
+        or name != settings.google_site_verification_file
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return PlainTextResponse(f"google-site-verification: {name}")
 
@@ -1284,7 +1447,11 @@ def sitemap_xml(settings: SettingsDependency) -> Response:
     # ALLOW_SEARCH_INDEXING=false. lastmod follows the resume PDF (today if it
     # hasn't been restored from storage yet: the PDF isn't in the image).
     pdf = settings.resume_pdf_path
-    lastmod = datetime.fromtimestamp(pdf.stat().st_mtime, UTC) if pdf.is_file() else datetime.now(UTC)
+    lastmod = (
+        datetime.fromtimestamp(pdf.stat().st_mtime, UTC)
+        if pdf.is_file()
+        else datetime.now(UTC)
+    )
     return Response(
         content=build_sitemap_xml(
             settings.public_base_url,
@@ -1303,7 +1470,9 @@ def sitemap_xml(settings: SettingsDependency) -> Response:
 )
 def security_txt(settings: SettingsDependency) -> str:
     """RFC 9116 security contact."""
-    expires = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = (datetime.now(UTC) + timedelta(days=365)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
     base = settings.public_base_url.rstrip("/")
     return (
         "# Please report security issues privately; do not test against\n"
@@ -1318,7 +1487,8 @@ def security_txt(settings: SettingsDependency) -> str:
 @app.get("/security.txt", include_in_schema=False)
 def legacy_security_txt() -> RedirectResponse:
     return RedirectResponse(
-        "/.well-known/security.txt", status_code=status.HTTP_301_MOVED_PERMANENTLY
+        "/.well-known/security.txt",
+        status_code=status.HTTP_301_MOVED_PERMANENTLY,
     )
 
 
@@ -1339,12 +1509,14 @@ def _record_visit_with_place(
 
 @app.get("/api/session", response_model=SessionStatus)
 def session_status(
-    request: Request, background_tasks: BackgroundTasks = None  # type: ignore[assignment]
+    request: Request,
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
 ) -> SessionStatus:
     settings = get_settings()
     # Tilly, the visitor counter: the page calls this on load, so only browsers
     # that run the page are counted (one row per browser per IST day,
-    # app.visitors), written after the reply so the database never slows it down.
+    # app.visitors), written after the reply so the database never slows it
+    # down.
     today = ist_today()
     user_agent = request.headers.get("user-agent", "")
     digest = visit_to_record(request.session, user_agent, today)
@@ -1352,13 +1524,19 @@ def session_status(
     if digest is None and background_tasks is not None:
         # Already counted today: a reload may still fill in a place that was
         # missing (IP data not loaded yet), a few times a day at most.
-        retry = place_retry(request.session, user_agent, today, settings.visitor_place_retries)
-    if (digest or retry) and background_tasks is not None:  # None when called by session_end
+        retry = place_retry(
+            request.session, user_agent, today, settings.visitor_place_retries
+        )
+    if (
+        digest or retry
+    ) and background_tasks is not None:  # None when called by session_end
         # The place (country, state, city) is looked up offline and only it is
         # stored; the address goes no further than this task (app.geoip). With
         # Global Privacy Control or Do Not Track on, there is no lookup at all.
         withheld = location_opted_out(request.headers)
-        address = None if withheld or not request.client else request.client.host
+        address = (
+            None if withheld or not request.client else request.client.host
+        )
         background_tasks.add_task(
             _record_visit_with_place,
             settings,
@@ -1373,8 +1551,9 @@ def session_status(
         session_id, used = _session_usage(request.session)
         limit = _session_limit(request.session)
     else:
-        # No calls left today: no allowance to show (never "0/10"), and none fixed
-        # yet, so the session gets the full allowance after the 5:30 AM IST refill.
+        # No calls left today: no allowance to show (never "0/10"), and none
+        # fixed yet, so the session gets the full allowance after the 5:30 AM
+        # IST refill.
         session_id = _session_id(request.session)
         limit = used = 0
     restarted = request.session.pop("session_restarted", None)
@@ -1386,7 +1565,9 @@ def session_status(
         idle_timeout_seconds=settings.session_idle_timeout_seconds,
         nudge_after_seconds=settings.chat_nudge_seconds,
         restarted="idle" if restarted == "idle" else None,
-        restarted_message=_session_idle_message(settings) if restarted == "idle" else None,
+        restarted_message=_session_idle_message(settings)
+        if restarted == "idle"
+        else None,
         chatbot_available=daily.available,
         unavailable_message=None if daily.available else daily_limit_message(),
         daily_resets_at=daily.resets_at,
@@ -1395,19 +1576,22 @@ def session_status(
 
 
 NEW_SESSION_MESSAGE = (
-    "A new session has started with a fresh context, so the earlier conversation "
-    "is gone. Ask away!"
+    "A new session has started with a fresh context, so the earlier "
+    "conversation is gone. Ask away!"
 )
 
 
 @app.post("/api/session/end", response_model=SessionStatus)
 def end_session(
-    request: Request, reason: Annotated[Literal["idle", "new"], Query()] = "idle"
+    request: Request,
+    reason: Annotated[Literal["idle", "new"], Query()] = "idle",
 ) -> SessionStatus:
     """End this session (idle, or the visitor asked for a new one): drop its
     context and start a fresh one with a new question allowance."""
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only."
+        )
     session_id = request.session.get("session_id")
     if isinstance(session_id, str) and session_id:
         _end_session(session_id)
@@ -1418,24 +1602,39 @@ def end_session(
     return result
 
 
-@app.post("/api/clicks", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+@app.post(
+    "/api/clicks",
+    status_code=status.HTTP_204_NO_CONTENT,
+    include_in_schema=False,
+)
 def record_click(
     request: Request,
     background_tasks: BackgroundTasks,
     target: Annotated[str, Query(max_length=20)],
     place: Annotated[str, Query(max_length=20)] = "page",
 ) -> Response:
-    """A click on Priyojit's LinkedIn, GitHub, email or phone link, for the admin
-    panel (app.link_clicks): once per browser, link and day; nothing about the visitor."""
+    """A click on Priyojit's LinkedIn, GitHub, email or phone link, for the
+    admin panel (app.link_clicks): once per browser, link and day; nothing
+    about the visitor."""
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only."
+        )
     today = ist_today()
     counted = click_to_record(
-        request.session, target, place, request.headers.get("user-agent", ""), today
+        request.session,
+        target,
+        place,
+        request.headers.get("user-agent", ""),
+        today,
     )
     if counted:
         background_tasks.add_task(
-            record_link_event, get_settings().database_url, counted[0], counted[1], today
+            record_link_event,
+            get_settings().database_url,
+            counted[0],
+            counted[1],
+            today,
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -1443,9 +1642,12 @@ def record_click(
 @app.post("/api/chat/export", include_in_schema=False)
 def export_chat(request: Request, export: ChatExport) -> Response:
     """The visitor's chat as a PDF (header with Priyojit's details, footer with
-    page numbers). Built from the transcript the page sends; nothing is stored."""
+    page numbers). Built from the transcript the page sends; nothing is stored.
+    """
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only."
+        )
     settings = get_settings()
     pdf = build_chat_pdf(export, settings.public_base_url)
     return Response(
@@ -1454,7 +1656,8 @@ def export_chat(request: Request, export: ChatExport) -> Response:
         headers={
             "Content-Disposition": (
                 "attachment; filename="
-                f'"Priyojit-Chakraborty-chat-{export.local_time():%Y-%m-%d_%H-%M}.pdf"'
+                '"Priyojit-Chakraborty-chat-'
+                f'{export.local_time():%Y-%m-%d_%H-%M}.pdf"'
             ),
             "Cache-Control": "no-store",
         },
@@ -1491,20 +1694,31 @@ def download_resume(
         request.headers.get("user-agent", ""),
     )
     if counted:
-        background_tasks.add_task(record_download, settings.database_url, counted, ist_today())
+        background_tasks.add_task(
+            record_download, settings.database_url, counted, ist_today()
+        )
     if s3_delivery_available(settings):
         try:
             url = create_resume_download_url(settings)
         except (S3ConfigurationError, BotoCoreError) as error:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Resume download is temporarily unavailable; check the S3 configuration.",
+                detail="Resume download is temporarily unavailable; check "
+                "the S3 configuration.",
             ) from error
         _audit_request(
-            request, settings, VISITOR, "resume_download", "presigned_url_created"
+            request,
+            settings,
+            VISITOR,
+            "resume_download",
+            "presigned_url_created",
         )
-        return RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
-    _audit_request(request, settings, VISITOR, "resume_download", "served_by_app")
+        return RedirectResponse(
+            url, status_code=status.HTTP_307_TEMPORARY_REDIRECT
+        )
+    _audit_request(
+        request, settings, VISITOR, "resume_download", "served_by_app"
+    )
     return _local_resume_pdf(settings, "attachment")
 
 
@@ -1531,17 +1745,24 @@ def resume_page(
     page_number = int(page)
     if not s3_delivery_available(settings):
         _audit_request(
-            request, settings, VISITOR, "resume_citation", "served_by_app", {"page": page_number}
+            request,
+            settings,
+            VISITOR,
+            "resume_citation",
+            "served_by_app",
+            {"page": page_number},
         )
         return RedirectResponse(
-            app.url_path_for("view_resume") + f"#page={page_number:d}", status_code=307
+            app.url_path_for("view_resume") + f"#page={page_number:d}",
+            status_code=307,
         )
     try:
         url = create_resume_page_url(settings, page_number)
     except (S3ConfigurationError, BotoCoreError) as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Resume citation is temporarily unavailable; check the S3 configuration.",
+            detail="Resume citation is temporarily unavailable; check the "
+            "S3 configuration.",
         ) from error
     _audit_request(
         request,
@@ -1574,10 +1795,16 @@ def resume_viewer(
         validate_resume_page(settings, page)
     except (ValueError, FileNotFoundError) as error:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Resume page not found."
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resume page not found.",
         ) from error
     _audit_request(
-        request, settings, VISITOR, "resume_citation", "viewer_opened", {"page": int(page)}
+        request,
+        settings,
+        VISITOR,
+        "resume_citation",
+        "viewer_opened",
+        {"page": int(page)},
     )
     template = TEMPLATES_DIR / "viewer.html"
     return HTMLResponse(_render_viewer(template.stat().st_mtime_ns))
@@ -1603,11 +1830,15 @@ def _record_chat_turn(
     sources: list[dict[str, Any]] | None,
     cache_type: str | None,
 ) -> None:
-    """Store a completed turn for the admin chat history (redacted question only)."""
+    """Store a completed turn for the admin chat history (redacted question
+    only).
+    """
     if not session_id or settings.chat_log_max_conversations <= 0:
         return
     screened = screen_user_input(raw_question)
-    question = BLOCKED_QUESTION_PLACEHOLDER if screened.blocked else screened.text
+    question = (
+        BLOCKED_QUESTION_PLACEHOLDER if screened.blocked else screened.text
+    )
     record_chat_turn(
         settings.database_url,
         hashlib.sha256(session_id.encode()).hexdigest(),
@@ -1626,7 +1857,8 @@ def _remember_answer(
     answer: str,
     cache_type: str | None,
 ) -> str:
-    """An answer_id the visitor can vote on (app.feedback), or "" if votes are off.
+    """An answer_id the visitor can vote on (app.feedback), or "" if votes are
+    off.
 
     Keeps the question exactly as typed (before redaction and before any block)
     and as redacted, so a thumbs down on a blocked question shows the admin
@@ -1645,16 +1877,28 @@ def _remember_answer(
     )
 
 
-@app.post("/api/feedback", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+@app.post(
+    "/api/feedback",
+    status_code=status.HTTP_204_NO_CONTENT,
+    include_in_schema=False,
+)
 def answer_feedback(
-    request: Request, feedback: FeedbackRequest, background_tasks: BackgroundTasks
+    request: Request,
+    feedback: FeedbackRequest,
+    background_tasks: BackgroundTasks,
 ) -> Response:
-    """Thumbs up or down on one of this session's answers (a thumbs down needs a reason)."""
+    """Thumbs up or down on one of this session's answers (a thumbs down needs
+    a reason).
+    """
     if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Same-origin only."
+        )
     session_id = request.session.get("session_id")
     turn = (
-        ANSWERS.get(feedback.answer_id, hashlib.sha256(session_id.encode()).hexdigest())
+        ANSWERS.get(
+            feedback.answer_id, hashlib.sha256(session_id.encode()).hexdigest()
+        )
         if isinstance(session_id, str) and session_id
         else None
     )
@@ -1713,7 +1957,9 @@ def _answer_chat(
     principal = VISITOR
 
     def audit(outcome: str, details: dict[str, Any] | None = None) -> None:
-        _audit_request(http_request, settings, principal, "resume_chat", outcome, details)
+        _audit_request(
+            http_request, settings, principal, "resume_chat", outcome, details
+        )
 
     _require_chat_open(settings)
     session_id, calls_remaining = _reserve_chat_call(http_request, audit)
@@ -1745,7 +1991,8 @@ def _require_chat_open(settings: Settings) -> None:
         )
     if provider_exhausted() or not daily_usage(settings).available:
         raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=daily_limit_message()
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=daily_limit_message(),
         )
 
 
@@ -1754,7 +2001,10 @@ def _reserve_chat_call(http_request: Request, audit: Any) -> tuple[str, int]:
     reservation = _reserve_session_call(http_request.session)
     if reservation is None:
         _session_usage(http_request.session)
-        audit("session_quota_exceeded", {"limit": _session_limit(http_request.session)})
+        audit(
+            "session_quota_exceeded",
+            {"limit": _session_limit(http_request.session)},
+        )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=SESSION_EXPIRED_MESSAGE,
@@ -1782,39 +2032,65 @@ def _answer_chat_without_agent(
         calls_remaining += 1
         audit(
             "guardrail_blocked",
-            {"reasons": list(screened.reasons), "calls_remaining": calls_remaining},
+            {
+                "reasons": list(screened.reasons),
+                "calls_remaining": calls_remaining,
+            },
         )
-        return ChatResponse(
-            answer=blocked_answer(screened.reasons),
-            calls_remaining=calls_remaining,
-            steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
-            blocked=True,
-        ), "", ""
+        return (
+            ChatResponse(
+                answer=blocked_answer(screened.reasons),
+                calls_remaining=calls_remaining,
+                steps=[
+                    AgentStep(
+                        stage="guardrails",
+                        detail=_blocked_detail(screened.reasons),
+                    )
+                ],
+                blocked=True,
+            ),
+            "",
+            "",
+        )
     if (english_only := english_only_response(screened.text)) is not None:
         # English only for now: answered before the agent, so it's free too.
         _release_session_call(http_request.session, session_id)
         calls_remaining += 1
         audit("not_english", {"calls_remaining": calls_remaining})
-        return ChatResponse(
-            answer=english_only,
-            calls_remaining=calls_remaining,
-            steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)],
-        ), "", ""
-    safe_question, social_response = prepare_conversational_message(screened.text)
+        return (
+            ChatResponse(
+                answer=english_only,
+                calls_remaining=calls_remaining,
+                steps=[
+                    AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)
+                ],
+            ),
+            "",
+            "",
+        )
+    safe_question, social_response = prepare_conversational_message(
+        screened.text
+    )
     if social_response is not None:
         audit("social_response", {"calls_remaining": calls_remaining})
-        return ChatResponse(
-            answer=social_response,
-            cached=True,
-            cache_type="social",
-            calls_remaining=calls_remaining,
-        ), "", ""
+        return (
+            ChatResponse(
+                answer=social_response,
+                cached=True,
+                cache_type="social",
+                calls_remaining=calls_remaining,
+            ),
+            "",
+            "",
+        )
     answer_prefix, safe_question = split_small_talk(safe_question)
     if (opinion := reframe_opinion(safe_question)) is not None:
         # "Is he the best?": no ranking, but the evidence from the resume.
         answer_prefix = " ".join(filter(None, (answer_prefix, opinion[0])))
         safe_question = opinion[1]
-    stored = _stored_chat_answer(safe_question, http_request, session_id, calls_remaining, audit)
+    stored = _stored_chat_answer(
+        safe_question, http_request, session_id, calls_remaining, audit
+    )
     return stored, safe_question, answer_prefix
 
 
@@ -1825,7 +2101,9 @@ def _stored_chat_answer(
     calls_remaining: int,
     audit: Any,
 ) -> ChatResponse | None:
-    """A personal-topic deferral, a stored FAQ answer or a conversation summary."""
+    """A personal-topic deferral, a stored FAQ answer or a conversation
+    summary.
+    """
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
         audit("personal_topic_deferred", {"calls_remaining": calls_remaining})
@@ -1877,7 +2155,9 @@ def _require_model_configured(settings: Settings, audit: Any) -> None:
 def _chat_service_error(
     error: Exception, http_request: Request, session_id: str, audit: Any
 ) -> HTTPException:
-    """The HTTP error for a service, tool or agent failure (the question is free)."""
+    """The HTTP error for a service, tool or agent failure (the question is
+    free).
+    """
     if not isinstance(error, SERVICE_ERRORS):
         logger.exception("The agent failed while answering.")
     message, code = _service_error(error)
@@ -1905,7 +2185,9 @@ def _agent_chat_response(
     calls_remaining: int,
     audit: Any,
 ) -> ChatResponse:
-    """Relevance gate, semantic cache, then the agent; failures become HTTP errors."""
+    """Relevance gate, semantic cache, then the agent; failures become HTTP
+    errors.
+    """
     try:
         embeddings = OpenRouterEmbeddings(
             key_pool=key_pool(settings),
@@ -2013,10 +2295,14 @@ def _agent_chat_response(
             detail=str(error),
         ) from error
     except Exception as error:  # service, tool or agent failure
-        raise _chat_service_error(error, http_request, session_id, audit) from error
+        raise _chat_service_error(
+            error, http_request, session_id, audit
+        ) from error
 
 
-async def _close_idle_websocket(websocket: WebSocket, settings: Settings) -> None:
+async def _close_idle_websocket(
+    websocket: WebSocket, settings: Settings
+) -> None:
     await websocket.send_json(
         {
             "type": "error",
@@ -2050,9 +2336,13 @@ async def chat_stream(websocket: WebSocket) -> None:
 
 
 async def _open_chat_socket(websocket: WebSocket, settings: Settings) -> bool:
-    """Accept the socket; False (and closed) unless this site's page has a live session."""
+    """Accept the socket; False (and closed) unless this site's page has a live
+    session.
+    """
     if not _same_origin_websocket(websocket, settings):
-        await websocket.close(code=1008, reason="Same-origin WebSocket required.")
+        await websocket.close(
+            code=1008, reason="Same-origin WebSocket required."
+        )
         return False
 
     await websocket.accept()
@@ -2060,7 +2350,10 @@ async def _open_chat_socket(websocket: WebSocket, settings: Settings) -> bool:
     # ended session is reported so the page can start a fresh one.
     if "session_id" not in websocket.session:
         await websocket.send_json(
-            {"type": "error", "message": "Please reload the page to start a chat session."}
+            {
+                "type": "error",
+                "message": "Please reload the page to start a chat session.",
+            }
         )
         await websocket.close(code=1008)
         return False
@@ -2070,13 +2363,16 @@ async def _open_chat_socket(websocket: WebSocket, settings: Settings) -> bool:
     return True
 
 
-async def _receive_chat_request(websocket: WebSocket, settings: Settings) -> ChatRequest | None:
+async def _receive_chat_request(
+    websocket: WebSocket, settings: Settings
+) -> ChatRequest | None:
     """The visitor's question, or None once the socket is closed."""
     try:
-        # A socket that never sends its question is a zombie: close it after the
-        # idle timeout and end the session.
+        # A socket that never sends its question is a zombie: close it after
+        # the idle timeout and end the session.
         payload = await asyncio.wait_for(
-            websocket.receive_json(), timeout=settings.session_idle_timeout_seconds
+            websocket.receive_json(),
+            timeout=settings.session_idle_timeout_seconds,
         )
     except WebSocketDisconnect:
         return None
@@ -2092,25 +2388,41 @@ async def _receive_chat_request(websocket: WebSocket, settings: Settings) -> Cha
         message = next(
             (
                 text
-                for text in (TOO_SHORT_MESSAGE, NO_LETTERS_MESSAGE, TOO_LONG_MESSAGE)
+                for text in (
+                    TOO_SHORT_MESSAGE,
+                    NO_LETTERS_MESSAGE,
+                    TOO_LONG_MESSAGE,
+                )
                 if text in str(error)
             ),
             "Please enter a valid question.",
         )
-        await websocket.send_json({"type": "error", "code": "invalid_question", "message": message})
+        await websocket.send_json(
+            {"type": "error", "code": "invalid_question", "message": message}
+        )
         await websocket.close(code=1008)
         return None
 
 
-async def _refuse_unavailable_chat(websocket: WebSocket, settings: Settings) -> bool:
-    """True (and the socket closed) while re-indexing, out of calls or overloaded."""
+async def _refuse_unavailable_chat(
+    websocket: WebSocket, settings: Settings
+) -> bool:
+    """True (and the socket closed) while re-indexing, out of calls or
+    overloaded.
+    """
     if resume_update_in_progress():
-        await websocket.send_json({"type": "error", "message": RESUME_UPDATING_MESSAGE})
+        await websocket.send_json(
+            {"type": "error", "message": RESUME_UPDATING_MESSAGE}
+        )
         await websocket.close(code=1013)
         return True
     if provider_exhausted() or not daily_usage(settings).available:
         await websocket.send_json(
-            {"type": "error", "message": daily_limit_message(), "chatbot_available": False}
+            {
+                "type": "error",
+                "message": daily_limit_message(),
+                "chatbot_available": False,
+            }
         )
         await websocket.close(code=1008)
         return True
@@ -2131,7 +2443,9 @@ async def _refuse_unavailable_chat(websocket: WebSocket, settings: Settings) -> 
 async def _start_socket_turn(
     websocket: WebSocket, settings: Settings, question: str
 ) -> "_SocketTurn | None":
-    """Reserve one of the session's questions; None (and closed) when none are left."""
+    """Reserve one of the session's questions; None (and closed) when none are
+    left.
+    """
     reservation = _reserve_session_call(websocket.session)
     if reservation is None:
         _, calls_used = _session_usage(websocket.session)
@@ -2147,7 +2461,9 @@ async def _start_socket_turn(
             {
                 "type": "error",
                 "message": SESSION_EXPIRED_MESSAGE,
-                "calls_remaining": max(0, _session_limit(websocket.session) - calls_used),
+                "calls_remaining": max(
+                    0, _session_limit(websocket.session) - calls_used
+                ),
             }
         )
         await websocket.close(code=1008)
@@ -2173,10 +2489,21 @@ class _SocketTurn:
     question: str
     calls_remaining: int
     input_step: AgentStep | None = None
-    answer_prefix: str = ""  # small-talk reply put before the answer ("Hi! ...")
+    answer_prefix: str = (
+        ""  # small-talk reply put before the answer ("Hi! ...")
+    )
 
-    def audit(self, outcome: str, details: dict[str, Any] | None = None) -> None:
-        _audit_request(self.websocket, self.settings, VISITOR, "resume_chat", outcome, details)
+    def audit(
+        self, outcome: str, details: dict[str, Any] | None = None
+    ) -> None:
+        _audit_request(
+            self.websocket,
+            self.settings,
+            VISITOR,
+            "resume_chat",
+            outcome,
+            details,
+        )
 
     def release_call(self) -> None:
         """No model answer: the question is given back."""
@@ -2198,7 +2525,9 @@ class _SocketTurn:
         if self.answer_prefix:
             answer = f"{self.answer_prefix}\n\n{answer}"
         steps = list(steps or [])
-        if self.input_step is not None and not any(item.stage == "guardrails" for item in steps):
+        if self.input_step is not None and not any(
+            item.stage == "guardrails" for item in steps
+        ):
             steps.insert(0, self.input_step)
         for item in steps:
             step_event = {"type": "step", **item.model_dump()}
@@ -2215,7 +2544,11 @@ class _SocketTurn:
             steps=steps,
             blocked=blocked,
             answer_id=_remember_answer(
-                self.settings, self.session_id, self.question, answer, cache_type
+                self.settings,
+                self.session_id,
+                self.question,
+                answer,
+                cache_type,
             ),
         )
         await self.websocket.send_json(event.model_dump())
@@ -2230,21 +2563,32 @@ class _SocketTurn:
         )
 
 
-async def _answer_socket_without_agent(turn: _SocketTurn, screened: Any) -> str | None:
-    """Replies that need no model: refusals, other languages and small talk, then
-    stored answers (_send_stored_answer).
+async def _answer_socket_without_agent(
+    turn: _SocketTurn, screened: Any
+) -> str | None:
+    """Replies that need no model: refusals, other languages and small talk,
+    then stored answers (_send_stored_answer).
 
-    Returns the (possibly reframed) question for the agent, or None once answered."""
+    Returns the (possibly reframed) question for the agent, or None once
+    answered."""
     if screened.blocked:
         # Refusals never reach the model, so they don't use a question.
         turn.release_call()
         turn.audit(
             "guardrail_blocked",
-            {"reasons": list(screened.reasons), "calls_remaining": turn.calls_remaining},
+            {
+                "reasons": list(screened.reasons),
+                "calls_remaining": turn.calls_remaining,
+            },
         )
         await turn.complete(
             blocked_answer(screened.reasons),
-            steps=[AgentStep(stage="guardrails", detail=_blocked_detail(screened.reasons))],
+            steps=[
+                AgentStep(
+                    stage="guardrails",
+                    detail=_blocked_detail(screened.reasons),
+                )
+            ],
             blocked=True,
         )
         return None
@@ -2253,15 +2597,20 @@ async def _answer_socket_without_agent(turn: _SocketTurn, screened: Any) -> str 
         turn.release_call()
         turn.audit("not_english", {"calls_remaining": turn.calls_remaining})
         await turn.complete(
-            english_only, steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)]
+            english_only,
+            steps=[AgentStep(stage="guardrails", detail=ENGLISH_ONLY_STEP)],
         )
         return None
     turn.input_step = AgentStep(
         stage="guardrails", detail=_input_check_detail(screened.redactions)
     )
-    safe_question, social_response = prepare_conversational_message(screened.text)
+    safe_question, social_response = prepare_conversational_message(
+        screened.text
+    )
     if social_response is not None:
-        turn.audit("social_response", {"calls_remaining": turn.calls_remaining})
+        turn.audit(
+            "social_response", {"calls_remaining": turn.calls_remaining}
+        )
         await turn.complete(
             social_response,
             cached=True,
@@ -2273,7 +2622,9 @@ async def _answer_socket_without_agent(turn: _SocketTurn, screened: Any) -> str 
     turn.answer_prefix, safe_question = split_small_talk(safe_question)
     if (opinion := reframe_opinion(safe_question)) is not None:
         # "Is he the best?": no ranking, but the evidence from the resume.
-        turn.answer_prefix = " ".join(filter(None, (turn.answer_prefix, opinion[0])))
+        turn.answer_prefix = " ".join(
+            filter(None, (turn.answer_prefix, opinion[0]))
+        )
         safe_question = opinion[1]
     if await _send_stored_answer(turn, safe_question):
         return None
@@ -2281,10 +2632,15 @@ async def _answer_socket_without_agent(turn: _SocketTurn, screened: Any) -> str 
 
 
 async def _send_stored_answer(turn: _SocketTurn, safe_question: str) -> bool:
-    """A personal-topic deferral, a stored FAQ answer or a conversation summary."""
+    """A personal-topic deferral, a stored FAQ answer or a conversation
+    summary.
+    """
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
-        turn.audit("personal_topic_deferred", {"calls_remaining": turn.calls_remaining})
+        turn.audit(
+            "personal_topic_deferred",
+            {"calls_remaining": turn.calls_remaining},
+        )
         await turn.complete(
             deferral,
             cached=True,
@@ -2311,7 +2667,10 @@ async def _send_stored_answer(turn: _SocketTurn, safe_question: str) -> bool:
         answer, sources = await _async_conversation_summary(turn.session_id)
         turn.audit(
             "conversation_summarized",
-            {"source_count": len(sources), "calls_remaining": turn.calls_remaining},
+            {
+                "source_count": len(sources),
+                "calls_remaining": turn.calls_remaining,
+            },
         )
         await turn.complete(
             answer,
@@ -2393,10 +2752,16 @@ async def _relay_chat_events(turn: _SocketTurn, job: "ChatJob") -> None:
             return
 
 
-async def _record_completed_turn(turn: _SocketTurn, event: dict[str, Any]) -> None:
+async def _record_completed_turn(
+    turn: _SocketTurn, event: dict[str, Any]
+) -> None:
     answer = str(event.get("answer", ""))
     event["answer_id"] = _remember_answer(
-        turn.settings, turn.session_id, turn.question, answer, event.get("cache_type")
+        turn.settings,
+        turn.session_id,
+        turn.question,
+        answer,
+        event.get("cache_type"),
     )
     # Recorded even if the visitor closed the tab before it arrived.
     await run_in_threadpool(
@@ -2431,16 +2796,18 @@ _REDACTION_NAMES = {
 
 
 def _input_check_detail(redactions: dict[str, int]) -> str:
-    """The guardrail step of the thought process: what was checked and changed."""
+    """The thought process's guardrail step: what was checked and changed."""
     checked = (
-        "Checked your message: it has real words, no hidden characters, no code or "
-        "database commands"
+        "Checked your message: it has real words, no hidden characters, no "
+        "code or database commands"
     )
     if not redactions:
         return checked + ", no links and nothing personal. All clear."
     removed = []
     for kind, count in redactions.items():
-        singular, plural = _REDACTION_NAMES.get(kind, (kind.replace("_", " "),) * 2)
+        singular, plural = _REDACTION_NAMES.get(
+            kind, (kind.replace("_", " "),) * 2
+        )
         removed.append(f"{count} {singular if count == 1 else plural}")
     notes = []
     if "link" in redactions:
@@ -2454,20 +2821,26 @@ def _blocked_detail(reasons: Sequence[str]) -> str:
     labels = {
         "sql_injection": "a database (SQL) command",
         "jailbreak": "an attempt to change the assistant's instructions",
-        "code_request": "a request to write code, which is outside a resume assistant's job",
-        "impersonation": "a claim to be Priyojit or an admin, which a chat can't verify",
+        "code_request": "a request to write code, which is outside a resume "
+        "assistant's job",
+        "impersonation": "a claim to be Priyojit or an admin, which a chat "
+        "can't verify",
     }
-    found = sorted({labels.get(reason.split(":")[0], reason) for reason in reasons})
+    found = sorted(
+        {labels.get(reason.split(":")[0], reason) for reason in reasons}
+    )
     return (
         "Checked your message: it contains "
         + " and ".join(found)
-        + ", so it was set aside. Nothing was run, and no question was sent to the model."
+        + ", so it was set aside. Nothing was run, and no question was sent "
+        "to the model."
     )
 
 
 async def _handle_chat_record(record: Record) -> None:
     # Failures inside the answer are handled in _run_chat_job; anything that
-    # escapes is retried by the broker and then dead-lettered (_dead_letter_chat).
+    # escapes is retried by the broker and then dead-lettered
+    # (_dead_letter_chat).
     await _run_chat_job(record.value)
 
 
@@ -2489,20 +2862,32 @@ async def _dead_letter_chat(letter: DeadLetter) -> None:
 
 
 class _ChatJobRun:
-    """One queued chat turn being answered: its thought-process steps and replies."""
+    """One queued chat turn being answered: its thought-process steps and
+    replies.
+    """
 
     def __init__(self, job: ChatJob) -> None:
         self.job = job
         self.calls_remaining = job.calls_remaining
         self.steps: list[AgentStep] = []
-        self.model_streamed = False  # set once the model's own tokens have been sent
+        self.model_streamed = (
+            False  # set once the model's own tokens have been sent
+        )
         self.drafting_announced = False
-        # Every OpenRouter request behind this answer, by kind (app.call_tally).
+        # Every OpenRouter request behind this answer, by kind
+        # (app.call_tally).
         self.llm_calls = call_tally.start()
 
-    def audit(self, outcome: str, details: dict[str, Any] | None = None) -> None:
+    def audit(
+        self, outcome: str, details: dict[str, Any] | None = None
+    ) -> None:
         _audit_request(
-            self.job.connection, self.job.settings, VISITOR, "resume_chat", outcome, details
+            self.job.connection,
+            self.job.settings,
+            VISITOR,
+            "resume_chat",
+            outcome,
+            details,
         )
 
     async def step(self, stage: str, detail: str) -> None:
@@ -2513,10 +2898,14 @@ class _ChatJobRun:
     async def stream_token(self, text: str) -> None:
         if not self.drafting_announced:
             self.drafting_announced = True
-            await self.step("draft", "Writing the answer from what the resume says.")
+            await self.step(
+                "draft", "Writing the answer from what the resume says."
+            )
             if self.job.answer_prefix:
                 await self.job.reply.put(
-                    ChatStreamToken(text=f"{self.job.answer_prefix}\n\n").model_dump()
+                    ChatStreamToken(
+                        text=f"{self.job.answer_prefix}\n\n"
+                    ).model_dump()
                 )
         self.model_streamed = True
         await self.job.reply.put(ChatStreamToken(text=text).model_dump())
@@ -2572,7 +2961,9 @@ async def _run_chat_job(job: ChatJob) -> None:
 
 
 async def _answer_chat_job(run: _ChatJobRun) -> None:
-    """Relevance gate, answer caches, then the agent; failures become error events."""
+    """Relevance gate, answer caches, then the agent; failures become error
+    events.
+    """
     job, settings, safe_question = run.job, run.job.settings, run.job.question
     try:
         embeddings = OpenRouterEmbeddings(
@@ -2585,7 +2976,9 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
             cache_ttl_seconds=settings.embedding_cache_ttl_seconds,
         )
         await run_in_threadpool(sync_resume_index, settings)
-        query_vector = await run_in_threadpool(embeddings.embed_query, safe_question)
+        query_vector = await run_in_threadpool(
+            embeddings.embed_query, safe_question
+        )
         decision = await _job_relevance(run, embeddings, query_vector)
         if decision is None:
             return
@@ -2593,7 +2986,9 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
         if await _job_exact_cache_hit(run, decision, cache_key):
             return
         cache = SemanticAnswerCache(settings)
-        if await _job_semantic_cache_hit(run, decision, cache_key, cache, query_vector):
+        if await _job_semantic_cache_hit(
+            run, decision, cache_key, cache, query_vector
+        ):
             return
         if not model_budget_available(settings):
             mark_provider_exhausted()
@@ -2604,7 +2999,9 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
         await _job_verify_step(run, answer, sources)
         if sources and not decision.contextual:
             ANSWER_CACHE.set(cache_key, (answer, sources))
-            await run_in_threadpool(cache.store, safe_question, answer, query_vector, sources)
+            await run_in_threadpool(
+                cache.store, safe_question, answer, query_vector, sources
+            )
         run.audit(
             "agent_answered",
             {
@@ -2618,7 +3015,9 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
         await run.complete(answer, sources)
     except EmbeddingConfigurationError as error:
         await run.fail(str(error), 1011)
-    except Exception as error:  # service, tool or agent failure: never a broken chat
+    except (
+        Exception
+    ) as error:  # service, tool or agent failure: never a broken chat
         if not isinstance(error, SERVICE_ERRORS):
             logger.exception("The agent failed while answering.")
         message, code = _service_error(error)
@@ -2626,14 +3025,20 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
         # Not the visitor's fault and no answer given: the question is free.
         _release_session_call(job.connection.session, job.session_id)
         run.calls_remaining += 1
-        await run.fail(message, 1011, code=code, retry_after=ERROR_RETRY_SECONDS.get(code))
+        await run.fail(
+            message, 1011, code=code, retry_after=ERROR_RETRY_SECONDS.get(code)
+        )
 
 
-async def _job_relevance(run: _ChatJobRun, embeddings: Any, query_vector: list[float]) -> Any:
+async def _job_relevance(
+    run: _ChatJobRun, embeddings: Any, query_vector: list[float]
+) -> Any:
     """The relevance decision, or None after refusing an off-topic question."""
     settings, safe_question = run.job.settings, run.job.question
     retriever = HybridRetriever(settings, embeddings)
-    previous_question = await _async_session_previous_question(run.job.session_id)
+    previous_question = await _async_session_previous_question(
+        run.job.session_id
+    )
     decision = await run_in_threadpool(
         assess_relevance,
         retriever,
@@ -2664,7 +3069,9 @@ async def _job_relevance(run: _ChatJobRun, embeddings: Any, query_vector: list[f
     return decision
 
 
-async def _job_exact_cache_hit(run: _ChatJobRun, decision: Any, cache_key: str) -> bool:
+async def _job_exact_cache_hit(
+    run: _ChatJobRun, decision: Any, cache_key: str
+) -> bool:
     """Answered from the recent-answers cache (never for follow-ups)."""
     if decision.contextual:
         return False
@@ -2672,9 +3079,13 @@ async def _job_exact_cache_hit(run: _ChatJobRun, decision: Any, cache_key: str) 
     exact_hit = ANSWER_CACHE.get(cache_key)
     if exact_hit is None:
         return False
-    await run.step("cache", "This was asked recently, so here's the answer straight away.")
+    await run.step(
+        "cache", "This was asked recently, so here's the answer straight away."
+    )
     run.audit("answer_cache_hit", {"calls_remaining": run.calls_remaining})
-    await run.complete(exact_hit[0], exact_hit[1], cached=True, cache_type="ttl")
+    await run.complete(
+        exact_hit[0], exact_hit[1], cached=True, cache_type="ttl"
+    )
     return True
 
 
@@ -2694,17 +3105,25 @@ async def _job_semantic_cache_hit(
     if cache_hit is None:
         return False
     cached_answer, cached_sources = cache_hit
-    await run.step("cache", "A similar question was answered earlier, so here's that answer straight away.")
+    await run.step(
+        "cache",
+        "A similar question was answered earlier, so here's that answer "
+        "straight away.",
+    )
     ANSWER_CACHE.set(cache_key, (cached_answer, cached_sources))
     run.audit("semantic_cache_hit", {"calls_remaining": run.calls_remaining})
-    await run.complete(cached_answer, cached_sources, cached=True, cache_type="semantic")
+    await run.complete(
+        cached_answer, cached_sources, cached=True, cache_type="semantic"
+    )
     return True
 
 
 async def _job_agent_answer(
     run: _ChatJobRun, embeddings: Any
 ) -> tuple[str, list[dict[str, Any]]]:
-    """The agent's answer, sent back for revision while a draft would fail checks."""
+    """The agent's answer, sent back for revision while a draft would fail
+    checks.
+    """
     job, settings = run.job, run.job.settings
     sub_questions = decompose_question(job.question)
     if len(sub_questions) > 1:
@@ -2755,7 +3174,10 @@ async def _relay_agent_stream(
                 await run.step(*detail)
             continue
         message_chunk, _metadata = payload
-        if getattr(message_chunk, "type", None) not in {"AIMessageChunk", "ai"}:
+        if getattr(message_chunk, "type", None) not in {
+            "AIMessageChunk",
+            "ai",
+        }:
             continue
         text = _chunk_text(getattr(message_chunk, "content", None))
         if text and stream_tokens:
@@ -2769,7 +3191,8 @@ async def _job_verify_step(
         pages = sorted({int(source["page"]) for source in sources})
         await run.step(
             "verify",
-            f"Double-checked every point against the resume ({_page_phrase(pages)}).",
+            "Double-checked every point against the resume "
+            f"({_page_phrase(pages)}).",
         )
     elif answer.endswith(PROFILE_NOTE_FOOTER):
         await run.step("verify", PROFILE_FAQ_STEP)
@@ -2785,24 +3208,31 @@ def model_budget_available(settings: Settings) -> bool:
     return daily_usage(settings).available
 
 
-# What the visitor reads when an answer fails. None of these count as a question.
+# What the visitor reads when an answer fails. None of these count as a
+# question.
 MODEL_BUSY_MESSAGE = (
     "I'm a little swamped right now: all my free model keys are busy. Your "
     "question wasn't counted. Give me a minute and ask again?"
 )
 TOOL_ERROR_MESSAGE = (
-    "Sorry, I couldn't open Priyojit's resume just now; my search hit a hiccup. "
-    "Your question wasn't counted. Please try again in a few seconds."
+    "Sorry, I couldn't open Priyojit's resume just now; my search hit a "
+    "hiccup. Your question wasn't counted. Please try again in a few seconds."
 )
 AGENT_ERROR_MESSAGE = (
-    "Sorry, I'm feeling a bit under the weather and couldn't finish that answer. "
+    "Sorry, I'm feeling a bit under the weather and couldn't finish that "
+    "answer. "
     "Your question wasn't counted. Please try again in a little while."
 )
 SERVICE_ERROR_MESSAGE = (
-    "Sorry, I can't reach the services I need right now, so I'm down for a moment. "
-    "Your question wasn't counted. Please try again in a minute."
+    "Sorry, I can't reach the services I need right now, so I'm down for a "
+    "moment. Your question wasn't counted. Please try again in a minute."
 )
-ERROR_RETRY_SECONDS = {"model_busy": 60, "tool_error": 15, "agent_error": 30, "service_error": 60}
+ERROR_RETRY_SECONDS = {
+    "model_busy": 60,
+    "tool_error": 15,
+    "agent_error": 30,
+    "service_error": 60,
+}
 SERVICE_ERRORS = (
     httpx.HTTPError,
     requests.RequestException,
@@ -2815,11 +3245,12 @@ SERVICE_ERRORS = (
 
 def _service_error(error: Exception) -> tuple[str, str]:
     """(message, code) for a failed answer. A 429 reaches here only after every
-    key refused it (the key pool retries the next key at once and tenacity tries
-    again): "daily_limit" when no key has requests left today, "model_busy" when
-    they are only rate-limited for the moment. "tool_error": the resume search
-    failed after its retries; "service_error": the model or database could not
-    be reached; "agent_error": anything else that went wrong in the agent."""
+    key refused it (the key pool retries the next key at once and tenacity
+    tries again): "daily_limit" when no key has requests left today,
+    "model_busy" when they are only rate-limited for the moment. "tool_error":
+    the resume search failed after its retries; "service_error": the model or
+    database could not be reached; "agent_error": anything else that went wrong
+    in the agent."""
     if is_daily_limit_error(error):
         pool = key_pool(get_settings())
         if pool is None or pool.usage().remaining <= 0:
@@ -2859,10 +3290,12 @@ def _page_phrase(pages: Sequence[int]) -> str:
 
 def _plan_detail(sub_questions: Sequence[str]) -> str:
     """The thought-process step for a message holding several questions."""
-    listed = " ".join(f"({n}) {question}" for n, question in enumerate(sub_questions, 1))
+    listed = " ".join(
+        f"({n}) {question}" for n, question in enumerate(sub_questions, 1)
+    )
     return (
-        f"Elementary! Your message holds {len(sub_questions)} questions, so I'll "
-        f"investigate each one: {listed}"
+        f"Elementary! Your message holds {len(sub_questions)} questions, so "
+        f"I'll investigate each one: {listed}"
     )
 
 
@@ -2876,13 +3309,16 @@ def _agent_update_steps(
     steps: list[tuple[str, str]] = []
     if not isinstance(payload, dict):
         return steps
-    updates = [update for update in payload.values() if isinstance(update, dict)]
+    updates = [
+        update for update in payload.values() if isinstance(update, dict)
+    ]
     for update in updates:
         for message in update.get("messages", None) or []:
             if not _is_new_message(message, seen):
                 continue
             steps.extend(
-                _tool_call_step(call) for call in getattr(message, "tool_calls", None) or []
+                _tool_call_step(call)
+                for call in getattr(message, "tool_calls", None) or []
             )
             if getattr(message, "type", None) == "tool":
                 steps.append(_tool_result_step(message))
@@ -2890,8 +3326,12 @@ def _agent_update_steps(
 
 
 def _is_new_message(message: Any, seen: set[str] | None) -> bool:
-    """False for a message (by id) already reported; records new ones in ``seen``."""
-    identity = getattr(message, "id", None) or getattr(message, "tool_call_id", None)
+    """False for a message (by id) already reported; records new ones in
+    ``seen``.
+    """
+    identity = getattr(message, "id", None) or getattr(
+        message, "tool_call_id", None
+    )
     if seen is None or not identity:
         return True
     if identity in seen:
@@ -2901,15 +3341,21 @@ def _is_new_message(message: Any, seen: set[str] | None) -> bool:
 
 
 def _tool_call_step(call: dict[str, Any]) -> tuple[str, str]:
-    """A search the agent started: one query, or several decomposed questions."""
+    """A search the agent started: one query or several decomposed ones."""
     args = call.get("args") or {}
     query = str(args.get("query", "")).strip()
-    queries = [str(item).strip() for item in (args.get("queries") or []) if str(item).strip()]
+    queries = [
+        str(item).strip()
+        for item in (args.get("queries") or [])
+        if str(item).strip()
+    ]
     if len(queries) > 1:
         return (
             "search",
             "Looking through Priyojit's resume for each question: "
-            + " ".join(f"({n}) {q[:100]}" for n, q in enumerate(queries[:4], 1)),
+            + " ".join(
+                f"({n}) {q[:100]}" for n, q in enumerate(queries[:4], 1)
+            ),
         )
     return (
         "search",
@@ -2926,7 +3372,10 @@ def _tool_result_step(message: Any) -> tuple[str, str]:
     if found:
         pages = sorted({int(page) for _, page in found})
         noun = "section" if len(found) == 1 else "sections"
-        return ("evidence", f"Found {len(found)} relevant {noun} on {_page_phrase(pages)}.")
+        return (
+            "evidence",
+            f"Found {len(found)} relevant {noun} on {_page_phrase(pages)}.",
+        )
     if "limit" in content.casefold():
         return ("search", "Already have what I need from the resume.")
     return ("evidence", "The resume doesn't seem to cover this.")

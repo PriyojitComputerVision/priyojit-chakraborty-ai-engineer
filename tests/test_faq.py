@@ -24,7 +24,9 @@ def test_known_question_is_answered_without_an_llm() -> None:
 
 
 def test_agentic_ai_question_uses_the_user_provided_profile() -> None:
-    answer = find_faq("Which agentic AI frameworks, models, and cloud platforms does he use?")
+    answer = find_faq(
+        "Which agentic AI frameworks, models, and cloud platforms does he use?"
+    )
 
     assert answer is not None
     assert "AWS Strands Agents" in answer.answer
@@ -34,7 +36,9 @@ def test_agentic_ai_question_uses_the_user_provided_profile() -> None:
 
 def test_security_and_computer_vision_questions_are_preanswered() -> None:
     security = find_faq("How does he secure and deploy AI agents?")
-    vision = find_faq("What multimodal AI and computer vision experience does he have?")
+    vision = find_faq(
+        "What multimodal AI and computer vision experience does he have?"
+    )
 
     assert security is not None
     assert "RBAC/ABAC" in security.answer
@@ -91,16 +95,25 @@ def test_profile_details_beyond_the_resume(question: str) -> None:
     answer = find_faq(question)
 
     assert answer is PROFILE_FAQ
-    for detail in ("Forward Deployed Engineer", "MCP", "A2A", "CI/CD", "cyber security"):
+    for detail in (
+        "Forward Deployed Engineer",
+        "MCP",
+        "A2A",
+        "CI/CD",
+        "cyber security",
+    ):
         assert detail in answer.answer
     assert "[S" not in answer.answer
     assert not answer.from_resume
 
 
 @pytest.mark.parametrize(
-    "question", ["How does he use CI/CD?", "What cyber security controls does he use?"]
+    "question",
+    ["How does he use CI/CD?", "What cyber security controls does he use?"],
 )
-def test_resume_backed_topics_are_not_hijacked_by_profile_notes(question: str) -> None:
+def test_resume_backed_topics_are_not_hijacked_by_profile_notes(
+    question: str,
+) -> None:
     assert find_faq(question) is not PROFILE_FAQ
 
 
@@ -120,16 +133,27 @@ def test_tech_lead_and_management_experience(question: str) -> None:
     answer = find_faq(question)
 
     assert answer is LEADERSHIP_FAQ
-    for detail in ("1.5 years", "7 or more", "agile", "sprint planning", "RFP and RFQ"):
+    for detail in (
+        "1.5 years",
+        "7 or more",
+        "agile",
+        "sprint planning",
+        "RFP and RFQ",
+    ):
         assert detail in answer.answer
     assert not answer.from_resume
 
 
 @pytest.mark.parametrize(
     "question",
-    ["Tell me about his Agentic RFP/RFQ intelligence system", "What AI initiatives does he lead?"],
+    [
+        "Tell me about his Agentic RFP/RFQ intelligence system",
+        "What AI initiatives does he lead?",
+    ],
 )
-def test_resume_project_questions_still_reach_the_resume(question: str) -> None:
+def test_resume_project_questions_still_reach_the_resume(
+    question: str,
+) -> None:
     assert find_faq(question) is None
 
 
@@ -147,7 +171,7 @@ def test_fde_and_forward_deployed_engineer_are_the_same(question: str) -> None:
     assert find_faq(question) is PROFILE_FAQ
 
 
-def test_system_prompt_treats_fde_and_forward_deployed_engineer_as_one_role() -> None:
+def test_system_prompt_treats_fde_and_forward_deployed_as_one_role() -> None:
     from pathlib import Path
 
     prompt = Path("prompts/resume_assistant.md").read_text(encoding="utf-8")
@@ -166,7 +190,9 @@ def test_system_prompt_treats_fde_and_forward_deployed_engineer_as_one_role() ->
         ("Wat are his skils?", "SKILLS"),
     ],
 )
-def test_misspelled_questions_still_match_stored_answers(question: str, expected: str) -> None:
+def test_misspelled_questions_still_match_stored_answers(
+    question: str, expected: str
+) -> None:
     targets = {
         "NOTICE": NOTICE_PERIOD_FAQ,
         "PROFILE": PROFILE_FAQ,
@@ -180,13 +206,18 @@ def test_spelling_correction_keeps_unknown_words() -> None:
     from app.faq import correct_spelling
 
     assert correct_spelling("sumarize the resume") == "summarize the resume"
-    assert correct_spelling("What is the weather today?") == "what is the weather today"
+    assert (
+        correct_spelling("What is the weather today?")
+        == "what is the weather today"
+    )
 
 
 def test_misspelled_salary_question_is_deferred() -> None:
     from app.conversation import PERSONAL_TOPIC_ANSWER, personal_topic_response
 
-    assert personal_topic_response("what is his salery?") == PERSONAL_TOPIC_ANSWER
+    assert (
+        personal_topic_response("what is his salery?") == PERSONAL_TOPIC_ANSWER
+    )
 
 
 def test_faq_prompt_section_lists_every_stored_answer() -> None:
@@ -199,7 +230,9 @@ def test_faq_prompt_section_lists_every_stored_answer() -> None:
     for note_id in PROFILE_NOTE_IDS:
         assert f"[{note_id}]" in section
     assert "60 days" in section
-    assert "[S1]" not in section  # resume answers must still be cited from search
+    assert (
+        "[S1]" not in section
+    )  # resume answers must still be cited from search
     assert load_resume_system_prompt().endswith(section)
 
 
@@ -214,7 +247,9 @@ def test_faq_prompt_section_lists_every_stored_answer() -> None:
         "resume",
     ],
 )
-def test_resume_requests_get_the_download_link_and_summary(question: str) -> None:
+def test_resume_requests_get_the_download_link_and_summary(
+    question: str,
+) -> None:
     from app.faq import RESUME_DOWNLOAD_FAQ, RESUME_SUMMARY_FAQ
 
     answer = find_faq(question)
@@ -222,21 +257,30 @@ def test_resume_requests_get_the_download_link_and_summary(question: str) -> Non
     assert answer is RESUME_DOWNLOAD_FAQ
     assert "](/api/resume/download)" in answer.answer
     assert RESUME_SUMMARY_FAQ.answer in answer.answer
-    assert answer.answer.index("/api/resume/download") < answer.answer.index("Senior AI Engineer")
+    assert answer.answer.index("/api/resume/download") < answer.answer.index(
+        "Senior AI Engineer"
+    )
 
 
 @pytest.mark.parametrize(
     "question",
-    ["Summarize the resume", "give me a summary of the resume", "Is the resume up to date?"],
+    [
+        "Summarize the resume",
+        "give me a summary of the resume",
+        "Is the resume up to date?",
+    ],
 )
-def test_other_resume_questions_do_not_get_the_download_answer(question: str) -> None:
+def test_other_resume_questions_do_not_get_the_download_answer(
+    question: str,
+) -> None:
     from app.faq import RESUME_DOWNLOAD_FAQ
 
     assert find_faq(question) is not RESUME_DOWNLOAD_FAQ
 
 
-# Domains: the home page cards and the stored answer must list the same domains,
-# including the ones the resume doesn't cover (finance and the security work).
+# Domains: the home page cards and the stored answer must list the same
+# domains, including the ones the resume doesn't cover (finance and the
+# security work).
 
 
 def _domain_cards() -> list[tuple[str, str]]:
@@ -244,12 +288,19 @@ def _domain_cards() -> list[tuple[str, str]]:
     from html import unescape
     from pathlib import Path
 
-    html = Path(__file__).resolve().parents[1].joinpath("templates/index.html").read_text(
-        encoding="utf-8"
+    html = (
+        Path(__file__)
+        .resolve()
+        .parents[1]
+        .joinpath("templates/index.html")
+        .read_text(encoding="utf-8")
     )
-    cards = re.findall(r'<article class="domain-card".*?</article>', html, re.DOTALL)
+    cards = re.findall(
+        r'<article class="domain-card".*?</article>', html, re.DOTALL
+    )
     return [
-        (unescape(re.search(r"<h4>(.*?)</h4>", card).group(1)), card) for card in cards
+        (unescape(re.search(r"<h4>(.*?)</h4>", card).group(1)), card)
+        for card in cards
     ]
 
 
@@ -297,7 +348,9 @@ def test_domain_questions_get_the_stored_domains_answer(question: str) -> None:
     answer = find_faq(question)
 
     assert answer is DOMAINS_FAQ
-    assert not answer.from_resume  # answered from the note, never cited to the resume
+    assert (
+        not answer.from_resume
+    )  # answered from the note, never cited to the resume
     assert "Web penetration testing" in answer.answer
 
 
@@ -310,7 +363,9 @@ def test_domain_questions_get_the_stored_domains_answer(question: str) -> None:
         "what is his finansial package",
     ],
 )
-def test_domain_answer_does_not_take_over_other_questions(question: str) -> None:
+def test_domain_answer_does_not_take_over_other_questions(
+    question: str,
+) -> None:
     from app.faq import DOMAINS_FAQ
 
     assert find_faq(question) is not DOMAINS_FAQ
@@ -320,7 +375,9 @@ def test_system_prompt_carries_the_domains_note() -> None:
     from app.agent import load_resume_system_prompt
     from app.faq import DOMAINS_FAQ, PROFILE_NOTE_IDS
 
-    note_id = next(key for key, item in PROFILE_NOTE_IDS.items() if item is DOMAINS_FAQ)
+    note_id = next(
+        key for key, item in PROFILE_NOTE_IDS.items() if item is DOMAINS_FAQ
+    )
     prompt = load_resume_system_prompt()
     assert f"[{note_id}] Q: {DOMAINS_FAQ.question}" in prompt
     for domain in ("Financial services", "AI red teaming", "Cyber security"):
@@ -350,8 +407,12 @@ def test_foundry_questions_get_the_stored_note(question: str) -> None:
 def test_foundry_is_shown_with_the_other_platforms() -> None:
     from pathlib import Path
 
-    html = Path(__file__).resolve().parents[1].joinpath("templates/index.html").read_text(
-        encoding="utf-8"
+    html = (
+        Path(__file__)
+        .resolve()
+        .parents[1]
+        .joinpath("templates/index.html")
+        .read_text(encoding="utf-8")
     )
     assert "<span>Microsoft Foundry</span>" in html
     assert '"Microsoft Foundry"' in html  # structured data knowsAbout
@@ -396,9 +457,17 @@ def test_every_domain_is_found_even_when_misspelled(question: str) -> None:
 
 @pytest.mark.parametrize(
     "question",
-    ["microsft foundry", "azur ai foundry", "foundary", "ai foundy", "azure foundry"],
+    [
+        "microsft foundry",
+        "azur ai foundry",
+        "foundary",
+        "ai foundy",
+        "azure foundry",
+    ],
 )
-def test_misspelled_foundry_questions_get_the_foundry_note(question: str) -> None:
+def test_misspelled_foundry_questions_get_the_foundry_note(
+    question: str,
+) -> None:
     from app.faq import FOUNDRY_FAQ
 
     assert find_faq(question) is FOUNDRY_FAQ
@@ -418,7 +487,9 @@ def test_misspelled_foundry_questions_get_the_foundry_note(question: str) -> Non
         "what are his skills",
     ],
 )
-def test_project_and_other_questions_are_not_taken_by_domains(question: str) -> None:
+def test_project_and_other_questions_are_not_taken_by_domains(
+    question: str,
+) -> None:
     from app.faq import DOMAINS_FAQ
 
     assert find_faq(question) is not DOMAINS_FAQ
@@ -440,7 +511,9 @@ def test_project_and_other_questions_are_not_taken_by_domains(question: str) -> 
         "groundednes",
     ],
 )
-def test_evaluation_metric_questions_get_the_metrics_note(question: str) -> None:
+def test_evaluation_metric_questions_get_the_metrics_note(
+    question: str,
+) -> None:
     from app.faq import EVALUATION_METRICS_FAQ
 
     assert find_faq(question) is EVALUATION_METRICS_FAQ
@@ -451,8 +524,22 @@ def test_metrics_note_explains_every_metric_and_is_in_the_prompt() -> None:
     from app.faq import EVALUATION_METRICS_FAQ, PROFILE_NOTE_IDS
 
     assert not EVALUATION_METRICS_FAQ.from_resume
-    for metric in ("Precision@K", "Recall@K", "MRR", "Context relevancy", "Faithfulness", "Groundedness"):
+    for metric in (
+        "Precision@K",
+        "Recall@K",
+        "MRR",
+        "Context relevancy",
+        "Faithfulness",
+        "Groundedness",
+    ):
         assert metric in EVALUATION_METRICS_FAQ.answer
-    note_id = next(key for key, item in PROFILE_NOTE_IDS.items() if item is EVALUATION_METRICS_FAQ)
+    note_id = next(
+        key
+        for key, item in PROFILE_NOTE_IDS.items()
+        if item is EVALUATION_METRICS_FAQ
+    )
     assert note_id == "P6"  # added last: earlier note ids are unchanged
-    assert f"[{note_id}] Q: {EVALUATION_METRICS_FAQ.question}" in load_resume_system_prompt()
+    assert (
+        f"[{note_id}] Q: {EVALUATION_METRICS_FAQ.question}"
+        in load_resume_system_prompt()
+    )

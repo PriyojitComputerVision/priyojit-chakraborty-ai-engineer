@@ -42,7 +42,10 @@ class UsageStore:
         self.database_url = database_url
 
     def ensure_table(self) -> None:
-        with maintenance_session(), psycopg.connect(self.database_url) as connection:
+        with (
+            maintenance_session(),
+            psycopg.connect(self.database_url) as connection,
+        ):
             guarded_execute(
                 connection,
                 """
@@ -58,7 +61,8 @@ class UsageStore:
             )
             guarded_execute(
                 connection,
-                "DELETE FROM openrouter_key_usage WHERE usage_day < %s::date - %s",
+                "DELETE FROM openrouter_key_usage WHERE usage_day < "
+                "%s::date - %s",
                 (date.today(), KEEP_DAYS),
             )
 
@@ -67,7 +71,8 @@ class UsageStore:
         with psycopg.connect(self.database_url) as connection:
             rows = guarded_execute(
                 connection,
-                "SELECT key_digest, used FROM openrouter_key_usage WHERE usage_day = %s",
+                "SELECT key_digest, used FROM openrouter_key_usage WHERE "
+                "usage_day = %s",
                 (day,),
             ).fetchall()
         return {digest: int(used) for digest, used in rows}

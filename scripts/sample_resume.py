@@ -33,11 +33,12 @@ CERTIFICATIONS = (
 
 # Enough text per page for several overlapping 2,000-character chunks.
 PARAGRAPH = (
-    "Sample resume text for automated tests. Built agentic retrieval systems with "
-    "hybrid search, guardrails and evaluation, deployed on managed cloud services "
-    "with continuous integration. Led small engineering teams, wrote design "
-    "documents and reviewed code. This paragraph is filler that gives the chunker "
-    "realistic amounts of text to split, with no personal details of any kind. "
+    "Sample resume text for automated tests. Built agentic retrieval systems "
+    "with hybrid search, guardrails and evaluation, deployed on managed "
+    "cloud services with continuous integration. Led small engineering "
+    "teams, wrote design documents and reviewed code. This paragraph is "
+    "filler that gives the chunker realistic amounts of text to split, with "
+    "no personal details of any kind. "
 )
 
 
@@ -53,7 +54,9 @@ def write_sample_resume(path: Path) -> Path:
     pdf.set_font("Helvetica", "B", 16)
     pdf.cell(0, 10, NAME, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
-    pdf.cell(0, 6, "Senior AI Engineer (sample)", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(
+        0, 6, "Senior AI Engineer (sample)", new_x="LMARGIN", new_y="NEXT"
+    )
     pdf.ln(4)
     pdf.set_font("Helvetica", "B", 12)
     pdf.cell(0, 8, "EXPERIENCE", new_x="LMARGIN", new_y="NEXT")
@@ -64,7 +67,9 @@ def write_sample_resume(path: Path) -> Path:
 
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, "PUBLICATIONS & CERTIFICATIONS", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(
+        0, 8, "PUBLICATIONS & CERTIFICATIONS", new_x="LMARGIN", new_y="NEXT"
+    )
     pdf.set_font("Helvetica", size=10)
     for item in CERTIFICATIONS:
         pdf.cell(0, 6, f"- {item}", new_x="LMARGIN", new_y="NEXT")

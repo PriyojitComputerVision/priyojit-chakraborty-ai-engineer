@@ -51,24 +51,38 @@ def langsmith(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
     monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
     monkeypatch.setattr(langsmith_view, "tracing_status", lambda: "on")
-    monkeypatch.setattr(langsmith_view, "tracing_project", lambda: "resume-production")
+    monkeypatch.setattr(
+        langsmith_view, "tracing_project", lambda: "resume-production"
+    )
     monkeypatch.setattr(
         langsmith_view,
         "tracing_details",
-        lambda: {"tracing_destination": "agent resume / production", "tracing_upload_errors": 0},
+        lambda: {
+            "tracing_destination": "agent resume / production",
+            "tracing_upload_errors": 0,
+        },
     )
 
     def get(url, params=None, headers=None, timeout=None):
         state["calls"] += 1
         state["headers"].append(headers)
-        assert url == "https://api.smith.langchain.com/api/v2/sessions" and params["name"] == "resume-production"
-        return _Response(200, {"items": state["sessions"], "next_cursor": None})
+        assert (
+            url == "https://api.smith.langchain.com/api/v2/sessions"
+            and params["name"] == "resume-production"
+        )
+        return _Response(
+            200, {"items": state["sessions"], "next_cursor": None}
+        )
 
     def post(url, json=None, headers=None, timeout=None):
         state["calls"] += 1
         state["queries"].append(json)
         assert url == "https://api.smith.langchain.com/api/v2/runs/query"
-        assert json["project_ids"] == [SESSION] and json["is_root"] and json["min_start_time"]
+        assert (
+            json["project_ids"] == [SESSION]
+            and json["is_root"]
+            and json["min_start_time"]
+        )
         return _Response(200, {"items": state["runs"], "next_cursor": None})
 
     monkeypatch.setattr(langsmith_view.requests, "get", get)
@@ -78,52 +92,91 @@ def langsmith(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     langsmith_view.clear_cache()
 
 
-def test_card_lists_runs_with_links_and_no_inputs_or_key(langsmith: dict[str, Any]) -> None:
+def test_card_lists_runs_with_links_and_no_inputs_or_key(
+    langsmith: dict[str, Any],
+) -> None:
     html = admin_module._tracing_section()
-    assert "id='tracing'" in html and "data-refresh" in html and "table-scroll" in html
+    assert (
+        "id='tracing'" in html
+        and "data-refresh" in html
+        and "table-scroll" in html
+    )
     assert "resume-chat" in html and "3.5 s" in html and "1,234" in html
-    assert f"https://smith.langchain.com/o/{TENANT}/projects/p/{SESSION}" in html
+    assert (
+        f"https://smith.langchain.com/o/{TENANT}/projects/p/{SESSION}" in html
+    )
     assert "rel='noopener noreferrer'" in html
     assert "agent resume / production" in html and "resume-production" in html
     assert "SECRET" not in html and KEY not in html
-    assert langsmith["headers"][0] == {"x-api-key": KEY}  # the key only goes to LangSmith
+    assert langsmith["headers"][0] == {
+        "x-api-key": KEY
+    }  # the key only goes to LangSmith
 
 
-def test_runs_query_never_asks_for_inputs_or_outputs(langsmith: dict[str, Any]) -> None:
+def test_runs_query_never_asks_for_inputs_or_outputs(
+    langsmith: dict[str, Any],
+) -> None:
     langsmith_view.tracing_overview()
     selects = langsmith["queries"][0]["selects"]
-    assert "APP_PATH" in selects and not {"INPUTS", "OUTPUTS", "INPUTS_PREVIEW", "OUTPUTS_PREVIEW"} & set(selects)
+    assert "APP_PATH" in selects and not {
+        "INPUTS",
+        "OUTPUTS",
+        "INPUTS_PREVIEW",
+        "OUTPUTS_PREVIEW",
+    } & set(selects)
 
 
-def test_uppercase_v2_status_still_gets_its_badge(langsmith: dict[str, Any]) -> None:
+def test_uppercase_v2_status_still_gets_its_badge(
+    langsmith: dict[str, Any],
+) -> None:
     langsmith["runs"] = [_run(status="SUCCESS")]
     assert "badge answered'>success<" in admin_module._tracing_section()
 
 
-def test_brownout_410_shows_on_the_card(langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(langsmith_view.requests, "get", lambda *_a, **_k: _Response(410, {}))
+def test_brownout_410_shows_on_the_card(
+    langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        langsmith_view.requests, "get", lambda *_a, **_k: _Response(410, {})
+    )
     assert "LangSmith answered HTTP 410." in admin_module._tracing_section()
 
 
 @pytest.mark.parametrize(
     "endpoint",
-    ["https://eu.api.smith.langchain.com", "https://eu.api.smith.langchain.com/", "https://eu.api.smith.langchain.com/api/v1", "https://eu.api.smith.langchain.com/api"],
+    [
+        "https://eu.api.smith.langchain.com",
+        "https://eu.api.smith.langchain.com/",
+        "https://eu.api.smith.langchain.com/api/v1",
+        "https://eu.api.smith.langchain.com/api",
+    ],
 )
-def test_api_base_accepts_every_endpoint_spelling(monkeypatch: pytest.MonkeyPatch, endpoint: str) -> None:
+def test_api_base_accepts_every_endpoint_spelling(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str
+) -> None:
     from app.tracing import api_base
 
     monkeypatch.setenv("LANGSMITH_ENDPOINT", endpoint)
     assert api_base() == "https://eu.api.smith.langchain.com"
 
 
-def test_card_escapes_run_fields_and_drops_foreign_links(langsmith: dict[str, Any]) -> None:
-    langsmith["runs"] = [_run(name="<img src=x onerror=alert(1)>", app_path="https://evil.example/o/x")]
+def test_card_escapes_run_fields_and_drops_foreign_links(
+    langsmith: dict[str, Any],
+) -> None:
+    langsmith["runs"] = [
+        _run(
+            name="<img src=x onerror=alert(1)>",
+            app_path="https://evil.example/o/x",
+        )
+    ]
     html = admin_module._tracing_section()
     assert "<img" not in html and "&lt;img" in html
     assert "evil.example" not in html
 
 
-def test_results_are_cached_between_auto_refreshes(langsmith: dict[str, Any]) -> None:
+def test_results_are_cached_between_auto_refreshes(
+    langsmith: dict[str, Any],
+) -> None:
     langsmith_view.tracing_overview()
     langsmith_view.tracing_overview()
     assert langsmith["calls"] == 2  # one sessions + one runs call, then cached
@@ -131,9 +184,14 @@ def test_results_are_cached_between_auto_refreshes(langsmith: dict[str, Any]) ->
     assert langsmith["calls"] == 4
 
 
-def test_langsmith_problems_show_on_the_card(langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_langsmith_problems_show_on_the_card(
+    langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     langsmith["sessions"] = []
-    assert "No project named resume-production yet" in admin_module._tracing_section()
+    assert (
+        "No project named resume-production yet"
+        in admin_module._tracing_section()
+    )
 
     langsmith_view.clear_cache()
 
@@ -145,12 +203,20 @@ def test_langsmith_problems_show_on_the_card(langsmith: dict[str, Any], monkeypa
     assert "be reached just now" in html and "boom" not in html
 
 
-def test_unconfigured_tracing_never_calls_langsmith(langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(langsmith_view, "tracing_status", lambda: "not configured")
+def test_unconfigured_tracing_never_calls_langsmith(
+    langsmith: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        langsmith_view, "tracing_status", lambda: "not configured"
+    )
     html = admin_module._tracing_section()
-    assert "configured (no LANGSMITH_API_KEY" in html and langsmith["calls"] == 0
+    assert (
+        "configured (no LANGSMITH_API_KEY" in html and langsmith["calls"] == 0
+    )
 
 
 def test_tracing_card_needs_its_own_admin_grant() -> None:
     assert "admin:view_tracing" in ADMIN_POLICIES
-    assert not is_authorized(VISITOR, "admin:view_tracing", admin_module.ADMIN_RESOURCE)
+    assert not is_authorized(
+        VISITOR, "admin:view_tracing", admin_module.ADMIN_RESOURCE
+    )

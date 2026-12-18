@@ -8,9 +8,9 @@
 // Text that can't be found with enough confidence is not highlighted.
 // A search box finds and highlights any text.
 // Everything is built with createElement/textContent (no innerHTML).
-import * as pdfjsLib from "./pdfjs/pdf.min.mjs";
+import * as pdfjsLib from "./vendor/pdfjs/pdf.min.mjs";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", import.meta.url).href;
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
 
 const PDF_URL = "/api/resume/view";
 const MAX_PIXEL_RATIO = 2.5;

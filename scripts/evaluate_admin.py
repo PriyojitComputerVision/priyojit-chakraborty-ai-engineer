@@ -118,15 +118,25 @@ class RouteCase(BaseModel):
 
 
 Case = Annotated[
-    AuthCase | PolicyCase | PdfCase | ExtractionCase | IssuerCase
-    | CertificateInputCase | SqlCase | RouteCase,
+    AuthCase
+    | PolicyCase
+    | PdfCase
+    | ExtractionCase
+    | IssuerCase
+    | CertificateInputCase
+    | SqlCase
+    | RouteCase,
     Field(discriminator="type"),
 ]
 _CASES = TypeAdapter(list[Case])
 
 
 def load_cases(path: Path = DATASET) -> list[Any]:
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     return _CASES.validate_python(rows)
 
 
@@ -147,29 +157,42 @@ def _pdf_bytes(kind: str, settings: Settings) -> bytes:
 CaseResult = tuple[bool, str]
 
 
-def _evaluate_auth(case: AuthCase, settings: Settings, password_hash: str) -> CaseResult:
-    ok = (
-        case.username.strip().casefold() == TEST_USERNAME
-        and verify_password(resolve_password(case.password), password_hash)
+def _evaluate_auth(
+    case: AuthCase, settings: Settings, password_hash: str
+) -> CaseResult:
+    ok = case.username.strip().casefold() == TEST_USERNAME and verify_password(
+        resolve_password(case.password), password_hash
     )
     return ok == case.expected, f"signed_in={ok}"
 
 
-def _evaluate_policy(case: PolicyCase, settings: Settings, password_hash: str) -> CaseResult:
+def _evaluate_policy(
+    case: PolicyCase, settings: Settings, password_hash: str
+) -> CaseResult:
     attributes = dict(case.attributes)
     if case.login_age_seconds:
         attributes["login_at"] = str(time.time() - case.login_age_seconds)
-    principal = Principal(subject="eval", roles=frozenset(case.roles), attributes=attributes)
-    classification = "public" if case.action.startswith("tool:") else "internal"
+    principal = Principal(
+        subject="eval", roles=frozenset(case.roles), attributes=attributes
+    )
+    classification = (
+        "public" if case.action.startswith("tool:") else "internal"
+    )
     allowed = is_authorized(
-        principal, case.action, Resource(name="eval", classification=classification)
+        principal,
+        case.action,
+        Resource(name="eval", classification=classification),
     )
     return allowed == case.expected, f"allowed={allowed}"
 
 
-def _evaluate_pdf(case: PdfCase, settings: Settings, password_hash: str) -> CaseResult:
+def _evaluate_pdf(
+    case: PdfCase, settings: Settings, password_hash: str
+) -> CaseResult:
     try:
-        validate_resume_pdf(_pdf_bytes(case.file, settings), settings.admin_max_upload_bytes)
+        validate_resume_pdf(
+            _pdf_bytes(case.file, settings), settings.admin_max_upload_bytes
+        )
         accepted, reason = True, "accepted"
     except ValueError as error:
         accepted, reason = False, str(error)
@@ -187,7 +210,9 @@ def _evaluate_extraction(
     return not missing, f"extracted={len(items)} missing={missing}"
 
 
-def _evaluate_issuer(case: IssuerCase, settings: Settings, password_hash: str) -> CaseResult:
+def _evaluate_issuer(
+    case: IssuerCase, settings: Settings, password_hash: str
+) -> CaseResult:
     issuer, _url = _infer_issuer(case.name)
     return issuer == case.expected_issuer, f"issuer={issuer}"
 
@@ -203,7 +228,9 @@ def _evaluate_certificate_input(
     return valid == case.expected, f"valid={valid}"
 
 
-def _evaluate_sql(case: SqlCase, settings: Settings, password_hash: str) -> CaseResult:
+def _evaluate_sql(
+    case: SqlCase, settings: Settings, password_hash: str
+) -> CaseResult:
     try:
         check_sql(case.sql, case.context)
         allowed = True
@@ -212,13 +239,17 @@ def _evaluate_sql(case: SqlCase, settings: Settings, password_hash: str) -> Case
     return allowed == case.expected, f"allowed={allowed}"
 
 
-def _evaluate_route(case: RouteCase, settings: Settings, password_hash: str) -> CaseResult:
+def _evaluate_route(
+    case: RouteCase, settings: Settings, password_hash: str
+) -> CaseResult:
     from fastapi.testclient import TestClient
 
     import app.admin as admin_module
     from app.main import app
 
-    configured = Settings(admin_username=TEST_USERNAME, admin_password_hash=password_hash)
+    configured = Settings(
+        admin_username=TEST_USERNAME, admin_password_hash=password_hash
+    )
     app.dependency_overrides[admin_module._settings] = lambda: configured
     try:
         client = TestClient(app)
@@ -250,7 +281,9 @@ _EVALUATORS: tuple[tuple[type, Any], ...] = (
 )
 
 
-def evaluate_case(case: Any, settings: Settings, password_hash: str) -> CaseResult:
+def evaluate_case(
+    case: Any, settings: Settings, password_hash: str
+) -> CaseResult:
     for case_type, evaluate in _EVALUATORS:
         if isinstance(case, case_type):
             return evaluate(case, settings, password_hash)
@@ -263,10 +296,17 @@ def run() -> dict[str, Any]:
     results = []
     for case in load_cases():
         passed, detail = evaluate_case(case, settings, password_hash)
-        results.append({"id": case.id, "type": case.type, "passed": passed, "detail": detail})
-        # Only the verdict, case id and the dataset's own description are logged.
-        # `detail` stays in the returned results: auth cases derive it from
-        # password checks, so it never goes to the log.
+        results.append(
+            {
+                "id": case.id,
+                "type": case.type,
+                "passed": passed,
+                "detail": detail,
+            }
+        )
+        # Only the verdict, case id and the dataset's own description are
+        # logged. `detail` stays in the returned results: auth cases derive it
+        # from password checks, so it never goes to the log.
         logger.log(
             logging.INFO if passed else logging.ERROR,
             "%s  %-8s %s",
@@ -280,9 +320,12 @@ def run() -> dict[str, Any]:
     summary = {
         "cases": len(results),
         "passed": sum(r["passed"] for r in results),
-        "pass_rate": round(sum(r["passed"] for r in results) / len(results), 4),
+        "pass_rate": round(
+            sum(r["passed"] for r in results) / len(results), 4
+        ),
         "pass_rate_by_type": {
-            kind: round(sum(values) / len(values), 4) for kind, values in sorted(by_type.items())
+            kind: round(sum(values) / len(values), 4)
+            for kind, values in sorted(by_type.items())
         },
     }
     logger.info(json.dumps(summary, indent=2))

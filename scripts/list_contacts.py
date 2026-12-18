@@ -30,7 +30,9 @@ def main() -> None:
     lines: list[str] = []
     for item in messages:
         mark = "emailed" if item["notified"] else "stored"
-        lines.append(f"#{item['id']}  {item['created_at']:%Y-%m-%d %H:%M}  [{mark}]")
+        lines.append(
+            f"#{item['id']}  {item['created_at']:%Y-%m-%d %H:%M}  [{mark}]"
+        )
         lines.append(f"  From: {item['name']} <{item['email']}>")
         lines.append("  " + item["message"].replace("\n", "\n  "))
     sys.stdout.write("\n".join(lines) + "\n")

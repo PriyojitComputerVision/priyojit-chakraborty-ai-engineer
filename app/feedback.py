@@ -65,9 +65,13 @@ class AnsweredTurn:
 
 
 class AnswerRegistry:
-    """Answers that can still be voted on, by answer_id (in memory, bounded, expiring)."""
+    """Answers that can still be voted on, by answer_id (in memory, bounded,
+    expiring).
+    """
 
-    def __init__(self, ttl: float = PENDING_TTL_SECONDS, max_items: int = MAX_PENDING) -> None:
+    def __init__(
+        self, ttl: float = PENDING_TTL_SECONDS, max_items: int = MAX_PENDING
+    ) -> None:
         self._ttl = ttl
         self._max_items = max_items
         self._items: OrderedDict[str, AnsweredTurn] = OrderedDict()
@@ -76,7 +80,10 @@ class AnswerRegistry:
     def _expire(self, now: float) -> None:
         while self._items:
             answer_id, turn = next(iter(self._items.items()))
-            if now - turn.created <= self._ttl and len(self._items) <= self._max_items:
+            if (
+                now - turn.created <= self._ttl
+                and len(self._items) <= self._max_items
+            ):
                 break
             del self._items[answer_id]
 
@@ -107,11 +114,15 @@ class AnswerRegistry:
         return answer_id
 
     def get(self, answer_id: str, session_digest: str) -> AnsweredTurn | None:
-        """The answer, only for the session it was given in and while it can be voted on."""
+        """The answer, only for the session it was given in and while it can be
+        voted on.
+        """
         with self._lock:
             self._expire(time.monotonic())
             turn = self._items.get(answer_id)
-        if turn is None or not secrets.compare_digest(turn.session_digest, session_digest):
+        if turn is None or not secrets.compare_digest(
+            turn.session_digest, session_digest
+        ):
             return None
         return turn
 
@@ -121,7 +132,7 @@ class AnswerRegistry:
 
 
 def _storable(text: str, limit: int = MAX_TEXT) -> str:
-    """Kept as written, only trimmed to size (PostgreSQL text cannot hold NUL)."""
+    """Kept as written, trimmed to size (PostgreSQL text cannot hold NUL)."""
     return text.replace("\x00", "")[:limit]
 
 
@@ -129,16 +140,20 @@ ANSWERS = AnswerRegistry()
 
 
 class FeedbackError(ValueError):
-    """A vote the server will not store; the message is shown to the visitor."""
+    """A vote the server won't store; the message is shown to the visitor."""
 
 
 def clean_vote(rating: str, comment: str) -> tuple[str, str]:
-    """Validate a vote: thumbs down needs a reason. Returns (rating, trimmed comment)."""
+    """Validate a vote: thumbs down needs a reason. Returns (rating, trimmed
+    comment).
+    """
     if rating not in RATINGS:
         raise FeedbackError("Unknown rating.")
     comment = _storable(comment.strip(), MAX_COMMENT)
     if rating == "down" and len(" ".join(comment.split())) < MIN_DOWN_COMMENT:
-        raise FeedbackError("Please tell us what went wrong, so the answers can get better.")
+        raise FeedbackError(
+            "Please tell us what went wrong, so the answers can get better."
+        )
     return rating, comment
 
 
@@ -165,7 +180,8 @@ def ensure_feedback_table(database_url: str) -> None:
         )
         guarded_execute(
             connection,
-            "CREATE INDEX IF NOT EXISTS answer_feedback_created_idx ON answer_feedback (created_at)",
+            "CREATE INDEX IF NOT EXISTS answer_feedback_created_idx ON "
+            "answer_feedback (created_at)",
         )
 
 
@@ -187,7 +203,8 @@ def record_feedback(
                 connection,
                 """
                 INSERT INTO answer_feedback
-                    (answer_id, session_digest, rating, comment, question_raw, question,
+                    (answer_id, session_digest, rating, comment,
+                    question_raw, question,
                      answer, outcome, blocked, block_reasons)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (answer_id) DO UPDATE SET
@@ -213,13 +230,16 @@ def record_feedback(
                 """
                 DELETE FROM answer_feedback
                 WHERE id NOT IN (
-                    SELECT id FROM answer_feedback ORDER BY created_at DESC, id DESC LIMIT %s
+                    SELECT id FROM answer_feedback ORDER BY created_at DESC,
+                    id DESC LIMIT %s
                 )
                 """,
                 (max_rows,),
             )
     except psycopg.Error:
-        logger.exception("Could not store answer feedback; the chat was not affected.")
+        logger.exception(
+            "Could not store answer feedback; the chat was not affected."
+        )
 
 
 def list_feedback(database_url: str, limit: int) -> dict[str, Any]:
@@ -236,7 +256,8 @@ def list_feedback(database_url: str, limit: int) -> dict[str, Any]:
         rows = guarded_execute(
             connection,
             """
-            SELECT created_at, session_digest, rating, comment, question_raw, question,
+            SELECT created_at, session_digest, rating, comment, question_raw,
+            question,
                    answer, outcome, blocked, block_reasons
             FROM answer_feedback ORDER BY created_at DESC, id DESC LIMIT %s
             """,
@@ -257,11 +278,23 @@ def list_feedback(database_url: str, limit: int) -> dict[str, Any]:
                 "answer": answer,
                 "outcome": outcome,
                 "blocked": bool(blocked),
-                "block_reasons": [reason for reason in str(reasons or "").split(",") if reason],
+                "block_reasons": [
+                    reason
+                    for reason in str(reasons or "").split(",")
+                    if reason
+                ],
             }
             for (
-                created_at, digest, rating, comment, question_raw, question,
-                answer, outcome, blocked, reasons,
+                created_at,
+                digest,
+                rating,
+                comment,
+                question_raw,
+                question,
+                answer,
+                outcome,
+                blocked,
+                reasons,
             ) in rows
         ],
     }

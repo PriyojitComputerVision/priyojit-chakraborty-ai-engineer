@@ -12,8 +12,8 @@ class FAQItem(BaseModel):
     question: str
     answer: str
     aliases: tuple[str, ...] = ()
-    # Resume pages backing the answer. Empty for details Priyojit shared that are
-    # not in the resume (profile notes); those answers carry no citations.
+    # Resume pages backing the answer. Empty for details Priyojit shared that
+    # are not in the resume (profile notes); those answers carry no citations.
     source_pages: tuple[int, ...] = ()
     # Optional regex (matched against the normalized question) for rephrasings.
     pattern: str = ""
@@ -32,21 +32,24 @@ PROFILE_FAQ = FAQItem(
     question="What does Priyojit bring beyond the resume?",
     answer=(
         "Beyond the resume, here is what Priyojit brings:\n\n"
-        "- **Forward Deployed Engineer mindset:** works close to the real problem and "
-        "turns it into a working AI solution quickly, then takes it to production.\n"
-        "- **Rapid AI solution building:** quickly prototypes and ships solutions with "
-        "AI, from idea to a usable product.\n"
-        "- **Tech lead and team management:** 1.5 years as a tech lead managing teams "
-        "of 7+, with an understanding of agile methodologies, sprint planning and the "
-        "RFP/RFQ process.\n"
-        "- **End-to-end ownership:** manages end-to-end pipelines and the teams that "
-        "build them.\n"
-        "- **Integration layers:** strong understanding of how AI systems connect to the "
-        "rest of the stack, including MCP, A2A, APIs and tool integrations.\n"
-        "- **Always building:** regularly creates self-driven projects for his own "
-        "growth, including CI/CD pipelines and cyber security practices (this website "
-        "is one of them).\n\n"
-        "*These details were shared by Priyojit and go beyond what the resume covers.*"
+        "- **Forward Deployed Engineer mindset:** works close to the real "
+        "problem and turns it into a working AI solution quickly, then takes "
+        "it to production.\n"
+        "- **Rapid AI solution building:** quickly prototypes and ships "
+        "solutions with AI, from idea to a usable product.\n"
+        "- **Tech lead and team management:** 1.5 years as a tech lead "
+        "managing teams of 7+, with an understanding of agile methodologies, "
+        "sprint planning and the RFP/RFQ process.\n"
+        "- **End-to-end ownership:** manages end-to-end pipelines and the "
+        "teams that build them.\n"
+        "- **Integration layers:** strong understanding of how AI systems "
+        "connect to the rest of the stack, including MCP, A2A, APIs and tool "
+        "integrations.\n"
+        "- **Always building:** regularly creates self-driven projects for "
+        "his own growth, including CI/CD pipelines and cyber security "
+        "practices (this website is one of them).\n\n"
+        "*These details were shared by Priyojit and go beyond what the "
+        "resume covers.*"
     ),
     aliases=(
         "beyond the resume",
@@ -62,13 +65,15 @@ PROFILE_FAQ = FAQItem(
 )
 
 LEADERSHIP_FAQ = FAQItem(
-    question="What tech lead and team management experience does Priyojit have?",
+    question="What tech lead and team management experience does Priyojit "
+    "have?",
     answer=(
-        "Priyojit has **1.5 years of tech lead and people-management experience**:\n\n"
-        "- **Team leadership:** has led and managed teams of **7 or more members** as a "
-        "tech lead.\n"
-        "- **Agile delivery:** good understanding of agile methodologies and sprint "
-        "planning.\n"
+        "Priyojit has **1.5 years of tech lead and people-management "
+        "experience**:\n\n"
+        "- **Team leadership:** has led and managed teams of **7 or more "
+        "members** as a tech lead.\n"
+        "- **Agile delivery:** good understanding of agile methodologies and "
+        "sprint planning.\n"
         "- **RFP and RFQ:** understands the RFP and RFQ process.\n\n"
         "*Shared by Priyojit; not part of the resume.*"
     ),
@@ -79,58 +84,64 @@ LEADERSHIP_FAQ = FAQItem(
         "is he a tech lead",
     ),
     pattern=(
-        r"\b(tech(nical)? lead\w*|team lead\w*|leadership|people manag\w*|"
-        r"(lead|led|leads|leading|manag\w*) (a |the |his )?(team|teams|people|engineers)|"
-        r"team size|how (big|large) (is|was) (his|the) team|agile|scrum|sprints?|"
-        r"sprint planning|rfp (and|or) rfq (process|experience|understanding))\b"
+        r"\b(tech(nical)? lead\w*|team lead\w*|leadership|people "
+        r"manag\w*|(lead|led|leads|leading|manag\w*) (a |the |his "
+        r")?(team|teams|people|engineers)|team size|how (big|large) (is|was) "
+        r"(his|the) team|agile|scrum|sprints?|sprint planning|rfp (and|or) "
+        r"rfq (process|experience|understanding))\b"
     ),
 )
 
 NOTICE_PERIOD_FAQ = FAQItem(
     question="What is Priyojit's notice period?",
     answer=(
-        "Priyojit's notice period is **60 days**, and it is **negotiable**. For salary "
-        "and other details, please connect with him directly using the contact form on "
-        "this page or on [LinkedIn](https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/).\n\n"
+        "Priyojit's notice period is **60 days**, and it is **negotiable**. "
+        "For salary and other details, please connect with him directly "
+        "using the contact form on this page or on "
+        "[LinkedIn]"
+        "(https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/)."
+        "\n\n"
         "*Shared by Priyojit; not part of the resume.*"
     ),
     aliases=("notice period",),
     pattern=(
-        r"\b(notice period|serving notice|available to join|when can (he|you|priyojit) "
-        r"(join|start)|joining (date|time)|how soon can (he|you|priyojit) (join|start)|"
-        r"earliest (joining|start) date)\b"
+        r"\b(notice period|serving notice|available to join|when can "
+        r"(he|you|priyojit) (join|start)|joining (date|time)|how soon can "
+        r"(he|you|priyojit) (join|start)|earliest (joining|start) date)\b"
     ),
 )
 
-# The same nine domains as the "Domains worked on" cards on the home page (a test
-# keeps them in step). Finance and the security domains are not in the resume, so
-# without this the assistant could only say the resume doesn't mention them.
+# The same nine domains as the "Domains worked on" cards on the home page (a
+# test keeps them in step). Finance and the security domains are not in the
+# resume, so without this the assistant could only say the resume doesn't
+# mention them.
 DOMAINS_FAQ = FAQItem(
     question="Which domains and industries has Priyojit worked in?",
     answer=(
         "Priyojit has worked across these domains:\n\n"
-        "- **Construction & infrastructure:** project schedule analysis, critical-path "
-        "insight and contractor progress through an AI planning assistant.\n"
-        "- **Engineering & SDLC:** agent-assisted workflows connecting epics, stories, "
-        "implementation, testing and documentation.\n"
-        "- **Bids & document intelligence:** RFP and RFQ analysis that helps teams "
-        "surface requirements and prepare responses faster.\n"
-        "- **Oil, gas & computer vision:** real-time furnace-flame detection supporting "
-        "combustion tuning and operational efficiency.\n"
-        "- **Knowledge & product intelligence:** enterprise knowledge chat and product "
-        "or SKU information extraction.\n"
-        "- **Financial services:** AI and document intelligence applied to financial "
-        "workflows and data.\n"
-        "- **AI red teaming:** adversarial testing of LLMs and agents for jailbreaks, "
-        "prompt injection and guardrail bypasses.\n"
-        "- **Cyber security:** secure-by-design systems with guardrails, RBAC/ABAC, "
-        "sandboxed agents, egress control and hardened CI/CD.\n"
-        "- **Web penetration testing:** testing web applications for vulnerabilities "
-        "such as injection, broken access control and misconfiguration; he also built "
-        "**pentest-agent**, an open-source scanner agent on PyPI that maps findings to "
-        "OWASP ASVS 5.0.\n\n"
-        "*Shared by Priyojit; finance, red teaming, cyber security and web penetration "
-        "testing go beyond what the resume covers.*"
+        "- **Construction & infrastructure:** project schedule analysis, "
+        "critical-path insight and contractor progress through an AI "
+        "planning assistant.\n"
+        "- **Engineering & SDLC:** agent-assisted workflows connecting "
+        "epics, stories, implementation, testing and documentation.\n"
+        "- **Bids & document intelligence:** RFP and RFQ analysis that helps "
+        "teams surface requirements and prepare responses faster.\n"
+        "- **Oil, gas & computer vision:** real-time furnace-flame detection "
+        "supporting combustion tuning and operational efficiency.\n"
+        "- **Knowledge & product intelligence:** enterprise knowledge chat "
+        "and product or SKU information extraction.\n"
+        "- **Financial services:** AI and document intelligence applied to "
+        "financial workflows and data.\n"
+        "- **AI red teaming:** adversarial testing of LLMs and agents for "
+        "jailbreaks, prompt injection and guardrail bypasses.\n"
+        "- **Cyber security:** secure-by-design systems with guardrails, "
+        "RBAC/ABAC, sandboxed agents, egress control and hardened CI/CD.\n"
+        "- **Web penetration testing:** testing web applications for "
+        "vulnerabilities such as injection, broken access control and "
+        "misconfiguration; he also built **pentest-agent**, an open-source "
+        "scanner agent on PyPI that maps findings to OWASP ASVS 5.0.\n\n"
+        "*Shared by Priyojit; finance, red teaming, cyber security and web "
+        "penetration testing go beyond what the resume covers.*"
     ),
     aliases=(
         "what domains has he worked in",
@@ -149,23 +160,29 @@ DOMAINS_FAQ = FAQItem(
         "adversarial testing",
     ),
     pattern=(
-        r"\b(domains?|(which|what) (industr(y|ies)|sectors?) (has|have|did|does|do)\b|"
+        r"\b(domains?|(which|what) (industr(y|ies)|sectors?) "
+        r"(has|have|did|does|do)\b|"
         r"(in|across) (which|what) (industr(y|ies)|sectors?)|"
         r"industr(y|ies) (experience|exposure|background)|verticals?|"
         # "finance" on its own, but not money talk about Priyojit himself.
-        r"financ(e|es|ial|ially)\b(?! (expectations?|package|details|situation|status|"
-        r"goals?|planning|needs|requirements?|condition))|fintech|banking|"
-        r"red ?team\w*|cyber ?security|cybersec|infosec|(?<!agent for )penetration test\w*\b(?! agent)|"
-        r"pen ?test\w*\b(?! agent)|ethical hack\w*|vulnerabilit(y|ies) (assessments?|testing|scanning)|"
-        r"vapt|owasp(?! asvs)|appsec|(web|application|app|web app) security(?! scanner)|"
-        r"adversarial (testing|attacks?)|jailbreak\w* testing|prompt injection testing|"
+        r"financ(e|es|ial|ially)\b(?! (expectations?|package|details|"
+        r"situation|status|goals?|planning|needs|requirements?|condition))|"
+        r"fintech|banking|red ?team\w*|cyber ?security|cybersec|infosec|(?"
+        r"<!agent for )penetration test\w*\b(?! agent)|pen ?test\w*\b(?! "
+        r"agent)|ethical hack\w*|vulnerabilit(y|ies) "
+        r"(assessments?|testing|scanning)|vapt|owasp(?! "
+        r"asvs)|appsec|(web|application|app|web app) security(?! "
+        r"scanner)|adversarial (testing|attacks?)|jailbreak\w* "
+        r"testing|prompt injection testing|"
         # The resume domains, asked as industries; project questions ("the SDLC
-        # accelerator", "computer vision") still go to the cited resume answers.
-        r"construction|built environment|infrastructure (domain|sector|industry|projects?)|"
-        r"oil (and |& )?(gas|gaz)|petroleum|energy (sector|industry)|"
-        r"procurement|tenders?|bids?|bidding|"
-        r"(software delivery|knowledge management|product intelligence) (domain|sector)|"
-        r"\w+ (sector|industry)$)\b"
+        # accelerator", "computer vision") still go to the cited resume
+        # answers.
+        r"construction|built environment|infrastructure "
+        r"(domain|sector|industry|projects?)|oil (and |& "
+        r")?(gas|gaz)|petroleum|energy (sector|industry)|procurement|"
+        r"tenders?|bids?|bidding|(software delivery|knowledge "
+        r"management|product intelligence) (domain|sector)|\w+ "
+        r"(sector|industry)$)\b"
     ),
 )
 
@@ -176,23 +193,26 @@ DOMAINS_FAQ = FAQItem(
 PENTEST_AGENT_FAQ = FAQItem(
     question="What is pentest-agent, Priyojit's open-source security scanner?",
     answer=(
-        "**pentest-agent** (ScopeGuard) is Priyojit's open-source Python package on PyPI "
-        "(`pip install pentest-agent`, Apache-2.0): an autonomous, guard-railed web "
-        "security scanner agent, for use only against targets you own or are authorized "
-        "to test.\n\n"
-        "- **How it works:** a LangGraph pipeline (recon, authentication, code check, "
-        "probe planning, probes, report) with Groq or OpenRouter as the LLM. Scanning "
-        "is pure Python (DAST and SAST) in a Docker-free sandbox, with human-in-the-loop "
-        "pauses for scope, sign-in (SSO/MFA) and code upload.\n"
-        "- **Framework:** every finding is mapped to the **OWASP ASVS 5.0** requirements "
-        "it fails. ASVS 5.0 was chosen because it brings several frameworks together "
-        "in one verification standard (it lines up with the OWASP Top 10, WSTG and "
-        "Proactive Controls, and with NIST and CIS controls).\n"
-        "- **Output:** reports in HTML, PDF, DOCX, Markdown and JSON with an A–F risk "
-        "grade and a tamper-evident audit log; it can also run as an MCP server or "
-        "an A2A agent.\n"
-        "- **In progress:** a coding agent for penetration testing is being added. It is "
-        "built on freemium LLMs, so progress on that part is slow so far.\n\n"
+        "**pentest-agent** (ScopeGuard) is Priyojit's open-source Python "
+        "package on PyPI (`pip install pentest-agent`, Apache-2.0): an "
+        "autonomous, guard-railed web security scanner agent, for use only "
+        "against targets you own or are authorized to test.\n\n"
+        "- **How it works:** a LangGraph pipeline (recon, authentication, "
+        "code check, probe planning, probes, report) with Groq or OpenRouter "
+        "as the LLM. Scanning is pure Python (DAST and SAST) in a "
+        "Docker-free sandbox, with human-in-the-loop pauses for scope, "
+        "sign-in (SSO/MFA) and code upload.\n"
+        "- **Framework:** every finding is mapped to the **OWASP ASVS 5.0** "
+        "requirements it fails. ASVS 5.0 was chosen because it brings "
+        "several frameworks together in one verification standard (it lines "
+        "up with the OWASP Top 10, WSTG and Proactive Controls, and with "
+        "NIST and CIS controls).\n"
+        "- **Output:** reports in HTML, PDF, DOCX, Markdown and JSON with an "
+        "A–F risk grade and a tamper-evident audit log; it can also run as "
+        "an MCP server or an A2A agent.\n"
+        "- **In progress:** a coding agent for penetration testing is being "
+        "added. It is built on freemium LLMs, so progress on that part is "
+        "slow so far.\n\n"
         "*Shared by Priyojit; pentest-agent is not part of the resume.*"
     ),
     aliases=(
@@ -208,7 +228,8 @@ PENTEST_AGENT_FAQ = FAQItem(
     pattern=(
         r"\b(pen ?test(ing)? agent|scope ?guard|scanner ?agent|"
         r"(security|vulnerability|web|dast|sast) scanner|asvs|"
-        r"(pypi|pip|python|open ?source) (package|library|project|tool)s?|pypi|"
+        r"(pypi|pip|python|open ?source) "
+        r"(package|library|project|tool)s?|pypi|"
         r"pip install|coding agent for pen\w*|penetration (testing )?agent)\b"
     ),
 )
@@ -218,10 +239,11 @@ PENTEST_AGENT_FAQ = FAQItem(
 FOUNDRY_FAQ = FAQItem(
     question="Does Priyojit know Microsoft Foundry (Azure AI Foundry)?",
     answer=(
-        "Yes. Priyojit has working knowledge of **Microsoft Foundry** (formerly Azure AI "
-        "Foundry), Microsoft's platform for building, evaluating and deploying AI models "
-        "and agents on Azure. It builds on his Azure work with Azure OpenAI, Azure AI "
-        "Search and AKS, and he holds the Microsoft Azure AI Apps & Agents Developer "
+        "Yes. Priyojit has working knowledge of **Microsoft Foundry** "
+        "(formerly Azure AI Foundry), Microsoft's platform for building, "
+        "evaluating and deploying AI models and agents on Azure. It builds "
+        "on his Azure work with Azure OpenAI, Azure AI Search and AKS, and "
+        "he holds the Microsoft Azure AI Apps & Agents Developer "
         "certification.\n\n"
         "*Shared by Priyojit; Microsoft Foundry is not part of the resume.*"
     ),
@@ -231,35 +253,44 @@ FOUNDRY_FAQ = FAQItem(
         "microsoft ai foundry",
         "azure ai foundry",
     ),
-    pattern=r"\b(foundry|ai studio|azure ai agent service|foundry agent service)\b",
+    pattern=r"\b(foundry|ai studio|azure ai agent service|foundry agent "
+    r"service)\b",
 )
 
 # Not in the resume. The "On this website" bullet describes this project's own
 # evaluation (app.evaluation, scripts/evaluate_golden.py).
 EVALUATION_METRICS_FAQ = FAQItem(
-    question="How does Priyojit evaluate RAG systems (MRR, Precision@K, Recall@K, faithfulness)?",
+    question="How does Priyojit evaluate RAG systems (MRR, Precision@K, "
+    "Recall@K, faithfulness)?",
     answer=(
-        "Priyojit evaluates RAG systems at two levels: **retrieval** (did the right "
-        "passages come back?) and **generation** (is the answer true to them?).\n\n"
-        "- **Precision@K:** of the top K retrieved passages, the share that are relevant. "
-        "High precision means few irrelevant passages in the model's context.\n"
-        "- **Recall@K:** of all the relevant passages, the share found in the top K. High "
-        "recall means the evidence the answer needs was not missed.\n"
-        "- **MRR (Mean Reciprocal Rank):** for each query, 1 divided by the rank of the "
-        "first relevant passage (1 if first, 0.5 if second, 0 if none), averaged over "
-        "all queries. It rewards putting the right passage at the top.\n"
-        "- **Context relevancy:** how much of the retrieved context actually bears on the "
-        "question. Irrelevant context wastes tokens and can mislead the model.\n"
-        "- **Faithfulness:** every claim in the answer can be inferred from the retrieved "
-        "context. An answer can be correct yet unfaithful if it relies on the model's own "
-        "knowledge instead of the sources.\n"
-        "- **Groundedness:** the answer is anchored in the source evidence, each claim "
-        "traceable to a cited passage, with nothing hallucinated. Close to faithfulness, "
-        "with the emphasis on traceability to sources.\n"
-        "- **On this website:** a golden dataset measures Precision@K, Recall@K and MRR for "
-        "both the vector search and the hybrid search (vector and keyword rankings fused "
-        "with Reciprocal Rank Fusion), and an LLM judge rates groundedness, relevance, "
-        "correctness and citation quality. Every answer must cite the resume passages it "
+        "Priyojit evaluates RAG systems at two levels: **retrieval** (did "
+        "the right passages come back?) and **generation** (is the answer "
+        "true to them?).\n\n"
+        "- **Precision@K:** of the top K retrieved passages, the share that "
+        "are relevant. High precision means few irrelevant passages in the "
+        "model's context.\n"
+        "- **Recall@K:** of all the relevant passages, the share found in "
+        "the top K. High recall means the evidence the answer needs was not "
+        "missed.\n"
+        "- **MRR (Mean Reciprocal Rank):** for each query, 1 divided by the "
+        "rank of the first relevant passage (1 if first, 0.5 if second, 0 if "
+        "none), averaged over all queries. It rewards putting the right "
+        "passage at the top.\n"
+        "- **Context relevancy:** how much of the retrieved context actually "
+        "bears on the question. Irrelevant context wastes tokens and can "
+        "mislead the model.\n"
+        "- **Faithfulness:** every claim in the answer can be inferred from "
+        "the retrieved context. An answer can be correct yet unfaithful if "
+        "it relies on the model's own knowledge instead of the sources.\n"
+        "- **Groundedness:** the answer is anchored in the source evidence, "
+        "each claim traceable to a cited passage, with nothing hallucinated. "
+        "Close to faithfulness, with the emphasis on traceability to "
+        "sources.\n"
+        "- **On this website:** a golden dataset measures Precision@K, "
+        "Recall@K and MRR for both the vector search and the hybrid search "
+        "(vector and keyword rankings fused with Reciprocal Rank Fusion), "
+        "and an LLM judge rates groundedness, relevance, correctness and "
+        "citation quality. Every answer must cite the resume passages it "
         "uses.\n\n"
         "*Shared by Priyojit; not part of the resume.*"
     ),
@@ -274,9 +305,10 @@ EVALUATION_METRICS_FAQ = FAQItem(
         "what is groundedness",
     ),
     pattern=(
-        r"\b(mrr|mean reciprocal rank|reciprocal rank|precision ?(at )?k|recall ?(at )?k|"
-        r"p ?k|r ?k|context (relevan\w*|precision|recall)|faithful\w*|grounded\w*|"
-        r"(rag|retrieval|llm|answer) (evaluation|eval|metrics?|quality)|"
+        r"\b(mrr|mean reciprocal rank|reciprocal rank|precision ?(at "
+        r")?k|recall ?(at )?k|p ?k|r ?k|context "
+        r"(relevan\w*|precision|recall)|faithful\w*|grounded\w*|(rag|"
+        r"retrieval|llm|answer) (evaluation|eval|metrics?|quality)|"
         r"evaluat\w* (a |the |his |your )?(rag|retrieval|llm)\w*|ragas)\b"
     ),
 )
@@ -287,37 +319,44 @@ EVALUATION_METRICS_FAQ = FAQItem(
 # work" or "what is Kafka?" stay out of scope for the agent to decline.
 ABOUT_HIM_ONLY = (
     r"^(?!.*\b(explain|define|definition|teach|tutorial|meaning of)\b)"
-    r"(?!(what|how|why|when) (is|are|does|do|did|was|were) (?!he\b|his\b|priyojit)).*"
+    r"(?!(what|how|why|when) (is|are|does|do|did|was|were) "
+    r"(?!he\b|his\b|priyojit)).*"
 )
 
-# Not in the resume; shown as the "Model serving, fine-tuning & MLOps" skill group on the
-# home page.
+# Not in the resume; shown as the "Model serving, fine-tuning & MLOps" skill
+# group on the home page.
 MODEL_SERVING_FAQ = FAQItem(
-    question="Does Priyojit know LLM serving, fine-tuning and MLOps (vLLM, SGLang, LoRA, QLoRA, KV caching, GPUs)?",
+    question="Does Priyojit know LLM serving, fine-tuning and MLOps (vLLM, "
+    "SGLang, LoRA, QLoRA, KV caching, GPUs)?",
     answer=(
-        "Yes. Beyond calling hosted models, Priyojit works on **self-hosted LLM serving**, "
-        "**parameter-efficient fine-tuning** and **MLOps**:\n\n"
-        "- **Model serving with vLLM and SGLang:** serving open models behind "
-        "OpenAI-compatible endpoints, with continuous batching, and choosing between the "
-        "two for the workload (vLLM's PagedAttention for high-throughput serving, "
-        "SGLang's RadixAttention prefix caching for agentic and multi-turn traffic).\n"
-        "- **Fine-tuning with LoRA and QLoRA:** adapting models with low-rank adapters, "
-        "and QLoRA's 4-bit quantised base model to fine-tune large models on a single "
-        "GPU; serving several LoRA adapters on one base model.\n"
-        "- **KV caching:** how the key-value cache drives memory use and latency (it "
-        "grows with context length and concurrent requests), and using paged KV memory, "
-        "prefix caching and quantisation to fit more requests per GPU.\n"
-        "- **Choosing the GPU for an LLM:** sizing GPU memory for the model weights, "
-        "precision and KV cache, and picking the GPU type and count (with tensor "
-        "parallelism when one GPU is not enough).\n"
-        "- **Deployment on Kubernetes GPU clusters:** deploying vLLM and SGLang servers "
-        "on **NVIDIA A100** nodes in Kubernetes, with GPU scheduling, autoscaling and "
-        "health checks.\n"
-        "- **MLOps:** taking models through their lifecycle in production: versioning "
-        "models, adapters and data, automated CI/CD for training and deployment, "
-        "evaluation before release, and monitoring quality, drift, latency and cost "
-        "once live.\n\n"
-        "*Shared by Priyojit; LLM serving, fine-tuning and MLOps are not part of the resume.*"
+        "Yes. Beyond calling hosted models, Priyojit works on **self-hosted "
+        "LLM serving**, **parameter-efficient fine-tuning** and "
+        "**MLOps**:\n\n"
+        "- **Model serving with vLLM and SGLang:** serving open models "
+        "behind OpenAI-compatible endpoints, with continuous batching, and "
+        "choosing between the two for the workload (vLLM's PagedAttention "
+        "for high-throughput serving, SGLang's RadixAttention prefix caching "
+        "for agentic and multi-turn traffic).\n"
+        "- **Fine-tuning with LoRA and QLoRA:** adapting models with "
+        "low-rank adapters, and QLoRA's 4-bit quantised base model to "
+        "fine-tune large models on a single GPU; serving several LoRA "
+        "adapters on one base model.\n"
+        "- **KV caching:** how the key-value cache drives memory use and "
+        "latency (it grows with context length and concurrent requests), and "
+        "using paged KV memory, prefix caching and quantisation to fit more "
+        "requests per GPU.\n"
+        "- **Choosing the GPU for an LLM:** sizing GPU memory for the model "
+        "weights, precision and KV cache, and picking the GPU type and count "
+        "(with tensor parallelism when one GPU is not enough).\n"
+        "- **Deployment on Kubernetes GPU clusters:** deploying vLLM and "
+        "SGLang servers on **NVIDIA A100** nodes in Kubernetes, with GPU "
+        "scheduling, autoscaling and health checks.\n"
+        "- **MLOps:** taking models through their lifecycle in production: "
+        "versioning models, adapters and data, automated CI/CD for training "
+        "and deployment, evaluation before release, and monitoring quality, "
+        "drift, latency and cost once live.\n\n"
+        "*Shared by Priyojit; LLM serving, fine-tuning and MLOps are not "
+        "part of the resume.*"
     ),
     answer_vocabulary=False,
     aliases=(
@@ -334,45 +373,53 @@ MODEL_SERVING_FAQ = FAQItem(
     ),
     pattern=(
         ABOUT_HIM_ONLY
-        + r"\b(vllm|v llm|sglang|sg lang|lora|qlora|q lora|peft|kv ?cach\w*|key value cach\w*|"
-        r"paged ?attention|radix ?attention|prefix cach\w*|continuous batching|"
-        r"(model|llm|llms|inference) (serving|servers?|hosting|deployment)|"
-        r"serv\w* (open )?(llms?|models?)|self ?host\w*|"
-        r"fine ?tun\w*|finetun\w*|tensor parallel\w*|"
-        r"a100s?|h100s?|gpus?|gpu (clusters?|nodes?|sizing|selection)|nvidia|"
-        r"triton inference|tgi|ml ?ops|llm ?ops|machine learning operations|"
-        r"model (lifecycle|registry|versioning|monitoring))\b"
+        + r"\b(vllm|v llm|sglang|sg lang|lora|qlora|q lora|peft|kv "
+        r"?cach\w*|key value cach\w*|paged ?attention|radix "
+        r"?attention|prefix cach\w*|continuous "
+        r"batching|(model|llm|llms|inference) (serving|servers?|hosting|"
+        r"deployment)|serv\w* (open )?(llms?|models?)|self ?host\w*|fine "
+        r"?tun\w*|finetun\w*|tensor parallel\w*|a100s?|h100s?|gpus?|gpu "
+        r"(clusters?|nodes?|sizing|selection)|nvidia|triton inference|tgi|ml "
+        r"?ops|llm ?ops|machine learning operations|model "
+        r"(lifecycle|registry|versioning|monitoring))\b"
     ),
 )
 
-# Not in the resume; shown as the "Model internals" skill group on the home page.
+# Not in the resume; shown as the "Model internals" skill group on the home
+# page.
 MODEL_INTERNALS_FAQ = FAQItem(
-    question="How well does Priyojit understand Transformers, quantization, rankers, LoRA internals and SFT, PPO and RLHF?",
+    question="How well does Priyojit understand Transformers, quantization, "
+    "rankers, LoRA internals and SFT, PPO and RLHF?",
     answer=(
-        "Priyojit has an **in-depth understanding of how the models work**, not only how to "
-        "call them:\n\n"
-        "- **Transformers:** tokens and embeddings, positional encoding (including RoPE), "
-        "scaled dot-product self-attention and multi-head attention, the feed-forward "
-        "layers, residual connections and layer normalisation; encoder, decoder and "
-        "encoder-decoder models; causal masking; why attention cost grows with the square "
-        "of the context length, and how the KV cache and FlashAttention address it.\n"
-        "- **Quantization:** trading precision for memory and speed (FP16/BF16, INT8, 4-bit "
-        "NF4, GPTQ, AWQ), and measuring the quality cost before serving a quantized model.\n"
-        "- **Freezing layers:** keeping the base model frozen and training only adapters or "
-        "chosen layers. With LoRA, the **bias** setting decides which biases train: "
-        "**none** (the usual choice: no biases train, so the adapter stays small and "
-        "independent of the base model), **all**, or **lora_only**.\n"
-        "- **Scaling:** LoRA's scaling factor (alpha divided by the rank r) sets how strongly "
-        "the adapter changes the base model, so the rank and alpha are tuned together; "
-        "and scaling serving out across GPUs and replicas as traffic grows.\n"
-        "- **Post-training and alignment:** **SFT** (supervised fine-tuning on "
-        "instruction and answer examples), then **RLHF**: a reward model trained on human "
-        "preference comparisons, and **PPO** (Proximal Policy Optimization) to optimise "
-        "the model against that reward, with a KL penalty that keeps it close to the SFT "
-        "model.\n"
-        "- **Rankers:** retrieval with bi-encoders (fast embedding search) followed by "
-        "**cross-encoder rerankers** that score each query and passage together for "
-        "precision, plus fusing keyword and vector rankings with Reciprocal Rank Fusion.\n\n"
+        "Priyojit has an **in-depth understanding of how the models work**, "
+        "not only how to call them:\n\n"
+        "- **Transformers:** tokens and embeddings, positional encoding "
+        "(including RoPE), scaled dot-product self-attention and multi-head "
+        "attention, the feed-forward layers, residual connections and layer "
+        "normalisation; encoder, decoder and encoder-decoder models; causal "
+        "masking; why attention cost grows with the square of the context "
+        "length, and how the KV cache and FlashAttention address it.\n"
+        "- **Quantization:** trading precision for memory and speed "
+        "(FP16/BF16, INT8, 4-bit NF4, GPTQ, AWQ), and measuring the quality "
+        "cost before serving a quantized model.\n"
+        "- **Freezing layers:** keeping the base model frozen and training "
+        "only adapters or chosen layers. With LoRA, the **bias** setting "
+        "decides which biases train: **none** (the usual choice: no biases "
+        "train, so the adapter stays small and independent of the base "
+        "model), **all**, or **lora_only**.\n"
+        "- **Scaling:** LoRA's scaling factor (alpha divided by the rank r) "
+        "sets how strongly the adapter changes the base model, so the rank "
+        "and alpha are tuned together; and scaling serving out across GPUs "
+        "and replicas as traffic grows.\n"
+        "- **Post-training and alignment:** **SFT** (supervised fine-tuning "
+        "on instruction and answer examples), then **RLHF**: a reward model "
+        "trained on human preference comparisons, and **PPO** (Proximal "
+        "Policy Optimization) to optimise the model against that reward, "
+        "with a KL penalty that keeps it close to the SFT model.\n"
+        "- **Rankers:** retrieval with bi-encoders (fast embedding search) "
+        "followed by **cross-encoder rerankers** that score each query and "
+        "passage together for precision, plus fusing keyword and vector "
+        "rankings with Reciprocal Rank Fusion.\n\n"
         "*Shared by Priyojit; these details are not part of the resume.*"
     ),
     answer_vocabulary=False,
@@ -387,39 +434,44 @@ MODEL_INTERNALS_FAQ = FAQItem(
         "freezing layers",
     ),
     pattern=(
-        ABOUT_HIM_ONLY
-        + r"\b(transformers?|self ?attention|attention (mechanism|heads?|layers?)|multi ?head|"
-        r"positional (encodings?|embeddings?)|rope|rotary|flash ?attention|layer ?norm\w*|"
-        r"encoder decoder|decoder only|causal mask\w*|"
-        r"quanti[sz]\w*|int8|int4|4 ?bit|8 ?bit|nf4|gptq|awq|bf16|fp16|"
-        r"freez\w*|frozen (layers?|weights?|base)|lora (bias|alpha|rank|scaling)|"
-        r"bias (none|all|lora only)|scaling factor|"
-        r"rankers?|ranking models?|cross ?encoders?|bi ?encoders?|"
-        r"sft|supervised fine ?tun\w*|ppo|proximal policy\w*|rlhf|"
-        r"reinforcement learning (from|with) human feedback|reward models?|post ?training|"
-        r"preference (tuning|optimi[sz]ation|data))\b"
+        ABOUT_HIM_ONLY + r"\b(transformers?|self ?attention|attention "
+        r"(mechanism|heads?|layers?)|multi ?head|positional "
+        r"(encodings?|embeddings?)|rope|rotary|flash ?attention|layer "
+        r"?norm\w*|encoder decoder|decoder only|causal "
+        r"mask\w*|quanti[sz]\w*|int8|int4|4 ?bit|8 "
+        r"?bit|nf4|gptq|awq|bf16|fp16|freez\w*|frozen "
+        r"(layers?|weights?|base)|lora (bias|alpha|rank|scaling)|bias "
+        r"(none|all|lora only)|scaling factor|rankers?|ranking models?|cross "
+        r"?encoders?|bi ?encoders?|sft|supervised fine ?tun\w*|ppo|proximal "
+        r"policy\w*|rlhf|reinforcement learning (from|with) human "
+        r"feedback|reward models?|post ?training|preference "
+        r"(tuning|optimi[sz]ation|data))\b"
     ),
 )
 
-# Not in the resume; shown as the "System design & customers" skill group on the
-# home page.
+# Not in the resume; shown as the "System design & customers" skill group on
+# the home page.
 SYSTEM_DESIGN_FAQ = FAQItem(
     question="Does Priyojit know system design?",
     answer=(
-        "Yes. Priyojit has a solid understanding of **system design**, which he applies "
-        "to AI systems end to end:\n\n"
-        "- **Foundations:** scalability (horizontal and vertical), load balancing, caching, "
-        "databases and data modelling, consistency and availability trade-offs, and "
-        "fault tolerance with retries, timeouts and circuit breakers.\n"
-        "- **Distributed and event-driven design:** APIs and microservices, message queues "
-        "and event streaming for long-running work, rate limiting and back-pressure.\n"
-        "- **AI system design:** RAG and agent architectures, model gateways and fallbacks, "
-        "semantic caching, guardrails and access control, observability and evaluation, "
-        "and keeping latency and LLM cost under control at scale.\n"
-        "- **On this website:** a small example of the same thinking: hybrid retrieval, a "
-        "queue in front of the agents, a key pool with daily limits, load shedding, an "
-        "AST-checked SQL guard and RBAC/ABAC.\n\n"
-        "*Shared by Priyojit; system design is not a separate part of the resume.*"
+        "Yes. Priyojit has a solid understanding of **system design**, which "
+        "he applies to AI systems end to end:\n\n"
+        "- **Foundations:** scalability (horizontal and vertical), load "
+        "balancing, caching, databases and data modelling, consistency and "
+        "availability trade-offs, and fault tolerance with retries, timeouts "
+        "and circuit breakers.\n"
+        "- **Distributed and event-driven design:** APIs and microservices, "
+        "message queues and event streaming for long-running work, rate "
+        "limiting and back-pressure.\n"
+        "- **AI system design:** RAG and agent architectures, model gateways "
+        "and fallbacks, semantic caching, guardrails and access control, "
+        "observability and evaluation, and keeping latency and LLM cost "
+        "under control at scale.\n"
+        "- **On this website:** a small example of the same thinking: hybrid "
+        "retrieval, a queue in front of the agents, a key pool with daily "
+        "limits, load shedding, an AST-checked SQL guard and RBAC/ABAC.\n\n"
+        "*Shared by Priyojit; system design is not a separate part of the "
+        "resume.*"
     ),
     answer_vocabulary=False,
     aliases=(
@@ -429,29 +481,35 @@ SYSTEM_DESIGN_FAQ = FAQItem(
         "architecture skills",
     ),
     pattern=(
-        ABOUT_HIM_ONLY
-        + r"\b(system design|design\w* (a |the )?(scalable|distributed|large scale) (systems?|"
-        r"architectures?)|distributed systems?|scalab\w*|high availability|load balanc\w*|"
-        r"fault toleran\w*|circuit breakers?|cap theorem|microservices?|"
-        r"(software|solution|system) architect\w*|caching strateg\w*|rate limit\w*|"
-        r"back ?pressure|event driven)\b"
+        ABOUT_HIM_ONLY + r"\b(system design|design\w* (a |the "
+        r")?(scalable|distributed|large scale) "
+        r"(systems?|architectures?)|distributed systems?|scalab\w*|high "
+        r"availability|load balanc\w*|fault toleran\w*|circuit breakers?|cap "
+        r"theorem|microservices?|(software|solution|system) "
+        r"architect\w*|caching strateg\w*|rate limit\w*|back ?pressure|event "
+        r"driven)\b"
     ),
 )
 
 CUSTOMER_FAQ = FAQItem(
-    question="How does Priyojit handle customer engagement and customer satisfaction?",
+    question="How does Priyojit handle customer engagement and customer "
+    "satisfaction?",
     answer=(
-        "Priyojit works close to the customer, in a Forward Deployed Engineer style:\n\n"
-        "- **Customer engagement:** understanding the customer's real problem and success "
-        "measures first, working with business and technical stakeholders, running "
-        "workshops and demos, and turning feedback into the next iteration.\n"
-        "- **Customer satisfaction:** setting clear expectations on scope, timelines and "
-        "what AI can and cannot do, sharing progress regularly, delivering early working "
-        "versions, and measuring success by adoption and outcomes, not only by delivery.\n"
-        "- **Trust:** being transparent about risks and trade-offs, and building AI that is "
-        "secure, explainable (answers with sources) and reliable in production.\n"
-        "- **Bids and pre-sales:** understanding the RFP/RFQ process and shaping "
-        "solutions with the customer.\n\n"
+        "Priyojit works close to the customer, in a Forward Deployed "
+        "Engineer style:\n\n"
+        "- **Customer engagement:** understanding the customer's real "
+        "problem and success measures first, working with business and "
+        "technical stakeholders, running workshops and demos, and turning "
+        "feedback into the next iteration.\n"
+        "- **Customer satisfaction:** setting clear expectations on scope, "
+        "timelines and what AI can and cannot do, sharing progress "
+        "regularly, delivering early working versions, and measuring success "
+        "by adoption and outcomes, not only by delivery.\n"
+        "- **Trust:** being transparent about risks and trade-offs, and "
+        "building AI that is secure, explainable (answers with sources) and "
+        "reliable in production.\n"
+        "- **Bids and pre-sales:** understanding the RFP/RFQ process and "
+        "shaping solutions with the customer.\n\n"
         "*Shared by Priyojit; not part of the resume.*"
     ),
     answer_vocabulary=False,
@@ -464,33 +522,39 @@ CUSTOMER_FAQ = FAQItem(
         "how does he work with clients",
     ),
     pattern=(
-        ABOUT_HIM_ONLY
-        + r"\b((customer|client)s? (satisfaction|engagement|facing|success|relationships?|"
+        ABOUT_HIM_ONLY + r"\b((customer|client)s? "
+        r"(satisfaction|engagement|facing|success|relationships?|"
         r"communication|management|handling|interactions?|experience)|"
-        r"(work|works|working|deal|deals|dealing) with (customers?|clients?|stakeholders?)|"
+        r"(work|works|working|deal|deals|dealing) with "
+        r"(customers?|clients?|stakeholders?)|"
         r"stakeholders? (management|engagement|communication)|csat|nps|"
         r"customer (centric|focus\w*|obsess\w*)|client side|pre ?sales)\b"
     ),
 )
 
-# Not in the resume; shown as the "AI safety & data quality" skill group on the home
-# page. Plain "sandboxed agents" stays with the cited resume answer on deployment.
+# Not in the resume; shown as the "AI safety & data quality" skill group on the
+# home page. Plain "sandboxed agents" stays with the cited resume answer on
+# deployment.
 SAFETY_DATA_FAQ = FAQItem(
-    question="Has Priyojit worked with sandboxed code interpreters, malicious content detection and duplicate detection?",
+    question="Has Priyojit worked with sandboxed code interpreters, "
+    "malicious content detection and duplicate detection?",
     answer=(
-        "Yes. Priyojit has working knowledge of keeping AI systems safe and their data "
-        "clean:\n\n"
-        "- **Sandboxed code interpreters:** letting agents run model-written code only in "
-        "isolated sandboxes (containers or microVMs) with no secrets, limited CPU, memory "
-        "and time, a read-only or temporary file system, and network egress blocked or "
-        "allow-listed, then passing back only the results.\n"
-        "- **Malicious content detection:** screening prompts, uploaded files and "
-        "retrieved documents for prompt injection, jailbreaks, harmful or toxic content "
-        "and malicious links or code, with classifiers and rules before and after the "
-        "model, and blocking or flagging what fails.\n"
-        "- **Duplicate detection:** finding exact duplicates with content hashes and near "
-        "duplicates with MinHash/LSH or embedding similarity, so documents, chunks and "
-        "records are not indexed, answered or counted twice.\n\n"
+        "Yes. Priyojit has working knowledge of keeping AI systems safe and "
+        "their data clean:\n\n"
+        "- **Sandboxed code interpreters:** letting agents run model-written "
+        "code only in isolated sandboxes (containers or microVMs) with no "
+        "secrets, limited CPU, memory and time, a read-only or temporary "
+        "file system, and network egress blocked or allow-listed, then "
+        "passing back only the results.\n"
+        "- **Malicious content detection:** screening prompts, uploaded "
+        "files and retrieved documents for prompt injection, jailbreaks, "
+        "harmful or toxic content and malicious links or code, with "
+        "classifiers and rules before and after the model, and blocking or "
+        "flagging what fails.\n"
+        "- **Duplicate detection:** finding exact duplicates with content "
+        "hashes and near duplicates with MinHash/LSH or embedding "
+        "similarity, so documents, chunks and records are not indexed, "
+        "answered or counted twice.\n\n"
         "*Shared by Priyojit; these details are not part of the resume.*"
     ),
     answer_vocabulary=False,
@@ -503,31 +567,35 @@ SAFETY_DATA_FAQ = FAQItem(
     ),
     pattern=(
         ABOUT_HIM_ONLY
-        + r"\b(code (interpreters?|execution|sandbox\w*)|sandbox\w* (code|python|execution|"
-        r"interpreters?|environments?)|interpreters?|e2b|"
-        r"malicious (content|files?|prompts?|code|links?|urls?|inputs?)|malware|"
-        r"content (moderation|safety|filter\w*)|harmful content|toxic\w*|"
-        r"duplicat\w*|dedup\w*|de duplicat\w*|near duplicates?|minhash|simhash)\b"
+        + r"\b(code (interpreters?|execution|sandbox\w*)|sandbox\w* "
+        r"(code|python|execution|interpreters?|environments?)|interpreters?|"
+        r"e2b|malicious (content|files?|prompts?|code|links?|urls?|inputs?)|"
+        r"malware|content (moderation|safety|filter\w*)|harmful "
+        r"content|toxic\w*|duplicat\w*|dedup\w*|de duplicat\w*|near "
+        r"duplicates?|minhash|simhash)\b"
     ),
 )
 
-# Not in the resume; shown as the "Cloud messaging & security" skill group on the
-# home page.
+# Not in the resume; shown as the "Cloud messaging & security" skill group on
+# the home page.
 CLOUD_SERVICES_FAQ = FAQItem(
-    question="Does Priyojit know SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS, IAM and CDNs?",
+    question="Does Priyojit know SQS, Azure Service Bus, Pub/Sub, Kafka, "
+    "Key Vault, KMS, IAM and CDNs?",
     answer=(
-        "Yes. Priyojit has **working knowledge** of the cloud services around AI "
-        "systems:\n\n"
-        "- **Messaging and event streaming:** **AWS SQS**, **Azure Service Bus**, "
-        "**Google Cloud Pub/Sub** and **Apache Kafka**, for queues, events and "
-        "decoupling long-running AI and agent workloads from the services that call "
-        "them.\n"
-        "- **Secrets and keys:** **Azure Key Vault** and **AWS KMS**, for storing secrets "
-        "and API keys and managing encryption keys instead of keeping them in code.\n"
-        "- **Identity and access:** cloud **IAM**, with least-privilege roles and policies "
-        "for services and agents, alongside the RBAC/ABAC he builds into AI systems.\n"
-        "- **CDN:** content delivery networks for serving static content and front ends "
-        "fast and close to users.\n\n"
+        "Yes. Priyojit has **working knowledge** of the cloud services "
+        "around AI systems:\n\n"
+        "- **Messaging and event streaming:** **AWS SQS**, **Azure Service "
+        "Bus**, **Google Cloud Pub/Sub** and **Apache Kafka**, for queues, "
+        "events and decoupling long-running AI and agent workloads from the "
+        "services that call them.\n"
+        "- **Secrets and keys:** **Azure Key Vault** and **AWS KMS**, for "
+        "storing secrets and API keys and managing encryption keys instead "
+        "of keeping them in code.\n"
+        "- **Identity and access:** cloud **IAM**, with least-privilege "
+        "roles and policies for services and agents, alongside the RBAC/ABAC "
+        "he builds into AI systems.\n"
+        "- **CDN:** content delivery networks for serving static content and "
+        "front ends fast and close to users.\n\n"
         "*Shared by Priyojit; these services are not part of the resume.*"
     ),
     answer_vocabulary=False,
@@ -542,10 +610,11 @@ CLOUD_SERVICES_FAQ = FAQItem(
     ),
     pattern=(
         ABOUT_HIM_ONLY
-        + r"\b(sqs|simple queue service|service ?bus|pub ?sub|kafka|event (streaming|hubs?)|"
-        r"message (queues?|queuing|queueing|brokers?|bus)|messaging (services?|systems?)|"
-        r"key ?vault|kms|key management|secrets? (management|manager)|iam|"
-        r"identity (and|&) access|cdns?|content delivery|cloud ?front|front ?door)\b"
+        + r"\b(sqs|simple queue service|service ?bus|pub ?sub|kafka|event "
+        r"(streaming|hubs?)|message (queues?|queuing|queueing|brokers?|bus)|"
+        r"messaging (services?|systems?)|key ?vault|kms|key "
+        r"management|secrets? (management|manager)|iam|identity (and|&) "
+        r"access|cdns?|content delivery|cloud ?front|front ?door)\b"
     ),
 )
 
@@ -555,23 +624,28 @@ CLOUD_SERVICES_FAQ = FAQItem(
 RESUME_SUMMARY_FAQ = FAQItem(
     question="Can you summarize Priyojit's resume?",
     answer=(
-        "Priyojit Chakraborty is a **Senior AI Engineer at EPAM Systems** with **5.5 years "
-        "of experience** taking enterprise-scale AI systems from proof of concept to "
-        "production, and he currently leads multiple AI initiatives [S1].\n\n"
-        "- **Agentic AI:** multi-agent orchestration, tool calling, MCP servers, A2A, "
-        "Agentic RAG and GraphRAG with LangChain, LangGraph and AWS Strands Agents [S1].\n"
-        "- **Models and cloud:** OpenAI, Gemini, Anthropic, Llama and Mistral models on "
-        "Azure OpenAI, AWS Bedrock and Vertex AI [S1].\n"
-        "- **Retrieval:** Azure AI Search, OpenSearch and AlloyDB for RAG, and Neo4j for "
-        "GraphRAG [S1].\n"
-        "- **Computer vision:** multimodal AI with YOLO, Detectron2, Grounding DINO and "
-        "CLIP [S1].\n"
-        "- **Production readiness:** pre- and post-guardrails, RBAC/ABAC, Kubernetes, "
-        "Docker, serverless and GitHub Actions CI/CD across Azure, AWS and GCP [S1].\n"
-        "- **Recent projects:** an agentic project-planning assistant for Primavera P6, "
-        "an agentic SDLC accelerator and an Agentic RFP/RFQ intelligence system [S1][S2].\n"
-        "- **Background:** EPAM Systems, Accenture and Tata Consultancy Services; M.Tech in "
-        "Embedded Systems from Vellore Institute of Technology [S1][S2]."
+        "Priyojit Chakraborty is a **Senior AI Engineer at EPAM Systems** "
+        "with **5.5 years of experience** taking enterprise-scale AI systems "
+        "from proof of concept to production, and he currently leads "
+        "multiple AI initiatives [S1].\n\n"
+        "- **Agentic AI:** multi-agent orchestration, tool calling, MCP "
+        "servers, A2A, Agentic RAG and GraphRAG with LangChain, LangGraph "
+        "and AWS Strands Agents [S1].\n"
+        "- **Models and cloud:** OpenAI, Gemini, Anthropic, Llama and "
+        "Mistral models on Azure OpenAI, AWS Bedrock and Vertex AI [S1].\n"
+        "- **Retrieval:** Azure AI Search, OpenSearch and AlloyDB for RAG, "
+        "and Neo4j for GraphRAG [S1].\n"
+        "- **Computer vision:** multimodal AI with YOLO, Detectron2, "
+        "Grounding DINO and CLIP [S1].\n"
+        "- **Production readiness:** pre- and post-guardrails, RBAC/ABAC, "
+        "Kubernetes, Docker, serverless and GitHub Actions CI/CD across "
+        "Azure, AWS and GCP [S1].\n"
+        "- **Recent projects:** an agentic project-planning assistant for "
+        "Primavera P6, an agentic SDLC accelerator and an Agentic RFP/RFQ "
+        "intelligence system [S1][S2].\n"
+        "- **Background:** EPAM Systems, Accenture and Tata Consultancy "
+        "Services; M.Tech in Embedded Systems from Vellore Institute of "
+        "Technology [S1][S2]."
     ),
     source_pages=(1, 2),
     aliases=(
@@ -591,7 +665,8 @@ RESUME_DOWNLOAD_PATH = "/api/resume/download"
 RESUME_DOWNLOAD_FAQ = FAQItem(
     question="Can I download Priyojit's resume?",
     answer=(
-        f"Here's Priyojit's resume: [Download the resume (PDF)]({RESUME_DOWNLOAD_PATH})\n\n"
+        "Here's Priyojit's resume: [Download the resume "
+        f"(PDF)]({RESUME_DOWNLOAD_PATH})\n\n"
         f"**Quick summary**\n\n{RESUME_SUMMARY_FAQ.answer}"
     ),
     source_pages=RESUME_SUMMARY_FAQ.source_pages,
@@ -606,13 +681,13 @@ RESUME_DOWNLOAD_FAQ = FAQItem(
         "download cv",
     ),
     pattern=(
-        r"\b(?:(?:download|send|share|attach|forward|email|mail|get|give|need|want|"
-        r"have|see|view|access|open|grab|find)(?: me| us)?"
-        r"(?: a| the| his| your| priyojit s| priyojits)?"
-        r"(?: copy of(?: the| his| your| priyojit s)?)?"
-        r"(?: updated| latest| current| full| pdf)? (?:resume|cv)\b(?! summary)"
-        r"|(?:resume|cv) (?:link|pdf|file|download)"
-        r"|link (?:to|for) (?:the |his |your |priyojit s )?(?:resume|cv))"
+        r"\b(?:(?:download|send|share|attach|forward|email|mail|get|give|"
+        r"need|want|have|see|view|access|open|grab|find)(?: me| us)?(?: a| "
+        r"the| his| your| priyojit s| priyojits)?(?: copy of(?: the| his| "
+        r"your| priyojit s)?)?(?: updated| latest| current| full| pdf)? "
+        r"(?:resume|cv)\b(?! summary)|(?:resume|cv) "
+        r"(?:link|pdf|file|download)|link (?:to|for) (?:the |his |your "
+        r"|priyojit s )?(?:resume|cv))"
     ),
 )
 
@@ -621,9 +696,10 @@ FAQS: tuple[FAQItem, ...] = (
     FAQItem(
         question="How much experience and what is Priyojit's current role?",
         answer=(
-            "Priyojit is a Senior AI Engineer at EPAM Systems with 5.5 years of experience "
-            "taking enterprise-scale AI systems from proof of concept to production. "
-            "He is currently leading multiple AI initiatives."
+            "Priyojit is a Senior AI Engineer at EPAM Systems with 5.5 years "
+            "of experience taking enterprise-scale AI systems from proof of "
+            "concept to production. He is currently leading multiple AI "
+            "initiatives."
         ),
         source_pages=(1,),
         aliases=(
@@ -637,12 +713,14 @@ FAQS: tuple[FAQItem, ...] = (
         ),
     ),
     FAQItem(
-        question="Which agentic AI frameworks, models, and cloud platforms does he use?",
+        question="Which agentic AI frameworks, models, and cloud platforms "
+        "does he use?",
         answer=(
-            "His agentic AI experience includes multi-agent orchestration, tool calling, "
-            "MCP server creation, A2A, Agentic RAG, and GraphRAG with LangChain, LangGraph, "
-            "and AWS Strands Agents. He has used OpenAI, Gemini, Anthropic, Llama, and "
-            "Mistral models on Azure OpenAI, AWS Bedrock, and Vertex AI."
+            "His agentic AI experience includes multi-agent orchestration, "
+            "tool calling, MCP server creation, A2A, Agentic RAG, and "
+            "GraphRAG with LangChain, LangGraph, and AWS Strands Agents. He "
+            "has used OpenAI, Gemini, Anthropic, Llama, and Mistral models "
+            "on Azure OpenAI, AWS Bedrock, and Vertex AI."
         ),
         source_pages=(1,),
         aliases=(
@@ -657,18 +735,22 @@ FAQS: tuple[FAQItem, ...] = (
     FAQItem(
         question="What RAG and GraphRAG technologies has he used?",
         answer=(
-            "For RAG, Priyojit has used Azure AI Search, OpenSearch, and AlloyDB. "
-            "For GraphRAG, he has used Neo4j."
+            "For RAG, Priyojit has used Azure AI Search, OpenSearch, and "
+            "AlloyDB. For GraphRAG, he has used Neo4j."
         ),
         source_pages=(1,),
-        aliases=("what vector databases has he used", "which graph database has he used"),
+        aliases=(
+            "what vector databases has he used",
+            "which graph database has he used",
+        ),
     ),
     FAQItem(
         question="How does he secure and deploy AI agents?",
         answer=(
-            "He secures AI systems with pre- and post-guardrails and RBAC/ABAC. "
-            "He deploys with Kubernetes, sandboxed agents and egress control, Docker, "
-            "and serverless platforms across Azure, AWS, and GCP, using GitHub Actions CI/CD."
+            "He secures AI systems with pre- and post-guardrails and "
+            "RBAC/ABAC. He deploys with Kubernetes, sandboxed agents and "
+            "egress control, Docker, and serverless platforms across Azure, "
+            "AWS, and GCP, using GitHub Actions CI/CD."
         ),
         source_pages=(1,),
         aliases=(
@@ -678,33 +760,42 @@ FAQS: tuple[FAQItem, ...] = (
         ),
     ),
     FAQItem(
-        question="What multimodal AI and computer vision experience does he have?",
+        question="What multimodal AI and computer vision experience does he "
+        "have?",
         answer=(
-            "He has experience in multimodal AI and computer vision, including YOLO, "
-            "Detectron2, Grounding DINO, and CLIP."
+            "He has experience in multimodal AI and computer vision, "
+            "including YOLO, Detectron2, Grounding DINO, and CLIP."
         ),
         source_pages=(1,),
-        aliases=("what computer vision models has he used", "what cv experience does he have"),
+        aliases=(
+            "what computer vision models has he used",
+            "what cv experience does he have",
+        ),
     ),
     FAQItem(
         question="What are some of Priyojit's recent projects?",
         answer=(
-            "Recent work includes an agentic project-planning assistant for Primavera P6, "
-            "an agentic SDLC accelerator, and an Agentic RFP/RFQ intelligence system. "
-            "The resume also covers product-data extraction, an enterprise knowledge "
-            "chatbot, and computer vision for furnace optimization."
+            "Recent work includes an agentic project-planning assistant for "
+            "Primavera P6, an agentic SDLC accelerator, and an Agentic "
+            "RFP/RFQ intelligence system. The resume also covers "
+            "product-data extraction, an enterprise knowledge chatbot, and "
+            "computer vision for furnace optimization."
         ),
         source_pages=(1, 2),
-        aliases=("show me your projects", "tell me about your recent projects", "project experience"),
+        aliases=(
+            "show me your projects",
+            "tell me about your recent projects",
+            "project experience",
+        ),
     ),
     FAQItem(
         question="Where has Priyojit worked, and what did he study?",
         answer=(
-            "His experience includes EPAM Systems, Accenture, and Tata Consultancy "
-            "Services, working as an AI Engineer and Senior AI Engineer. He earned an "
-            "M.Tech in Embedded Systems from Vellore Institute of Technology and a "
-            "B.Tech in Applied Electronics and Instrumentation from Techno International "
-            "New Town."
+            "His experience includes EPAM Systems, Accenture, and Tata "
+            "Consultancy Services, working as an AI Engineer and Senior AI "
+            "Engineer. He earned an M.Tech in Embedded Systems from Vellore "
+            "Institute of Technology and a B.Tech in Applied Electronics and "
+            "Instrumentation from Techno International New Town."
         ),
         source_pages=(1, 2),
         aliases=(
@@ -724,8 +815,8 @@ FAQS: tuple[FAQItem, ...] = (
     DOMAINS_FAQ,
     FOUNDRY_FAQ,
     EVALUATION_METRICS_FAQ,
-    # Added last, so the earlier [P#] note ids stay the same.
-    # Internals before serving, so "LoRA bias" or "LoRA scaling" reach the internals note.
+    # Added last, so the earlier [P#] note ids stay the same. Internals before
+    # serving, so "LoRA bias" or "LoRA scaling" reach the internals note.
     MODEL_INTERNALS_FAQ,
     MODEL_SERVING_FAQ,
     CLOUD_SERVICES_FAQ,
@@ -742,24 +833,25 @@ def normalize_question(question: str) -> str:
 
 # Words visitors commonly misspell that are not already in the stored answers.
 _EXTRA_VOCABULARY = (
-    "summarize summarise summary overview resume notice period joining forward "
-    "deployed engineer leadership technical agile scrum sprint sprints planning "
-    "management manage managed managing integration layers projects experience "
-    "salary salaries compensation remuneration package stipend relocate relocation "
-    "married marital religion expected current priyojit "
-    "domain domains industry industries finance financial banking fintech "
-    "construction infrastructure built environment petroleum procurement tenders "
-    "bidding cybersecurity security penetration vulnerability assessment ethical "
-    "hacking adversarial teaming foundry microsoft azure "
-    "precision recall reciprocal faithfulness groundedness grounded relevancy "
-    "relevance evaluation evaluate metrics retrieval "
-    "serving inference finetuning quantization quantisation kubernetes cluster clusters "
-    "kafka queue queues messaging vault transformer transformers attention "
-    "quantize quantized freezing frozen rankers ranker encoder decoder scaling "
-    "design scalable distributed customer customers client clients satisfaction "
-    "engagement stakeholder stakeholders supervised reinforcement reward alignment "
-    "interpreter interpreters sandbox sandboxed malicious duplicate duplicates deduplication "
-    "reranker rerankers reranking message messages"
+    "summarize summarise summary overview resume notice period joining "
+    "forward deployed engineer leadership technical agile scrum sprint "
+    "sprints planning management manage managed managing integration layers "
+    "projects experience salary salaries compensation remuneration package "
+    "stipend relocate relocation married marital religion expected current "
+    "priyojit domain domains industry industries finance financial banking "
+    "fintech construction infrastructure built environment petroleum "
+    "procurement tenders bidding cybersecurity security penetration "
+    "vulnerability assessment ethical hacking adversarial teaming foundry "
+    "microsoft azure precision recall reciprocal faithfulness groundedness "
+    "grounded relevancy relevance evaluation evaluate metrics retrieval "
+    "serving inference finetuning quantization quantisation kubernetes "
+    "cluster clusters kafka queue queues messaging vault transformer "
+    "transformers attention quantize quantized freezing frozen rankers "
+    "ranker encoder decoder scaling design scalable distributed customer "
+    "customers client clients satisfaction engagement stakeholder "
+    "stakeholders supervised reinforcement reward alignment interpreter "
+    "interpreters sandbox sandboxed malicious duplicate duplicates "
+    "deduplication reranker rerankers reranking message messages"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8
@@ -771,25 +863,33 @@ def _vocabulary() -> frozenset[str]:
     text = " ".join(
         part
         for item in FAQS
-        for part in (item.question, item.answer if item.answer_vocabulary else "", *item.aliases)
+        for part in (
+            item.question,
+            item.answer if item.answer_vocabulary else "",
+            *item.aliases,
+        )
     )
     words = normalize_question(f"{text} {_EXTRA_VOCABULARY}").split()
-    return frozenset(word for word in words if len(word) >= _MIN_CORRECTABLE_LENGTH)
+    return frozenset(
+        word for word in words if len(word) >= _MIN_CORRECTABLE_LENGTH
+    )
 
 
 @lru_cache(maxsize=512)
 def correct_spelling(question: str) -> str:
     """Normalize the question and fix likely typos against the FAQ vocabulary.
 
-    "whats his notise period" -> "whats his notice period". Only words of four or
-    more letters that are not already known are corrected, to their closest
+    "whats his notise period" -> "whats his notice period". Only words of four
+    or more letters that are not already known are corrected, to their closest
     known word (similarity >= 0.8); anything without a close match is kept.
     """
     vocabulary = _vocabulary()
     corrected = []
     for word in normalize_question(question).split():
         if len(word) >= _MIN_CORRECTABLE_LENGTH and word not in vocabulary:
-            matches = difflib.get_close_matches(word, vocabulary, n=1, cutoff=_SPELLING_CUTOFF)
+            matches = difflib.get_close_matches(
+                word, vocabulary, n=1, cutoff=_SPELLING_CUTOFF
+            )
             word = matches[0] if matches else word
         corrected.append(word)
     return " ".join(corrected)
@@ -806,18 +906,23 @@ def _match(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
     return None
 
 
-def _closest_phrase(normalized: str, faqs: tuple[FAQItem, ...]) -> FAQItem | None:
+def _closest_phrase(
+    normalized: str, faqs: tuple[FAQItem, ...]
+) -> FAQItem | None:
     best: tuple[float, FAQItem | None] = (0.0, None)
     for item in faqs:
         for phrase in (item.question, *item.aliases):
-            ratio = difflib.SequenceMatcher(None, normalized, normalize_question(phrase)).ratio()
+            ratio = difflib.SequenceMatcher(
+                None, normalized, normalize_question(phrase)
+            ).ratio()
             if ratio > best[0]:
                 best = (ratio, item)
     return best[1] if best[0] >= _PHRASE_SIMILARITY else None
 
 
 def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
-    """Match a question to a stored answer, tolerating common spelling mistakes.
+    """Match a question to a stored answer, tolerating common spelling
+    mistakes.
 
     Tries, in order: an exact (normalized) question or alias, a topic pattern,
     the same two after spelling correction, and finally a near-identical
@@ -837,7 +942,9 @@ def find_faq(question: str, faqs: Iterable[FAQItem] = FAQS) -> FAQItem | None:
 
 PROFILE_NOTE_IDS: dict[str, FAQItem] = {
     f"P{index}": item
-    for index, item in enumerate((item for item in FAQS if not item.from_resume), start=1)
+    for index, item in enumerate(
+        (item for item in FAQS if not item.from_resume), start=1
+    )
 }
 
 _CITATION_MARKERS = re.compile(r"\s*\[S\d+\]")
@@ -845,16 +952,27 @@ _NOTE_LINE = re.compile(r"\n\n\*[^*\n]+\*\s*$")
 
 
 def faq_prompt_section() -> str:
-    """The stored FAQ answers, as a system-prompt section the agent answers from."""
+    """The stored FAQ answers, as a system-prompt section the agent answers
+    from.
+    """
     lines = [
         "## Frequently asked questions (answer directly from these)",
         "",
-        "These are Priyojit's stored, approved answers. When a question matches one",
-        "(even if it is misspelled or phrased differently), answer directly from it.",
+        (
+            "These are Priyojit's stored, approved answers. When a question "
+            "matches one"
+        ),
+        (
+            "(even if it is misspelled or phrased differently), answer "
+            "directly from it."
+        ),
         "",
         "### From the resume",
         "",
-        "Still call `search_resume` once and cite the resume passages with `[S#]`;",
+        (
+            "Still call `search_resume` once and cite the resume passages "
+            "with `[S#]`;"
+        ),
         "use these answers to decide what to say.",
         "",
     ]
@@ -865,8 +983,14 @@ def faq_prompt_section() -> str:
     lines += [
         "### Shared by Priyojit (not in the resume)",
         "",
-        "Answer these from the text below and end every sentence or bullet that uses",
-        "one with its `[P#]` marker. Do not cite `[S#]` for them and do not add details",
+        (
+            "Answer these from the text below and end every sentence or "
+            "bullet that uses"
+        ),
+        (
+            "one with its `[P#]` marker. Do not cite `[S#]` for them and do "
+            "not add details"
+        ),
         "that are not written here.",
         "",
     ]

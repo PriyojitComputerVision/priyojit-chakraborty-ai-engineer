@@ -6,10 +6,10 @@ Lite" CSV, CC BY 4.0. It is imported into two tables, and the downloaded file
 is deleted straight after:
 
 * ``geo_places``: one row per place (country, state, city), about 200,000.
-* ``geo_ip_blocks``: the 7 million address ranges in order (adjacent ranges with
-  the same place merged), packed ``BLOCK_SIZE`` to a row: start addresses as
-  fixed-width bytes and each range's place id. About 100 MB, where one row per
-  range with an index would take about 0.7 GB.
+* ``geo_ip_blocks``: the 7 million address ranges in order (adjacent ranges
+  with the same place merged), packed ``BLOCK_SIZE`` to a row: start addresses
+  as fixed-width bytes and each range's place id. About 100 MB, where one row
+  per range with an index would take about 0.7 GB.
 
 ``geo_import`` records which month is loaded; startup maintenance re-imports
 once it is ``REFRESH_AFTER_DAYS`` old, in one transaction (lookups keep using
@@ -85,7 +85,10 @@ OPTED_OUT = Location(status="opted_out")
 
 def opted_out(headers: Any) -> bool:
     """Global Privacy Control (Sec-GPC: 1) or Do Not Track (DNT: 1) is on."""
-    return headers.get("sec-gpc", "").strip() == "1" or headers.get("dnt", "").strip() == "1"
+    return (
+        headers.get("sec-gpc", "").strip() == "1"
+        or headers.get("dnt", "").strip() == "1"
+    )
 
 
 def ensure_geo_tables(database_url: str) -> None:
@@ -128,11 +131,14 @@ def ensure_geo_tables(database_url: str) -> None:
         )
 
 
-# --- lookup -----------------------------------------------------------------------------
+# --- lookup
+# -----------------------------------------------------------------------------
 
 
 def _place_in_block(starts: bytes, place_ids: list[int], key: bytes) -> int:
-    """The place id of the last range in the block starting at or below ``key``."""
+    """The place id of the last range in the block starting at or below
+    ``key``.
+    """
     width = len(key)
     low, high = 0, len(starts) // width
     while low < high:
@@ -145,8 +151,8 @@ def _place_in_block(starts: bytes, place_ids: list[int], key: bytes) -> int:
 
 
 def locate(address: str | None, database_url: str) -> Location:
-    """Where ``address`` is, as far as the imported data knows; UNKNOWN for local
-    or private addresses, no data yet, or a database error."""
+    """Where ``address`` is, as far as the imported data knows; UNKNOWN for
+    local or private addresses, no data yet, or a database error."""
     try:
         ip = ipaddress.ip_address((address or "").strip())
     except ValueError:
@@ -164,28 +170,40 @@ def locate(address: str | None, database_url: str) -> Location:
                 """,
                 (ip.version, ip.packed),
             ).fetchone()
-            place_id = _place_in_block(bytes(block[0]), block[1], ip.packed) if block else 0
+            place_id = (
+                _place_in_block(bytes(block[0]), block[1], ip.packed)
+                if block
+                else 0
+            )
             if place_id == UNKNOWN_PLACE_ID:
                 return UNKNOWN
             place = guarded_execute(
                 connection,
-                "SELECT country_code, country, region, city FROM geo_places WHERE id = %s",
+                "SELECT country_code, country, region, city FROM geo_places "
+                "WHERE id = %s",
                 (place_id,),
             ).fetchone()
     except psycopg.Error:
-        logger.warning("Visitor location lookup failed (database error).")  # never the address
+        logger.warning(
+            "Visitor location lookup failed (database error)."
+        )  # never the address
         return UNKNOWN
     if not place:
         return UNKNOWN
     return Location(place[0], place[1], place[2], place[3], status="found")
 
 
-# --- monthly import -----------------------------------------------------------------------
+# --- monthly import
+# -----------------------------------------------------------------------
 
 
 def _months(today: date) -> list[str]:
-    """This month's file, then last month's (the new one appears early in the month)."""
-    previous = date(today.year - (today.month == 1), (today.month - 2) % 12 + 1, 1)
+    """This month's file, then last month's (the new one appears early in the
+    month).
+    """
+    previous = date(
+        today.year - (today.month == 1), (today.month - 2) % 12 + 1, 1
+    )
     return [f"{today:%Y-%m}", f"{previous:%Y-%m}"]
 
 
@@ -195,13 +213,20 @@ class UnsafeDownload(RuntimeError):
 
 class DownloadTooLarge(UnsafeDownload):
     def __init__(self, size: int) -> None:
-        super().__init__(f"IP location download over the size limit ({size:,} bytes)")
+        super().__init__(
+            f"IP location download over the size limit ({size:,} bytes)"
+        )
 
 
 def _check_hop(request: httpx.Request) -> None:
     """Every request, redirects included: https on an allowed host only."""
-    if request.url.scheme != "https" or request.url.host not in GEOIP_ALLOWED_HOSTS:
-        raise UnsafeDownload("IP location download left the allowed https hosts")
+    if (
+        request.url.scheme != "https"
+        or request.url.host not in GEOIP_ALLOWED_HOSTS
+    ):
+        raise UnsafeDownload(
+            "IP location download left the allowed https hosts"
+        )
 
 
 def download(
@@ -211,16 +236,19 @@ def download(
     max_bytes: int = DOWNLOAD_MAX_BYTES,
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[Path, str]:
-    """The newest monthly CSV in ``folder``, and its month (``GEOIP_DOWNLOAD_URL``).
+    """The newest monthly CSV in ``folder``, and its month
+    (``GEOIP_DOWNLOAD_URL``).
 
     Every hop, redirects included, must be https on an allowed host
     (``GEOIP_ALLOWED_HOSTS``), and the file may not exceed ``max_bytes``
-    (``GEOIP_DOWNLOAD_MAX_BYTES``), so a wrong URL or server can't fill the disk."""
+    (``GEOIP_DOWNLOAD_MAX_BYTES``), so a wrong URL or server can't fill the
+    disk."""
     last_error: Exception | None = None
     for month in _months(today or datetime.now(UTC).date()):
         target = folder / f"dbip-city-lite-{month}.csv.gz"
         try:
-            # httpx fetches http(s) only, unlike urlopen (which also opens file:// URLs).
+            # httpx fetches http(s) only, unlike urlopen (which also opens
+            # file:// URLs).
             with (
                 httpx.Client(
                     transport=transport,
@@ -230,11 +258,15 @@ def download(
                     max_redirects=MAX_REDIRECTS,
                     event_hooks={"request": [_check_hop]},
                 ) as client,
-                client.stream("GET", url_template.format(month=month)) as response,
+                client.stream(
+                    "GET", url_template.format(month=month)
+                ) as response,
                 target.open("wb") as out,
             ):
                 response.raise_for_status()
-                _check_hop(response.request)  # the final address, after any redirect
+                _check_hop(
+                    response.request
+                )  # the final address, after any redirect
                 declared = int(response.headers.get("content-length") or 0)
                 if declared > max_bytes:
                     raise DownloadTooLarge(declared)
@@ -249,18 +281,26 @@ def download(
             target.unlink(missing_ok=True)
             continue
         return target, month
-    raise RuntimeError(f"Could not download the IP location data: {last_error}")
+    raise RuntimeError(
+        f"Could not download the IP location data: {last_error}"
+    )
 
 
-def _place_key(country_code: str, region: str, city: str) -> tuple[str, str, str | None, str | None] | None:
+def _place_key(
+    country_code: str, region: str, city: str
+) -> tuple[str, str, str | None, str | None] | None:
     country = COUNTRY_NAMES.get(country_code)
     if not country:
         return None  # "ZZ" (reserved) or a code without a name: unknown
     return (country_code, country, region or None, city or None)
 
 
-def _ranges(lines: Iterator[list[str]]) -> Iterator[tuple[int, bytes, tuple | None]]:
-    """(family, first address, place) for each run of adjacent ranges with one place."""
+def _ranges(
+    lines: Iterator[list[str]],
+) -> Iterator[tuple[int, bytes, tuple | None]]:
+    """(family, first address, place) for each run of adjacent ranges with one
+    place.
+    """
     last: tuple | None = None
     previous_start = {4: b"", 6: b""}
     for row in lines:
@@ -276,8 +316,10 @@ def _ranges(lines: Iterator[list[str]]) -> Iterator[tuple[int, bytes, tuple | No
             last = (ip.version, place)
 
 
-def _write_many(connection: psycopg.Connection, sql: str, rows: list[tuple]) -> None:
-    """``executemany`` after the same SQL policy check guarded_execute applies."""
+def _write_many(
+    connection: psycopg.Connection, sql: str, rows: list[tuple]
+) -> None:
+    """``executemany`` after guarded_execute's SQL policy check."""
     if not rows:
         return
     check_sql(" ".join(sql.split()), current_context())
@@ -288,12 +330,18 @@ def _write_many(connection: psycopg.Connection, sql: str, rows: list[tuple]) -> 
 def _load(connection: psycopg.Connection, csv_gz: Path) -> tuple[int, int]:
     """Replace both tables' rows from ``csv_gz``; (ranges, places)."""
     block_sql = (
-        "INSERT INTO geo_ip_blocks (family, first_ip, starts, place_ids) VALUES (%s, %s, %s, %s)"
+        "INSERT INTO geo_ip_blocks (family, first_ip, starts, place_ids) "
+        "VALUES (%s, %s, %s, %s)"
     )
-    guarded_execute(connection, "DELETE FROM geo_ip_blocks WHERE family IN (4, 6)")
+    guarded_execute(
+        connection, "DELETE FROM geo_ip_blocks WHERE family IN (4, 6)"
+    )
     guarded_execute(connection, "DELETE FROM geo_places WHERE id > 0")
     places: dict[tuple, int] = {}
-    blocks: dict[int, tuple[bytearray, list[int]]] = {4: (bytearray(), []), 6: (bytearray(), [])}
+    blocks: dict[int, tuple[bytearray, list[int]]] = {
+        4: (bytearray(), []),
+        6: (bytearray(), []),
+    }
     pending: list[tuple] = []
     ranges = 0
 
@@ -309,7 +357,11 @@ def _load(connection: psycopg.Connection, csv_gz: Path) -> tuple[int, int]:
 
     with gzip.open(csv_gz, "rt", encoding="utf-8", newline="") as handle:
         for family, packed, place in _ranges(csv.reader(handle)):
-            place_id = places.setdefault(place, len(places) + 1) if place else UNKNOWN_PLACE_ID
+            place_id = (
+                places.setdefault(place, len(places) + 1)
+                if place
+                else UNKNOWN_PLACE_ID
+            )
             starts, ids = blocks[family]
             starts.extend(packed)
             ids.append(place_id)
@@ -321,22 +373,27 @@ def _load(connection: psycopg.Connection, csv_gz: Path) -> tuple[int, int]:
     _write_many(connection, block_sql, pending)
     _write_many(
         connection,
-        "INSERT INTO geo_places (id, country_code, country, region, city) VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO geo_places (id, country_code, country, region, city) "
+        "VALUES (%s, %s, %s, %s, %s)",
         [(place_id, *place) for place, place_id in places.items()],
     )
     return ranges, len(places)
 
 
-def import_data(database_url: str, csv_gz: Path, month: str) -> tuple[int, int]:
+def import_data(
+    database_url: str, csv_gz: Path, month: str
+) -> tuple[int, int]:
     """Load one month's CSV in a single transaction; (ranges, places)."""
     with maintenance_session(), psycopg.connect(database_url) as connection:
         ranges, places = _load(connection, csv_gz)
         guarded_execute(
             connection,
             """
-            INSERT INTO geo_import (id, source_month, imported_at, ranges, places)
+            INSERT INTO geo_import (id, source_month, imported_at, ranges,
+            places)
             VALUES (1, %s, now(), %s, %s)
-            ON CONFLICT (id) DO UPDATE SET source_month = EXCLUDED.source_month,
+            ON CONFLICT (id) DO UPDATE SET source_month =
+            EXCLUDED.source_month,
                 imported_at = EXCLUDED.imported_at, ranges = EXCLUDED.ranges,
                 places = EXCLUDED.places
             """,
@@ -350,7 +407,8 @@ def import_status(database_url: str) -> tuple[str, datetime, int, int] | None:
     with psycopg.connect(database_url) as connection:
         row = guarded_execute(
             connection,
-            "SELECT source_month, imported_at, ranges, places FROM geo_import WHERE id = 1",
+            "SELECT source_month, imported_at, ranges, places FROM "
+            "geo_import WHERE id = 1",
         ).fetchone()
     return (str(row[0]), row[1], int(row[2]), int(row[3])) if row else None
 
@@ -363,9 +421,9 @@ def refresh(
     download_url: str = DOWNLOAD_URL,
     download_max_bytes: int = DOWNLOAD_MAX_BYTES,
 ) -> bool:
-    """Import the newest month if none is loaded or it is ``refresh_after_days`` old
-    (``GEOIP_REFRESH_AFTER_DAYS``). True when data was imported. The downloaded
-    file is always deleted."""
+    """Import the newest month if none is loaded or it is
+    ``refresh_after_days`` old (``GEOIP_REFRESH_AFTER_DAYS``). True when data
+    was imported. The downloaded file is always deleted."""
     ensure_geo_tables(database_url)
     status = import_status(database_url)
     if (
@@ -376,14 +434,22 @@ def refresh(
         return False
     with tempfile.TemporaryDirectory(prefix="dbip-") as folder:
         csv_gz, month = download(
-            Path(folder), url_template=download_url, max_bytes=download_max_bytes
+            Path(folder),
+            url_template=download_url,
+            max_bytes=download_max_bytes,
         )
         ranges, places = import_data(database_url, csv_gz, month)
-    logger.info("Imported IP locations for %s: %d ranges, %d places.", month, ranges, places)
+    logger.info(
+        "Imported IP locations for %s: %d ranges, %d places.",
+        month,
+        ranges,
+        places,
+    )
     return True
 
 
-# One import at a time: the daily check and the admin's "Reload" button share it.
+# One import at a time: the daily check and the admin's "Reload" button share
+# it.
 _import_lock = threading.Lock()
 _last_error: str | None = None
 
@@ -393,12 +459,16 @@ def import_running() -> bool:
 
 
 def last_import_error() -> str | None:
-    """Why the latest import failed, in plain words (no address or URL), or None."""
+    """Why the latest import failed, in plain words (no address or URL), or
+    None.
+    """
     return _last_error
 
 
 def _guarded_refresh(settings: "Settings", *, force: bool) -> bool:
-    """refresh() under the lock, never raising; False when it was skipped or failed."""
+    """refresh() under the lock, never raising; False when it was skipped or
+    failed.
+    """
     global _last_error
     if not _import_lock.acquire(blocking=False):
         return False  # another import is running
@@ -413,7 +483,9 @@ def _guarded_refresh(settings: "Settings", *, force: bool) -> bool:
         _last_error = None
         return imported
     except (OSError, RuntimeError, ValueError, psycopg.Error) as error:
-        _last_error = f"The IP location import failed ({type(error).__name__})."
+        _last_error = (
+            f"The IP location import failed ({type(error).__name__})."
+        )
         logger.warning("IP location import failed.", exc_info=True)
         return False
     finally:
@@ -421,7 +493,7 @@ def _guarded_refresh(settings: "Settings", *, force: bool) -> bool:
 
 
 def start_admin_import(settings: "Settings") -> bool:
-    """Re-import now, in the background; False if an import is already running."""
+    """Re-import now in the background; False if one is already running."""
     if import_running():
         return False
     threading.Thread(
@@ -435,15 +507,17 @@ def start_admin_import(settings: "Settings") -> bool:
 
 
 def start_refresh_watch(settings: "Settings") -> threading.Thread:
-    """Import if needed now, then check every ``GEOIP_CHECK_HOURS`` (the data is
-    monthly), in a daemon thread."""
+    """Import if needed now, then check every ``GEOIP_CHECK_HOURS`` (the data
+    is monthly), in a daemon thread."""
 
     def watch() -> None:
         while True:
             _guarded_refresh(settings, force=False)
             time.sleep(settings.geoip_check_hours * 3600)
 
-    thread = threading.Thread(target=watch, daemon=True, name="geoip-refresh-watch")
+    thread = threading.Thread(
+        target=watch, daemon=True, name="geoip-refresh-watch"
+    )
     thread.start()
     return thread
 

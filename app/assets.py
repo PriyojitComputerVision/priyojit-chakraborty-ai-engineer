@@ -1,7 +1,7 @@
 """Cache-busting URLs for static assets: /static/app.js?v=<content hash>.
 
-The hash changes whenever the file changes, so after a deploy browsers fetch the
-new script or stylesheet instead of reusing an old cached copy.
+The hash changes whenever the file changes, so after a deploy browsers fetch
+the new script or stylesheet instead of reusing an old cached copy.
 """
 
 import functools
@@ -16,7 +16,9 @@ _ASSET_LINK = re.compile(r"""(["'])/static/([\w.-]+\.(?:js|css))\1""")
 
 @functools.lru_cache(maxsize=32)
 def _content_hash(name: str, modified_ns: int) -> str:
-    del modified_ns  # part of the cache key only: a changed file gets a new hash
+    del (
+        modified_ns
+    )  # part of the cache key only: a changed file gets a new hash
     return hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:12]
 
 
@@ -33,5 +35,8 @@ def asset_url(name: str) -> str:
 def version_asset_links(html: str) -> str:
     """Add ?v=<hash> to every quoted /static/*.js and /static/*.css link."""
     return _ASSET_LINK.sub(
-        lambda match: f"{match.group(1)}{asset_url(match.group(2))}{match.group(1)}", html
+        lambda match: (
+            f"{match.group(1)}{asset_url(match.group(2))}{match.group(1)}"
+        ),
+        html,
     )

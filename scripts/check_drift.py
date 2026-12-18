@@ -1,23 +1,29 @@
-"""Check for drift and print one verdict: embedding drift, data drift, model drift
-or no drift.
+"""Check for drift and print one verdict: embedding drift, data drift, model
+drift or no drift.
 
-    uv run python -m scripts.check_drift              # embedding + data drift (cheap)
-    uv run python -m scripts.check_drift --model      # + golden eval vs baseline (uses LLM)
-    uv run python -m scripts.check_drift --report eval/results/golden-full-....json
+    # embedding + data drift (cheap)
+    uv run python -m scripts.check_drift
+    # + golden eval vs baseline (uses the LLM)
+    uv run python -m scripts.check_drift --model
+    uv run python -m scripts.check_drift \\
+        --report eval/results/golden-full-....json
 
 Evidence per drift type
-    embedding drift  re-embedded chunks no longer match stored vectors, the embedding
-                     model name changed, or vector-DB Precision@5 / Recall@5 / MRR fell
-                     below the baseline.
-    data drift       the index is stale or empty, production query similarity shifted
-                     (PSI / KS), or production outcome rates moved.
-    model drift      LLM answer quality on the golden set (pass rate, judge scores,
-                     citations) fell below the baseline, or the LLM changed.
+    embedding drift  re-embedded chunks no longer match stored vectors, the
+                     embedding model name changed, or vector-DB Precision@5 /
+                     Recall@5 / MRR fell below the baseline.
+    data drift       the index is stale or empty, production query
+                     similarity shifted (PSI / KS), or production outcome
+                     rates moved.
+    model drift      LLM answer quality on the golden set (pass rate, judge
+                     scores, citations) fell below the baseline, or the LLM
+                     changed.
 
 Output
     Human mode logs every check and ends with "DRIFT VERDICT: ...".
     --json writes a single JSON object to stdout (logs stay on stderr), e.g.
-    {"verdict": ["embedding_drift"], "label": "EMBEDDING DRIFT", "exit_code": 4, ...}
+    {"verdict": ["embedding_drift"], "label": "EMBEDDING DRIFT",
+     "exit_code": 4, ...}
 
 Exit code (bit flags, so CI can tell which drift happened)
     0  no drift
@@ -91,7 +97,8 @@ def data_drift_checks(settings: Settings, days: int) -> list[DriftCheck]:
             DriftCheck(
                 name="query_similarity",
                 status="skipped",
-                detail="No baseline; run scripts.evaluate_golden --save-baseline.",
+                detail="No baseline; run scripts.evaluate_golden "
+                "--save-baseline.",
             )
         )
 
@@ -115,13 +122,15 @@ def data_drift_checks(settings: Settings, days: int) -> list[DriftCheck]:
 
 
 def golden_drift_checks(report_path: Path | None) -> list[DriftCheck]:
-    """Compare a golden report with the baseline: vector-DB ranking metrics feed
-    embedding drift, LLM answer metrics feed model drift."""
+    """Compare a golden report with the baseline: vector-DB ranking metrics
+    feed embedding drift, LLM answer metrics feed model drift."""
     baseline = _load_baseline()
     if baseline is None:
         detail = "No baseline; run scripts.evaluate_golden --save-baseline."
         return [
-            DriftCheck(name="retrieval_quality", status="skipped", detail=detail),
+            DriftCheck(
+                name="retrieval_quality", status="skipped", detail=detail
+            ),
             DriftCheck(name="model_quality", status="skipped", detail=detail),
         ]
     if report_path is None:
@@ -132,7 +141,10 @@ def golden_drift_checks(report_path: Path | None) -> list[DriftCheck]:
         report = json.loads(report_path.read_text(encoding="utf-8"))
 
     retrieval = compare_to_baseline(
-        report["summary"], baseline["summary"], RETRIEVAL_METRIC_TOLERANCES, "retrieval_quality"
+        report["summary"],
+        baseline["summary"],
+        RETRIEVAL_METRIC_TOLERANCES,
+        "retrieval_quality",
     )
     if report.get("embedding_model") != baseline.get("embedding_model"):
         retrieval.status = "alert"
@@ -141,23 +153,39 @@ def golden_drift_checks(report_path: Path | None) -> list[DriftCheck]:
             f"{report.get('embedding_model')}; re-ingest the index."
         )
     model = compare_to_baseline(
-        report["summary"], baseline["summary"], MODEL_METRIC_TOLERANCES, "model_quality"
+        report["summary"],
+        baseline["summary"],
+        MODEL_METRIC_TOLERANCES,
+        "model_quality",
     )
     if report.get("llm_model") != baseline.get("llm_model"):
         model.status = "alert" if model.status == "alert" else "warn"
         model.detail += (
-            f" LLM changed: {baseline.get('llm_model')} -> {report.get('llm_model')}."
+            f" LLM changed: {baseline.get('llm_model')} -> "
+            f"{report.get('llm_model')}."
         )
     return [retrieval, model]
 
 
 def main() -> None:
     configure_logging()
-    parser = argparse.ArgumentParser(description="Resume assistant drift checks.")
-    parser.add_argument("--days", type=int, default=7, help="production window")
-    parser.add_argument("--model", action="store_true", help="run golden eval vs baseline")
-    parser.add_argument("--report", type=Path, help="compare an existing golden report")
-    parser.add_argument("--json", action="store_true", help="write the verdict as JSON to stdout")
+    parser = argparse.ArgumentParser(
+        description="Resume assistant drift checks."
+    )
+    parser.add_argument(
+        "--days", type=int, default=7, help="production window"
+    )
+    parser.add_argument(
+        "--model", action="store_true", help="run golden eval vs baseline"
+    )
+    parser.add_argument(
+        "--report", type=Path, help="compare an existing golden report"
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="write the verdict as JSON to stdout",
+    )
     arguments = parser.parse_args()
 
     settings = Settings()
@@ -171,7 +199,10 @@ def main() -> None:
         # (e.g. `| jq .verdict`); all logging goes to stderr.
         sys.stdout.write(
             json.dumps(
-                {**verdict.model_dump(), "checks": [check.model_dump() for check in checks]},
+                {
+                    **verdict.model_dump(),
+                    "checks": [check.model_dump() for check in checks],
+                },
                 indent=2,
             )
             + "\n"
@@ -180,15 +211,25 @@ def main() -> None:
     else:
         for check in checks:
             level = LOG_LEVELS[check.status]
-            logger.log(level, "[%s] %s: %s", ICONS[check.status], check.name, check.detail)
+            logger.log(
+                level,
+                "[%s] %s: %s",
+                ICONS[check.status],
+                check.name,
+                check.detail,
+            )
             if check.metrics:
                 logger.log(level, "         %s", json.dumps(check.metrics))
         no_drift = verdict.verdict == ["no_drift"]
         logger.log(
-            logging.INFO if no_drift else logging.ERROR, "DRIFT VERDICT: %s", verdict.label
+            logging.INFO if no_drift else logging.ERROR,
+            "DRIFT VERDICT: %s",
+            verdict.label,
         )
         if verdict.suspected:
-            logger.warning("Suspected (warn level): %s", ", ".join(verdict.suspected))
+            logger.warning(
+                "Suspected (warn level): %s", ", ".join(verdict.suspected)
+            )
         if verdict.skipped:
             logger.info("Not evaluated: %s", ", ".join(verdict.skipped))
     sys.exit(verdict.exit_code)
