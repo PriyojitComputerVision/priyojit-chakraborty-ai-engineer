@@ -735,6 +735,40 @@ def test_no_reset_when_running_locally(
     assert "site_version" not in response.headers.get("set-cookie", "")
 
 
+def test_responses_setting_cookies_are_private(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A first visit gets the site_version cookie; a shared cache must not
+    # store that response (scanner finding bb923edd, ASVS V14.3.2).
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "newcommit0001aaaa")
+    for path in ("/", "/privacy"):
+        page = TestClient(main_module.app).get(path)
+        assert "site_version=" in page.headers["set-cookie"]
+        assert page.headers["cache-control"] == "private, no-cache"
+    # Without a cookie the page stays shareable and revalidated.
+    monkeypatch.delenv("RENDER_GIT_COMMIT")
+    page = TestClient(main_module.app).get("/privacy")
+    assert "set-cookie" not in page.headers
+    assert page.headers["cache-control"] == "no-cache"
+
+
+def test_keep_cookies_private_drops_public_and_respects_no_store() -> None:
+    from starlette.responses import Response
+
+    for before, after in (
+        ("public, max-age=60", "private, max-age=60"),
+        ("no-store", "no-store"),
+        ("private, max-age=5", "private, max-age=5"),
+        ("", "private"),
+    ):
+        response = Response(
+            headers={"Cache-Control": before} if before else {}
+        )
+        response.set_cookie("a", "b")
+        main_module._keep_cookies_private(response)
+        assert response.headers["cache-control"] == after
+
+
 def test_page_script_checks_for_new_deploys() -> None:
     script = (main_module.STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert 'fetch("/api/health", { cache: "no-store" })' in script

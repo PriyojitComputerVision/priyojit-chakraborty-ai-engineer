@@ -63,8 +63,11 @@ in `.pdf`; the bytes must start with the `%PDF-` signature (the declared type al
 can be faked); and pypdf must open it unencrypted with real text. Uploads are
 limited to 5 MB and rate limited. The form says "PDF only, up to 5 MB" and the
 browser refuses a larger file before sending it (the limit comes from
-`ADMIN_MAX_UPLOAD_BYTES` through the form's `data-max-bytes`); the server checks
-stay the real guard. Before any of that, a body over the limit
+`ADMIN_MAX_UPLOAD_BYTES` through the form's `data-max-bytes`). The form also
+carries the conventional hidden `MAX_FILE_SIZE` field, which scanners read as
+the declared limit; the server ignores it. The server checks stay the real
+guard. A scanner still lists the form as an informational "File upload
+detected": that is an inventory of upload forms, not a fault. Before any of that, a body over the limit
 (from `Content-Length`; an upload without one gets 411) is refused with 413
 unread, since the form would otherwise be received in full before the sign-in
 and CSRF checks run. Every other POST is capped at 8 MB the same way.
@@ -207,6 +210,10 @@ logs.
   cookie is signed (tamper-proof), `httponly`, `SameSite=Lax` and `Secure`
   (https only; `SESSION_COOKIE_SECURE` defaults to true), not encrypted: it holds
   only a random session id and the session's question limit.
+- A response that sets a cookie is sent with `Cache-Control: private` (added
+  to `no-cache` on pages, replacing `public` anywhere else; `no-store` stays),
+  so Cloudflare or a proxy never stores it and hands one visitor's cookie to
+  another.
 - Regular expressions that read visitor text can't backtrack badly (no ReDoS):
   - Server: the chat export's link patterns use possessive quantifiers, and the
     `mailto:` check splits the address instead of using a regex. The input

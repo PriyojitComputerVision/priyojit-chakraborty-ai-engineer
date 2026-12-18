@@ -321,7 +321,8 @@ not how old the resume is (you don't need to update it regularly):
   index); upload the resume to rebuild it. If the rebuild fails, the free
   embedding quota ran out, so upload it again after 5:30 AM IST.
 
-Upload a PDF (max 5 MB, text-based, not encrypted). The app:
+Upload a PDF (max 5 MB, text-based, not encrypted; the form states the limit,
+and the browser refuses a larger file before sending it). The app:
 
 1. checks the type: the browser must send it as `application/pdf` (or
    `application/x-pdf`) with a `.pdf` name, and the content must start with

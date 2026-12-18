@@ -1175,7 +1175,12 @@ def _resume_section(settings: Settings, csrf: str) -> str:
         f"{escape(index_line)}</p><p>Update: {update_line}</p><form "
         "method='post' action='/admin/resume' "
         "enctype='multipart/form-data'><input type='hidden' name='csrf' "
-        f"value='{csrf}'><label>Upload a new resume PDF (PDF only, up to "
+        f"value='{csrf}'>"
+        # The conventional declaration scanners read (the server ignores it
+        # and enforces ADMIN_MAX_UPLOAD_BYTES itself).
+        "<input type='hidden' name='MAX_FILE_SIZE' "
+        f"value='{settings.admin_max_upload_bytes}'>"
+        "<label>Upload a new resume PDF (PDF only, up to "
         f"{max_mb:g} MB)<input type='file' name='file' "
         "accept='application/pdf,.pdf' data-max-bytes='"
         f"{settings.admin_max_upload_bytes}' required></label><button "
