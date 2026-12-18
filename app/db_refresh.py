@@ -36,6 +36,16 @@ PRUNABLE: tuple[tuple[str, str], ...] = (
     ("openrouter_key_usage", "usage_day"),
     ("daily_call_usage", "usage_date"),
 )
+# The same statements written out, so no SQL is built from strings at run time
+# (a test checks they match PRUNABLE).
+PRUNE_STATEMENTS: dict[str, str] = {
+    "audit_events": "DELETE FROM audit_events WHERE occurred_at < now() - %s * interval '1 day'",
+    "chat_transcripts": "DELETE FROM chat_transcripts WHERE created_at < now() - %s * interval '1 day'",
+    "semantic_cache": "DELETE FROM semantic_cache WHERE created_at < now() - %s * interval '1 day'",
+    "answer_feedback": "DELETE FROM answer_feedback WHERE created_at < now() - %s * interval '1 day'",
+    "openrouter_key_usage": "DELETE FROM openrouter_key_usage WHERE usage_day < now() - %s * interval '1 day'",
+    "daily_call_usage": "DELETE FROM daily_call_usage WHERE usage_date < now() - %s * interval '1 day'",
+}
 KEPT = "Visitor and link counts, contact messages, certificates, the resume index and the IP location data were kept."
 
 
@@ -83,12 +93,8 @@ def _prune(database_url: str, keep_days: int) -> dict[str, int]:
     """Delete rows older than ``keep_days`` from each prunable table; rows per table."""
     deleted: dict[str, int] = {}
     with maintenance_session(), psycopg.connect(database_url) as connection:
-        for table, column in PRUNABLE:
-            cursor = guarded_execute(
-                connection,
-                f"DELETE FROM {table} WHERE {column} < now() - %s * interval '1 day'",
-                (keep_days,),
-            )
+        for table, _column in PRUNABLE:
+            cursor = guarded_execute(connection, PRUNE_STATEMENTS[table], (keep_days,))
             deleted[table] = max(cursor.rowcount, 0)
     return deleted
 

@@ -175,6 +175,22 @@ def test_download_tries_this_month_then_last() -> None:
     assert geoip_module._months(date(2027, 1, 3)) == ["2027-01", "2026-12"]
 
 
+def test_download_falls_back_to_last_month(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "2026-12" in request.url.path:
+            return httpx.Response(404)  # this month's file isn't out yet
+        return httpx.Response(200, content=b"csv-bytes")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(geoip_module.httpx, "stream", client.stream)
+    path, month = geoip_module.download(tmp_path, date(2026, 12, 2))
+    assert month == "2026-11" and path.read_bytes() == b"csv-bytes"
+    assert not (tmp_path / "dbip-city-lite-2026-12.csv.gz").exists()  # failed file removed
+    assert geoip_module.DOWNLOAD_URL.startswith("https://")
+
+
 def test_geo_and_location_sql_passes_the_guard() -> None:
     for column in visitors_module.LOCATION_COLUMNS:
         check_sql(f"ALTER TABLE site_visitors ADD COLUMN IF NOT EXISTS {column} TEXT", "maintenance")
@@ -318,8 +334,11 @@ def test_refresh_never_prunes_counts_contacts_or_location_data() -> None:
     for kept in ("site_visitors", "link_clicks", "contact_messages", "certificates", "resume_chunks",
                  "geo_places", "geo_ip_blocks"):
         assert kept not in pruned
+    assert set(refresh_module.PRUNE_STATEMENTS) == pruned
     for table, column in refresh_module.PRUNABLE:
-        check_sql(f"DELETE FROM {table} WHERE {column} < now() - %s * interval '1 day'", "maintenance")
+        statement = refresh_module.PRUNE_STATEMENTS[table]
+        assert statement == f"DELETE FROM {table} WHERE {column} < now() - %s * interval '1 day'"
+        check_sql(statement, "maintenance")
         check_sql(f"VACUUM FULL {table}", "maintenance")
     with pytest.raises(PermissionError):
         check_sql("VACUUM FULL site_visitors", "maintenance")

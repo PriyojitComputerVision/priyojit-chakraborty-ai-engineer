@@ -30,13 +30,13 @@ import ipaddress
 import logging
 import sys
 import tempfile
-import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import psycopg
 
 from app.country_names import COUNTRY_NAMES
@@ -184,14 +184,22 @@ def download(folder: Path, today: date | None = None) -> tuple[Path, str]:
     last_error: Exception | None = None
     for month in _months(today or datetime.now(UTC).date()):
         target = folder / f"dbip-city-lite-{month}.csv.gz"
-        request = urllib.request.Request(
-            DOWNLOAD_URL.format(month=month), headers={"User-Agent": "resume-site"}
-        )
         try:
-            with urllib.request.urlopen(request, timeout=300) as response, target.open("wb") as out:
-                while chunk := response.read(1 << 20):
+            # httpx fetches http(s) only, unlike urlopen (which also opens file:// URLs).
+            with (
+                httpx.stream(
+                    "GET",
+                    DOWNLOAD_URL.format(month=month),
+                    headers={"User-Agent": "resume-site"},
+                    timeout=300,
+                    follow_redirects=True,
+                ) as response,
+                target.open("wb") as out,
+            ):
+                response.raise_for_status()
+                for chunk in response.iter_bytes(1 << 20):
                     out.write(chunk)
-        except OSError as error:
+        except (httpx.HTTPError, OSError) as error:
             last_error = error
             target.unlink(missing_ok=True)
             continue
