@@ -10,33 +10,10 @@ def ranking_metrics(
     if k <= 0:
         raise ValueError("K must be a positive integer.")
 
-    ranked_pages: list[int] = []
-    seen_pages: set[int] = set()
-    for result in results:
-        metadata = result.get("metadata")
-        page = metadata.get("page") if isinstance(metadata, Mapping) else None
-        if isinstance(page, int) and not isinstance(page, bool):
-            page_number = page
-        elif isinstance(page, str) and page.isdecimal():
-            page_number = int(page)
-        else:
-            continue
-        if page_number not in seen_pages:
-            ranked_pages.append(page_number)
-            seen_pages.add(page_number)
-        if len(ranked_pages) == k:
-            break
-
-    top_pages = ranked_pages[:k]
-    relevant_found = sum(page in relevant_pages for page in top_pages)
-    first_relevant_rank = next(
-        (
-            rank
-            for rank, page in enumerate(top_pages, start=1)
-            if page in relevant_pages
-        ),
-        None,
-    )
+    top_pages = _distinct_pages(results, k)
+    relevant_flags = [page in relevant_pages for page in top_pages]
+    relevant_found = sum(relevant_flags)
+    first_relevant_rank = _first_rank(relevant_flags)
     return {
         "precision_at_k": relevant_found / k,
         "recall_at_k": relevant_found / len(relevant_pages)
@@ -46,6 +23,31 @@ def ranking_metrics(
         if first_relevant_rank
         else 0.0,
     }
+
+
+def _distinct_pages(results: Sequence[Mapping[str, Any]], k: int) -> list[int]:
+    """The first k distinct pages in rank order; results without a page are
+    skipped."""
+    ranked_pages: list[int] = []
+    for result in results:
+        page = _page_of(result)
+        if page is not None and page not in ranked_pages:
+            ranked_pages.append(page)
+        if len(ranked_pages) == k:
+            break
+    return ranked_pages
+
+
+def _first_rank(relevant_flags: Sequence[bool]) -> int | None:
+    """The 1-based rank of the first relevant result, or None."""
+    return next(
+        (
+            rank
+            for rank, relevant in enumerate(relevant_flags, start=1)
+            if relevant
+        ),
+        None,
+    )
 
 
 def _page_of(result: Mapping[str, Any]) -> int | None:
@@ -81,14 +83,7 @@ def retrieval_metrics_at_k(
         raise ValueError("Retrieval metrics need at least one relevant page.")
     pages = [_page_of(result) for result in results[:k]]
     relevant_flags = [page in relevant_pages for page in pages]
-    first_rank = next(
-        (
-            rank
-            for rank, relevant in enumerate(relevant_flags, start=1)
-            if relevant
-        ),
-        None,
-    )
+    first_rank = _first_rank(relevant_flags)
     covered = {page for page in pages if page in relevant_pages}
     return {
         f"precision_at_{k}": (

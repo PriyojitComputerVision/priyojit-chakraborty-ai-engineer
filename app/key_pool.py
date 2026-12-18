@@ -171,6 +171,33 @@ class KeyPool:
                 wait = max(wait, recent[0] + RATE_WINDOW_SECONDS - now)
         return wait
 
+    def _rank(
+        self, item: _KeyState, now: float
+    ) -> tuple[bool, bool, int, int]:
+        """Preference order for a key: calls left, not resting after a 429,
+        most left, least used."""
+        resting_until = self._resting_until.get(item.key, 0.0)
+        return (
+            item.remaining > 0,
+            resting_until <= now,
+            item.remaining,
+            -item.used,
+        )
+
+    def _choose(
+        self, now: float, force: bool
+    ) -> tuple[_KeyState | None, float]:
+        """The key to send with now, or None and the seconds until one frees
+        up. Call with the lock held."""
+        live = [item for item in self._states if item.remaining > 0]
+        ready = [item for item in live if self._free_in(item.key, now) == 0.0]
+        if live and not ready and not force:
+            return None, min(self._free_in(item.key, now) for item in live)
+        state = max(
+            ready or self._states, key=lambda item: self._rank(item, now)
+        )
+        return state, 0.0
+
     def try_acquire(
         self, kind: str = "model", force: bool = False
     ) -> tuple[str | None, float]:
@@ -187,22 +214,9 @@ class KeyPool:
         with self._lock:
             self._roll_over()
             now = time.monotonic()
-            live = [item for item in self._states if item.remaining > 0]
-            ready = [
-                item for item in live if self._free_in(item.key, now) == 0.0
-            ]
-            if live and not ready and not force:
-                return None, min(self._free_in(item.key, now) for item in live)
-            state = max(
-                ready or self._states,
-                key=lambda item: (
-                    item.remaining > 0,
-                    self._resting_until.get(item.key, 0.0)
-                    <= now,  # not rate-limited
-                    item.remaining,
-                    -item.used,
-                ),
-            )
+            state, wait = self._choose(now, force)
+            if state is None:
+                return None, wait
             state.used += 1
             self._recent.setdefault(state.key, deque()).append(now)
             self._note_pending(state, delta=1)
@@ -294,17 +308,7 @@ class KeyPool:
         """Reconcile local counts with OpenRouter's (blocking; network)."""
         if self._fetch_status is None:
             return
-        now = time.monotonic()
-        with self._lock:
-            self._roll_over()
-            due = [
-                state.key
-                for state in self._states
-                if force
-                or now - state.synced_at >= self._sync_interval
-                or not state.synced_at
-            ]
-        for key in due:
+        for key in self._keys_due(force):
             try:
                 status = self._fetch_status(key)
             except (requests.RequestException, ValueError) as error:
@@ -313,17 +317,35 @@ class KeyPool:
                     type(error).__name__,
                 )
                 continue
-            with self._lock:
-                for state in self._states:
-                    if state.key == key:
-                        state.synced_at = time.monotonic()
-                        if status is not None:
-                            state.limit = status.limit
-                            # Requests in flight are counted locally first;
-                            # never go down.
-                            state.used = max(state.used, status.used)
-                            self._note_pending(state)
+            self._apply_status(key, status)
         self._flush_soon()
+
+    def _keys_due(self, force: bool) -> list[str]:
+        """The keys whose usage has not been read within the interval."""
+        now = time.monotonic()
+        with self._lock:
+            self._roll_over()
+            return [
+                state.key
+                for state in self._states
+                if force
+                or now - state.synced_at >= self._sync_interval
+                or not state.synced_at
+            ]
+
+    def _apply_status(self, key: str, status: KeyStatus | None) -> None:
+        """Take OpenRouter's limit and usage for one key (None: unknown)."""
+        with self._lock:
+            for state in self._states:
+                if state.key != key:
+                    continue
+                state.synced_at = time.monotonic()
+                if status is not None:
+                    state.limit = status.limit
+                    # Requests in flight are counted locally first; never
+                    # go down.
+                    state.used = max(state.used, status.used)
+                    self._note_pending(state)
 
     def sync_in_background(self) -> None:
         """Start a sync unless one is running or nothing is due: today's stored

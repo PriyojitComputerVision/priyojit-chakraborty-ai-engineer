@@ -64,60 +64,70 @@ def _emphasis(escaped: str) -> str:
     return _ITALIC.sub(r"<em>\1</em>", escaped)
 
 
-def markdown_html(text: str) -> str:
-    """Render an assistant answer (``text``) as safe admin-panel HTML."""
-    blocks: list[str] = []
-    paragraph: list[str] = []
-    items: list[str] = []
-    list_tag = ""
+class _Blocks:
+    """The HTML blocks of an answer, with the open paragraph and list."""
 
-    def flush_paragraph() -> None:
-        if paragraph:
-            blocks.append(
+    def __init__(self) -> None:
+        self.blocks: list[str] = []
+        self.paragraph: list[str] = []
+        self.items: list[str] = []
+        self.list_tag = ""
+
+    def flush_paragraph(self) -> None:
+        if self.paragraph:
+            self.blocks.append(
                 "<p>"
-                + "<br>".join(_inline(line) for line in paragraph)
+                + "<br>".join(_inline(line) for line in self.paragraph)
                 + "</p>"
             )
-            paragraph.clear()
+            self.paragraph.clear()
 
-    def flush_list() -> None:
-        nonlocal list_tag
-        if items:
-            blocks.append(
-                f"<{list_tag}>"
-                + "".join(f"<li>{item}</li>" for item in items)
-                + f"</{list_tag}>"
+    def flush_list(self) -> None:
+        if self.items:
+            self.blocks.append(
+                f"<{self.list_tag}>"
+                + "".join(f"<li>{item}</li>" for item in self.items)
+                + f"</{self.list_tag}>"
             )
-            items.clear()
-        list_tag = ""
+            self.items.clear()
+        self.list_tag = ""
 
+    def flush(self) -> None:
+        self.flush_paragraph()
+        self.flush_list()
+
+    def heading(self, text: str) -> None:
+        self.flush()
+        self.blocks.append(
+            f"<p class='md-h'><strong>{_inline(text)}</strong></p>"
+        )
+
+    def list_item(self, tag: str, text: str) -> None:
+        self.flush_paragraph()
+        if self.list_tag and self.list_tag != tag:
+            self.flush_list()
+        self.list_tag = tag
+        self.items.append(_inline(text))
+
+    def text_line(self, stripped: str) -> None:
+        if self.items:
+            self.flush_list()
+        self.paragraph.append(stripped)
+
+
+def markdown_html(text: str) -> str:
+    """Render an assistant answer (``text``) as safe admin-panel HTML."""
+    out = _Blocks()
     for line in text.replace("\r\n", "\n").split("\n"):
         stripped = line.strip()
         if not stripped:
-            flush_paragraph()
-            flush_list()
-            continue
-        if heading := _HEADING.match(stripped):
-            flush_paragraph()
-            flush_list()
-            blocks.append(
-                f"<p class='md-h'><strong>{_inline(heading.group(1))}"
-                "</strong></p>"
-            )
-            continue
-        bullet = _BULLET.match(line)
-        item = bullet or _NUMBERED.match(line)
-        if item is not None:
-            flush_paragraph()
-            tag = "ul" if bullet else "ol"
-            if list_tag and list_tag != tag:
-                flush_list()
-            list_tag = tag
-            items.append(_inline(item.group(1)))
-            continue
-        if items:
-            flush_list()
-        paragraph.append(stripped)
-    flush_paragraph()
-    flush_list()
-    return "".join(blocks)
+            out.flush()
+        elif heading := _HEADING.match(stripped):
+            out.heading(heading.group(1))
+        elif item := _BULLET.match(line) or _NUMBERED.match(line):
+            tag = "ul" if item.re is _BULLET else "ol"
+            out.list_item(tag, item.group(1))
+        else:
+            out.text_line(stripped)
+    out.flush()
+    return "".join(out.blocks)

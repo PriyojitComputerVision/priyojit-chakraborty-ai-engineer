@@ -149,37 +149,51 @@ class ResumeSearchUnavailable(RuntimeError):
     """The resume search tool failed even after its retries."""
 
 
+def wanted_queries(
+    query: str, queries: list[str] | None, context: ResumeAgentContext
+) -> list[str]:
+    """The searches to run: the query plus the model's extra queries (or the
+    visitor's sub-questions), at most five, after an access check."""
+    # RBAC/ABAC at the tool boundary: the model can only use tools the
+    # calling principal is granted, regardless of what it asks for.
+    authorize(
+        context.principal,
+        "tool:search_resume",
+        Resource(name="public_resume", classification="public"),
+    )
+    wanted = [item for item in (queries or []) if item and item.strip()]
+    if not wanted:
+        wanted = [query, *context.sub_questions]
+    return list(dict.fromkeys([query, *wanted]))[:5]
+
+
+def search_failed(error: Exception) -> Exception:
+    """The error a failed search raises to the agent."""
+    if is_daily_limit(error):
+        return error  # handled as the daily limit, not as a tool failure
+    return ResumeSearchUnavailable("The resume search failed.")
+
+
+def _provider_only(settings: Settings) -> list[str]:
+    """OPENROUTER_PROVIDER_ONLY as a list of provider names."""
+    return [
+        provider.strip()
+        for provider in settings.openrouter_provider_only.split(",")
+        if provider.strip()
+    ]
+
+
 def build_resume_agent(
     settings: Settings,
     retriever: HybridRetriever,
     checkpointer: InMemorySaver | None = None,
 ) -> Any:
-    def wanted_queries(
-        query: str, queries: list[str] | None, context: ResumeAgentContext
-    ) -> list[str]:
-        # RBAC/ABAC at the tool boundary: the model can only use tools the
-        # calling principal is granted, regardless of what it asks for.
-        authorize(
-            context.principal,
-            "tool:search_resume",
-            Resource(name="public_resume", classification="public"),
-        )
-        wanted = [item for item in (queries or []) if item and item.strip()]
-        if not wanted:
-            wanted = [query, *context.sub_questions]
-        return list(dict.fromkeys([query, *wanted]))[:5]
-
     def run_search(wanted: list[str]) -> list[dict[str, Any]]:
         return (
             retriever.search(wanted[0])
             if len(wanted) == 1
             else retriever.search_many(wanted)
         )
-
-    def search_failed(error: Exception) -> Exception:
-        if is_daily_limit(error):
-            return error  # handled as the daily limit, not as a tool failure
-        return ResumeSearchUnavailable("The resume search failed.")
 
     def search_resume(
         query: str,
@@ -243,13 +257,7 @@ def build_resume_agent(
                 "exclude": True,
             },
             "provider": {
-                "only": [
-                    provider.strip()
-                    for provider in settings.openrouter_provider_only.split(
-                        ","
-                    )
-                    if provider.strip()
-                ],
+                "only": _provider_only(settings),
                 "allow_fallbacks": settings.openrouter_allow_fallbacks,
             },
         },
