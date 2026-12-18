@@ -121,7 +121,7 @@ from app.feedback import (
 from app.feedback import MAX_COMMENT as MAX_FEEDBACK_COMMENT
 from app.geoip import OPTED_OUT, locate
 from app.geoip import opted_out as location_opted_out
-from app.geoip import refresh as refresh_ip_locations
+from app.geoip import start_refresh_watch as start_ip_refresh_watch
 from app.guardrails import (
     MAX_QUOTE,
     NO_LETTERS_MESSAGE,
@@ -186,7 +186,9 @@ from app.usage_store import UsageStore
 from app.visitors import (
     VISITORS_SINCE,
     ensure_visitors_table,
+    place_retry,
     record_visit,
+    visit_needs_place,
     visit_to_record,
     visitor_counts,
 )
@@ -441,13 +443,11 @@ def _startup_maintenance(settings: Settings) -> None:
         logger.exception("Could not create the contact/certificates/chat tables.")
     sync_resume_index(settings)
     # Prune old log rows once the database reaches its size limit (checked now,
-    # then every few hours), then load this month's IP-to-place data if it is
-    # missing or over a month old (about a minute, once a month).
+    # then every few hours), and load this month's IP-to-place data when it is
+    # missing or over a month old (checked now, then daily; a failure is logged
+    # and shown on the admin panel, and locations stay unknown or old).
     start_db_size_watch(settings)
-    try:
-        refresh_ip_locations(settings.database_url)
-    except (OSError, RuntimeError, ValueError, psycopg.Error):
-        logger.exception("Could not import the IP location data; locations stay unknown or old.")
+    start_ip_refresh_watch(settings)
 
 
 def start_index_sync() -> None:
@@ -1281,8 +1281,16 @@ def legacy_security_txt() -> RedirectResponse:
 
 
 def _record_visit_with_place(
-    settings: Settings, digest: str, today: date, address: str | None, withheld: bool = False
+    settings: Settings,
+    digest: str,
+    today: date,
+    address: str | None,
+    withheld: bool = False,
+    retry: bool = False,
 ) -> None:
+    # A retry (a reload already counted today) only fills in a missing place.
+    if retry and not visit_needs_place(settings.database_url, digest, today):
+        return
     place = OPTED_OUT if withheld else locate(address, settings.database_url)
     record_visit(settings.database_url, digest, today, place)
 
@@ -1296,15 +1304,27 @@ def session_status(
     # that run the page are counted (one row per browser per IST day,
     # app.visitors), written after the reply so the database never slows it down.
     today = ist_today()
-    digest = visit_to_record(request.session, request.headers.get("user-agent", ""), today)
-    if digest and background_tasks is not None:  # None when called by session_end
+    user_agent = request.headers.get("user-agent", "")
+    digest = visit_to_record(request.session, user_agent, today)
+    retry = None
+    if digest is None and background_tasks is not None:
+        # Already counted today: a reload may still fill in a place that was
+        # missing (IP data not loaded yet), a few times a day at most.
+        retry = place_retry(request.session, user_agent, today, settings.visitor_place_retries)
+    if (digest or retry) and background_tasks is not None:  # None when called by session_end
         # The place (country, state, city) is looked up offline and only it is
         # stored; the address goes no further than this task (app.geoip). With
         # Global Privacy Control or Do Not Track on, there is no lookup at all.
         withheld = location_opted_out(request.headers)
         address = None if withheld or not request.client else request.client.host
         background_tasks.add_task(
-            _record_visit_with_place, settings, digest, today, address, withheld
+            _record_visit_with_place,
+            settings,
+            digest or retry,
+            today,
+            address,
+            withheld,
+            retry is not None,
         )
     daily = daily_usage(settings)
     if daily.available:

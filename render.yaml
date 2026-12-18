@@ -42,8 +42,24 @@ services:
         value: "400000000" # 0.4 GB
       - key: DB_REFRESH_KEEP_DAYS
         value: "30"
-      # Visitor locations (app.geoip) need no setting: the DB-IP city data is
-      # imported into Neon (~0.1 GB) on startup when missing or a month old.
+      - key: DB_REFRESH_CHECK_HOURS
+        value: "6"
+      # Visitor locations (app.geoip): the DB-IP city data (CC BY 4.0) is imported
+      # into Neon (~0.1 GB) when missing or older than GEOIP_REFRESH_AFTER_DAYS,
+      # checked every GEOIP_CHECK_HOURS; the admin can also reload it.
+      # https on download.db-ip.com only, redirects included (checked in code).
+      - key: GEOIP_DOWNLOAD_URL
+        value: "https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz"
+      - key: GEOIP_DOWNLOAD_MAX_BYTES
+        value: "200000000" # 200 MB; the real file is about 85 MB
+      - key: GEOIP_REFRESH_AFTER_DAYS
+        value: "35"
+      - key: GEOIP_CHECK_HOURS
+        value: "24"
+      - key: VISITOR_TOP_LOCATIONS
+        value: "10"
+      - key: VISITOR_PLACE_RETRIES
+        value: "3"
 
       # --- OpenRouter -------------------------------------------------------
       # Key pool: every chat and embedding request goes to the key with the

@@ -299,3 +299,7 @@ table.traces td:last-child a { white-space: nowrap; }
 .a.md .md-h { color: var(--ink); }
 .a.md code { padding: 0 4px; border-radius: 4px; background: #0d1413; border: 1px solid var(--line); font-size: 0.88em; }
 .a.md a { overflow-wrap: anywhere; }
+
+/* Maintenance buttons under the database and IP data notes */
+.maintenance-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0.75rem; }
+.maintenance-actions form { margin: 0; }

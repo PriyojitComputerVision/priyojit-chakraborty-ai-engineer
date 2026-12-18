@@ -121,8 +121,8 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   click to `POST /api/clicks`; each link counts once per browser, place and IST
   day. Stored in `link_clicks` with no IP address, visitor ID, email or phone
   number.
-- **📍 Top 10 visitor locations:** a full-width table of the 10 places (city,
-  state, country) with the most visitors, with columns **Today (date)** and
+- **📍 Top 10 visitor locations:** a full-width table of the 10 places
+  (`VISITOR_TOP_LOCATIONS`; city, state, country) with the most visitors, with columns **Today (date)** and
   **All time**, plus a line with the visitors who opted out and those whose place
   is unknown. The place is looked up from the visitor's IP address in the DB-IP
   city data kept in Neon (`geo_places`, `geo_ip_blocks`; see
@@ -133,18 +133,39 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   addresses count as unknown. The table carries the CC BY 4.0 credit
   "IP Geolocation by DB-IP". The live view (`/admin/live`) builds the rows with
   `textContent`, never `innerHTML`.
-- **Database size and refresh note:** the database's current size against the
-  refresh limit (`DB_REFRESH_AT_BYTES`, 0.4 GB). When the size reaches it, a
-  background check (at start-up and every 6 hours) deletes rows older than
-  `DB_REFRESH_KEEP_DAYS` (30) from audit events, chat history, the semantic cache,
-  answer feedback and the daily usage tables, runs `VACUUM FULL` on the tables
-  that lost rows, and records it in `db_refreshes`. The panel then shows
-  "🧹 Database refreshed on … IST: it had reached X and is now Y. Removed N rows
-  older than D days", and what was kept. Visit counts, places, link clicks,
-  contacts, certificates and the resume index are never pruned.
-- **⬇ Download all reports (Excel):** `GET /admin/reports.xlsx` (needs
-  `admin:view_dashboard`; `Cache-Control: no-store`) returns one workbook,
-  `resume-site-reports-YYYY-MM-DD.xlsx`, with sheets: Summary, Visitors by day,
+  A visit counted while the place could not be found (for example, before the
+  IP data had loaded) is not stuck as unknown for the day: a reload that day
+  may look it up again, up to `VISITOR_PLACE_RETRIES` (3) times, filling in only
+  an empty or unknown place (never replacing a found place or an opt-out).
+- **Database size and refresh note** (updates live): the database's current
+  size against the refresh limit (`DB_REFRESH_AT_BYTES`, 0.4 GB). When the size
+  reaches it, a background check (at start-up and every `DB_REFRESH_CHECK_HOURS`,
+  6) deletes rows older than `DB_REFRESH_KEEP_DAYS` (30) from audit events, chat
+  history, the semantic cache, answer feedback and the daily usage tables, runs
+  `VACUUM FULL` on the tables that lost rows, and records it in `db_refreshes`.
+  The panel then shows "🧹 Database refreshed automatically (or by the admin)
+  on … IST: it had reached X and is now Y. Removed N rows older than D days",
+  and what was kept. Visit counts, places, link clicks, contacts, certificates
+  and the resume index are never pruned.
+- **🧹 Refresh database now** (`POST /admin/db-refresh`, grant
+  `admin:refresh_database`): the same refresh, whatever the size, after a
+  confirm step. It runs in the background; the button is greyed out while it
+  runs, and the automatic check and the button never run at the same time.
+- **IP location data** (updates live): the month loaded, its ranges and places,
+  and when it was imported. Checked at start-up and every `GEOIP_CHECK_HOURS`
+  (24), and reloaded from `GEOIP_DOWNLOAD_URL` when older than
+  `GEOIP_REFRESH_AFTER_DAYS` (35).
+- **⟳ Reload IP location data** (`POST /admin/ip-data-refresh`, grant
+  `admin:refresh_ip_data`): downloads and reloads it now, in the background,
+  after a confirm step; one import at a time. A failure is shown in plain words
+  (no address or URL).
+- **⬇ Download all reports (Excel):** `GET /admin/reports.xlsx`
+  (`Cache-Control: no-store`) returns one workbook named by the IST date and
+  time it was made, `report_YYYY-MM-DD_HH-MM-SS_IST.xlsx` (hyphens, since a
+  colon is not allowed in Windows file names). It needs `admin:export_reports`
+  plus the grants of what it holds (`admin:view_dashboard`,
+  `admin:view_llm_usage`, `admin:read_feedback`), so it never shows more than the
+  dashboard; the link appears only with all four. Sheets: Summary, Visitors by day,
   Visitor locations, Locations by day, Links by day, Links by source, LLM calls by
   day, OpenRouter keys by day, Answer feedback (rating, outcome, comment and the
   **redacted** question only; no session hash or question as typed) and Database

@@ -223,7 +223,7 @@ def test_live_refresh_needs_admin_rbac_and_abac(monkeypatch: pytest.MonkeyPatch)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     sections = response.json()["sections"]
-    assert set(sections) == {"resume", "messages", "feedback", "tracing", "certificates"}
+    assert set(sections) == {"resume", "messages", "feedback", "tracing", "certificates", "maintenance"}
     assert "jailbreak:override" in sections["feedback"]
 
 

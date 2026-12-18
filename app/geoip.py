@@ -30,16 +30,19 @@ import ipaddress
 import logging
 import sys
 import tempfile
+import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import psycopg
 
 from app.country_names import COUNTRY_NAMES
+from app.settings import GEOIP_ALLOWED_HOSTS
 from app.sql_guard import (
     check_sql,
     current_context,
@@ -47,9 +50,16 @@ from app.sql_guard import (
     maintenance_session,
 )
 
+if TYPE_CHECKING:
+    from app.settings import Settings
+
 logger = logging.getLogger(__name__)
 
+# Defaults; the app uses GEOIP_DOWNLOAD_URL, GEOIP_DOWNLOAD_MAX_BYTES and
+# GEOIP_REFRESH_AFTER_DAYS (app.settings).
 DOWNLOAD_URL = "https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz"
+DOWNLOAD_MAX_BYTES = 200_000_000  # the real file is about 85 MB
+MAX_REDIRECTS = 3
 ATTRIBUTION = "IP Geolocation by DB-IP"
 ATTRIBUTION_URL = "https://db-ip.com"
 BLOCK_SIZE = 512
@@ -179,27 +189,62 @@ def _months(today: date) -> list[str]:
     return [f"{today:%Y-%m}", f"{previous:%Y-%m}"]
 
 
-def download(folder: Path, today: date | None = None) -> tuple[Path, str]:
-    """The newest monthly CSV in ``folder``, and its month."""
+class UnsafeDownload(RuntimeError):
+    """The download left the allowed https hosts, or was too large."""
+
+
+class DownloadTooLarge(UnsafeDownload):
+    def __init__(self, size: int) -> None:
+        super().__init__(f"IP location download over the size limit ({size:,} bytes)")
+
+
+def _check_hop(request: httpx.Request) -> None:
+    """Every request, redirects included: https on an allowed host only."""
+    if request.url.scheme != "https" or request.url.host not in GEOIP_ALLOWED_HOSTS:
+        raise UnsafeDownload("IP location download left the allowed https hosts")
+
+
+def download(
+    folder: Path,
+    today: date | None = None,
+    url_template: str = DOWNLOAD_URL,
+    max_bytes: int = DOWNLOAD_MAX_BYTES,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[Path, str]:
+    """The newest monthly CSV in ``folder``, and its month (``GEOIP_DOWNLOAD_URL``).
+
+    Every hop, redirects included, must be https on an allowed host
+    (``GEOIP_ALLOWED_HOSTS``), and the file may not exceed ``max_bytes``
+    (``GEOIP_DOWNLOAD_MAX_BYTES``), so a wrong URL or server can't fill the disk."""
     last_error: Exception | None = None
     for month in _months(today or datetime.now(UTC).date()):
         target = folder / f"dbip-city-lite-{month}.csv.gz"
         try:
             # httpx fetches http(s) only, unlike urlopen (which also opens file:// URLs).
             with (
-                httpx.stream(
-                    "GET",
-                    DOWNLOAD_URL.format(month=month),
+                httpx.Client(
+                    transport=transport,
                     headers={"User-Agent": "resume-site"},
                     timeout=300,
                     follow_redirects=True,
-                ) as response,
+                    max_redirects=MAX_REDIRECTS,
+                    event_hooks={"request": [_check_hop]},
+                ) as client,
+                client.stream("GET", url_template.format(month=month)) as response,
                 target.open("wb") as out,
             ):
                 response.raise_for_status()
+                _check_hop(response.request)  # the final address, after any redirect
+                declared = int(response.headers.get("content-length") or 0)
+                if declared > max_bytes:
+                    raise DownloadTooLarge(declared)
+                written = 0
                 for chunk in response.iter_bytes(1 << 20):
+                    written += len(chunk)
+                    if written > max_bytes:  # no or false Content-Length
+                        raise DownloadTooLarge(written)
                     out.write(chunk)
-        except (httpx.HTTPError, OSError) as error:
+        except (httpx.HTTPError, OSError, UnsafeDownload) as error:
             last_error = error
             target.unlink(missing_ok=True)
             continue
@@ -310,22 +355,97 @@ def import_status(database_url: str) -> tuple[str, datetime, int, int] | None:
     return (str(row[0]), row[1], int(row[2]), int(row[3])) if row else None
 
 
-def refresh(database_url: str, *, force: bool = False) -> bool:
-    """Import the newest month if none is loaded or it is REFRESH_AFTER_DAYS old.
-    True when data was imported. The downloaded file is always deleted."""
+def refresh(
+    database_url: str,
+    *,
+    force: bool = False,
+    refresh_after_days: int = REFRESH_AFTER_DAYS,
+    download_url: str = DOWNLOAD_URL,
+    download_max_bytes: int = DOWNLOAD_MAX_BYTES,
+) -> bool:
+    """Import the newest month if none is loaded or it is ``refresh_after_days`` old
+    (``GEOIP_REFRESH_AFTER_DAYS``). True when data was imported. The downloaded
+    file is always deleted."""
     ensure_geo_tables(database_url)
     status = import_status(database_url)
     if (
         not force
         and status is not None
-        and datetime.now(UTC) - status[1] < timedelta(days=REFRESH_AFTER_DAYS)
+        and datetime.now(UTC) - status[1] < timedelta(days=refresh_after_days)
     ):
         return False
     with tempfile.TemporaryDirectory(prefix="dbip-") as folder:
-        csv_gz, month = download(Path(folder))
+        csv_gz, month = download(
+            Path(folder), url_template=download_url, max_bytes=download_max_bytes
+        )
         ranges, places = import_data(database_url, csv_gz, month)
     logger.info("Imported IP locations for %s: %d ranges, %d places.", month, ranges, places)
     return True
+
+
+# One import at a time: the daily check and the admin's "Reload" button share it.
+_import_lock = threading.Lock()
+_last_error: str | None = None
+
+
+def import_running() -> bool:
+    return _import_lock.locked()
+
+
+def last_import_error() -> str | None:
+    """Why the latest import failed, in plain words (no address or URL), or None."""
+    return _last_error
+
+
+def _guarded_refresh(settings: "Settings", *, force: bool) -> bool:
+    """refresh() under the lock, never raising; False when it was skipped or failed."""
+    global _last_error
+    if not _import_lock.acquire(blocking=False):
+        return False  # another import is running
+    try:
+        imported = refresh(
+            settings.database_url,
+            force=force,
+            refresh_after_days=settings.geoip_refresh_after_days,
+            download_url=settings.geoip_download_url,
+            download_max_bytes=settings.geoip_download_max_bytes,
+        )
+        _last_error = None
+        return imported
+    except (OSError, RuntimeError, ValueError, psycopg.Error) as error:
+        _last_error = f"The IP location import failed ({type(error).__name__})."
+        logger.warning("IP location import failed.", exc_info=True)
+        return False
+    finally:
+        _import_lock.release()
+
+
+def start_admin_import(settings: "Settings") -> bool:
+    """Re-import now, in the background; False if an import is already running."""
+    if import_running():
+        return False
+    threading.Thread(
+        target=_guarded_refresh,
+        args=(settings,),
+        kwargs={"force": True},
+        daemon=True,
+        name="geoip-admin-import",
+    ).start()
+    return True
+
+
+def start_refresh_watch(settings: "Settings") -> threading.Thread:
+    """Import if needed now, then check every ``GEOIP_CHECK_HOURS`` (the data is
+    monthly), in a daemon thread."""
+
+    def watch() -> None:
+        while True:
+            _guarded_refresh(settings, force=False)
+            time.sleep(settings.geoip_check_hours * 3600)
+
+    thread = threading.Thread(target=watch, daemon=True, name="geoip-refresh-watch")
+    thread.start()
+    return thread
 
 
 def main(arguments: list[str]) -> int:
@@ -334,8 +454,15 @@ def main(arguments: list[str]) -> int:
     if arguments[:1] != ["import"]:
         print("usage: python -m app.geoip import", file=sys.stderr)
         return 2
-    refresh(Settings().database_url, force=True)
-    status = import_status(Settings().database_url)
+    settings = Settings()
+    refresh(
+        settings.database_url,
+        force=True,
+        refresh_after_days=settings.geoip_refresh_after_days,
+        download_url=settings.geoip_download_url,
+        download_max_bytes=settings.geoip_download_max_bytes,
+    )
+    status = import_status(settings.database_url)
     print(f"Imported {status} ({ATTRIBUTION}, CC BY 4.0).")
     return 0
 

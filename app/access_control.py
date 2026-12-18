@@ -89,6 +89,12 @@ ADMIN_POLICIES: dict[str, ToolPolicy] = {
     "admin:live_refresh": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:upload_resume": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     "admin:manage_certificates": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    # Database upkeep, one grant per action: "Refresh database now" (prunes old
+    # log rows and compacts), "Reload IP location data" (re-imports DB-IP), and
+    # the one-file Excel export of every report (GET /admin/reports.xlsx).
+    "admin:refresh_database": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    "admin:refresh_ip_data": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
+    "admin:export_reports": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),
     # Today's LLM call count (OpenRouter requests across the keys): its own
     # grant, so seeing the dashboard alone never shows it.
     "admin:view_llm_usage": ToolPolicy(ADMIN, MAINTENANCE, _fresh_authenticated_admin),

@@ -45,10 +45,13 @@ a copy of the DB-IP "IP to City Lite" database kept in Neon (`geo_places`,
 `geo_ip_blocks`; refreshed monthly). It is never stored, logged or sent to a
 location service. Local and private addresses are "unknown". A browser that sends
 Global Privacy Control (`Sec-GPC: 1`) or Do Not Track (`DNT: 1`) gets no lookup:
-the visit is still counted, as "opted out".
+the visit is still counted, as "opted out". A reload on the same day may look the
+place up again (up to `VISITOR_PLACE_RETRIES` times) only if it is still unknown;
+the address is again used only for the lookup.
 
-**Database refresh:** if the database reaches `DB_REFRESH_AT_BYTES` (0.4 GB), rows
-older than `DB_REFRESH_KEEP_DAYS` (30) are deleted early from audit events, chat
+**Database refresh:** if the database reaches `DB_REFRESH_AT_BYTES` (0.4 GB), or
+the admin presses **Refresh database now**, rows older than
+`DB_REFRESH_KEEP_DAYS` (30) are deleted early from audit events, chat
 history, the semantic cache, answer feedback and the daily usage tables. Visit
 counts, places, link clicks, contacts and certificates are never pruned.
 

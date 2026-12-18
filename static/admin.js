@@ -450,3 +450,11 @@
   });
   if (!document.hidden) { sections().forEach((section) => markLive(section, false)); start(); }
 })();
+
+// Maintenance buttons (Refresh database now, Reload IP location data): ask
+// first. Delegated, so it still works after the live refresh swaps the section in.
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  const question = form instanceof HTMLFormElement ? form.dataset.confirm : undefined;
+  if (question && !window.confirm(question)) event.preventDefault();
+});

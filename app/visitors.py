@@ -44,7 +44,10 @@ VISITORS_SINCE = "2026-12-12"
 VISITORS_SINCE_LABEL = "12 Dec 2026"
 
 
+# Defaults; the app passes VISITOR_TOP_LOCATIONS and VISITOR_PLACE_RETRIES (app.settings).
 TOP_LOCATIONS = 10
+# Reloads on the same day that may still fill in a missing place (place_retry).
+PLACE_RETRIES = 3
 LOCATION_COLUMNS = ("country_code", "country", "region", "city", "place_status")
 
 
@@ -131,6 +134,44 @@ def visit_to_record(session: dict[str, Any], user_agent: str, today: date) -> st
     return visitor_digest(visitor_id)
 
 
+def place_retry(
+    session: dict[str, Any], user_agent: str, today: date, retries: int = PLACE_RETRIES
+) -> str | None:
+    """The digest whose place may still be missing today, or None.
+
+    A visit counted while the IP data was not loaded (or before places existed)
+    is stored without a place, and the per-day count keeps later visits out of
+    the database. A reload that day may try again, at most ``retries`` times
+    (``VISITOR_PLACE_RETRIES``), so a stuck "unknown" can still be filled in.
+    """
+    if is_bot(user_agent) or session.get("visitor_counted_on") != today.isoformat():
+        return None
+    visitor_id = session.get("visitor_id")
+    tries = session.get("visitor_place_tries")
+    used = tries[1] if isinstance(tries, list) and len(tries) == 2 and tries[0] == today.isoformat() else 0
+    if not visitor_id or not isinstance(used, int) or used >= retries:
+        return None
+    session["visitor_place_tries"] = [today.isoformat(), used + 1]
+    return visitor_digest(visitor_id)
+
+
+def visit_needs_place(database_url: str, digest: str, today: date) -> bool:
+    """True when today's row for ``digest`` has no place yet (empty or unknown)."""
+    if not database_url:
+        return False
+    try:
+        with psycopg.connect(database_url) as connection:
+            row = guarded_execute(
+                connection,
+                "SELECT place_status FROM site_visitors WHERE visit_day = %s AND visitor_digest = %s",
+                (today, digest),
+            ).fetchone()
+    except psycopg.Error:
+        logger.warning("Could not check a visit's place.", exc_info=True)
+        return False
+    return row is not None and row[0] in (None, "unknown")
+
+
 def record_visit(
     database_url: str, digest: str, today: date, location: Location = UNKNOWN
 ) -> None:
@@ -145,7 +186,14 @@ def record_visit(
                 INSERT INTO site_visitors
                     (visit_day, visitor_digest, country_code, country, region, city, place_status)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (visit_day, visitor_digest) DO NOTHING
+                ON CONFLICT (visit_day, visitor_digest) DO UPDATE SET
+                    country_code = EXCLUDED.country_code,
+                    country = EXCLUDED.country,
+                    region = EXCLUDED.region,
+                    city = EXCLUDED.city,
+                    place_status = EXCLUDED.place_status
+                WHERE (site_visitors.place_status IS NULL OR site_visitors.place_status = 'unknown')
+                    AND EXCLUDED.place_status <> 'unknown'
                 """,
                 (
                     today,
@@ -187,7 +235,9 @@ def visitor_counts(database_url: str, today: date, *, fresh: bool = False) -> Vi
     return counts
 
 
-def visitor_locations(database_url: str, today: date) -> VisitorLocations:
+def visitor_locations(
+    database_url: str, today: date, limit: int = TOP_LOCATIONS
+) -> VisitorLocations:
     """The top places by distinct visitors (with today's count), and how many
     visitors have no place. A visitor seen in two places counts in both."""
     with psycopg.connect(database_url) as connection:
@@ -203,7 +253,7 @@ def visitor_locations(database_url: str, today: date) -> VisitorLocations:
             ORDER BY total DESC, today DESC, country, region, city
             LIMIT %s
             """,
-            (today, TOP_LOCATIONS),
+            (today, limit),
         ).fetchall()
         unplaced = guarded_execute(
             connection,
