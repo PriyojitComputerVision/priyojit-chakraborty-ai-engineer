@@ -51,6 +51,18 @@ assistant questions that it answers with page-level citations.
   a sign-in popup on the main page (`/admin` is the no-JavaScript fallback).
 - **Resume requests:** "Can I get his resume?" and similar get a download link to
   the PDF plus the summary.
+- **Light and dark view:** the sun/moon button in the header switches the whole
+  site (home, privacy, the 404/403 pages, the PDF viewer and the admin panel).
+  It follows the device's setting until the visitor picks one, which is then
+  remembered in the browser (`localStorage`, never sent to the server) and set
+  before the page draws (`static/text-prefs.js`), so nothing flickers. Every
+  colour in `styles.css`, `admin.css` and `viewer.css` is a variable generated
+  by `scripts/theme_tokens.py`: the dark values are the design as written, and
+  each light value keeps the hue with the lightness flipped. Drawings keep their
+  colours in both views (SVG `fill`/`stroke`, company logos), so the agents'
+  skin and hair never change. After editing colours, run
+  `uv run python -m scripts.theme_tokens`; a test fails if a stylesheet is out
+  of date or has a raw colour.
 - **Streaming:** stored answers, cache hits and refusals stream word by word like
   the model's answers, with markdown rendered as it arrives.
 - **Updates reach every visitor:** asset links carry a content hash and pages are

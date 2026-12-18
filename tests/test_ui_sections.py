@@ -110,7 +110,7 @@ def test_chat_and_contact_fields_check_spelling_with_a_red_underline() -> None:
         tag = html[html.index(field) - 60 : html.index(">", html.index(field))]
         assert 'spellcheck="true"' in tag and 'lang="en"' in tag
     assert "#chat-input::spelling-error" in css and "#chat-input::grammar-error" in css
-    assert "underline wavy #e5484d" in css
+    assert "underline wavy var(--c-e5484d)" in css  # red in both views (scripts/theme_tokens.py)
 
 
 def test_header_stays_on_screen_while_scrolling() -> None:
