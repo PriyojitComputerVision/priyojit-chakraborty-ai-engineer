@@ -4804,7 +4804,8 @@ if (collapsibleSections.length && "IntersectionObserver" in window) {
 }
 
 // ---- Profile link clicks, for the admin panel ------------------------------------------
-// A click on Priyojit's LinkedIn, GitHub, email or phone link is reported with where it
+// A click on Priyojit's LinkedIn, GitHub, email or phone link (or pentest-agent's PyPI
+// page or pepy.tech badge) is reported with where it
 // was: on the website (header, contact, family, footer, ...) or in the chatbot (a link
 // in an answer, or in the chat window), so the admin panel can show them apart. The
 // server counts each link once per browser, place and day, and stores nothing about the
@@ -4821,6 +4822,9 @@ function linkTarget(link) {
   }
   const host = url.hostname.replace(/^www\./, "");
   if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return "linkedin";
+  // pentest-agent's PyPI page and its pepy.tech downloads badge.
+  if (host === "pypi.org") return "pypi";
+  if (host === "pepy.tech") return "pepy";
   // The footer's License link is a GitHub file, not a visit to the profile.
   if (host === "github.com" && !link.closest(".footer-links")) return "github";
   return null;
@@ -4831,6 +4835,7 @@ function linkPlace(link) {
   if (link.closest("#agent-family-dialog")) return "family";
   if (link.closest(".site-header, header")) return "header";
   if (link.closest(".contact-section")) return "contact";
+  if (link.closest("#work")) return "work";
   if (link.closest("footer")) return "footer";
   return "page";
 }

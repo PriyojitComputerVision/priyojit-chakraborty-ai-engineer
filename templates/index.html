@@ -9,8 +9,9 @@
       name="description"
       content="Priyojit Chakraborty is a Senior AI Engineer at EPAM Systems with 5.5 years of experience shipping Agentic AI, RAG, GraphRAG, LLM and computer vision systems to production on Azure, AWS and GCP."
     >
-    <meta name="keywords" content="Priyojit Chakraborty, Senior AI Engineer, AI Engineer India, Generative AI Engineer, GenAI, Agentic AI, multi-agent systems, RAG, Agentic RAG, GraphRAG, LLM engineer, LangChain, LangGraph, MCP, A2A protocol, Azure OpenAI, Microsoft Foundry, Azure AI Foundry, AWS Bedrock, Vertex AI, computer vision, YOLO, machine learning engineer, EPAM Systems">
+    <meta name="keywords" content="Priyojit Chakraborty, Senior AI Engineer, AI Engineer India, Generative AI Engineer, GenAI, Agentic AI, multi-agent systems, RAG, Agentic RAG, GraphRAG, LLM engineer, LangChain, LangGraph, MCP, A2A protocol, Azure OpenAI, Microsoft Foundry, Azure AI Foundry, AWS Bedrock, Vertex AI, computer vision, YOLO, machine learning engineer, EPAM Systems, pentest-agent, ScopeGuard, AI security scanner agent, OWASP ASVS 5.0, web penetration testing">
     <meta name="author" content="Priyojit Chakraborty">
+    <!-- __GOOGLE_SITE_VERIFICATION__ -->
     <link rel="canonical" href="__PUBLIC_BASE_URL__/">
 
     <!-- Open Graph / social previews -->
@@ -54,8 +55,19 @@
           "GraphRAG", "Large language models", "LangChain", "LangGraph",
           "Model Context Protocol", "Azure OpenAI", "Microsoft Foundry", "AWS Bedrock", "Vertex AI",
           "Computer vision", "YOLO", "Kubernetes", "Transformers", "vLLM", "SGLang",
-          "LoRA", "QLoRA", "RLHF", "MLOps", "Apache Kafka", "System design"
+          "LoRA", "QLoRA", "RLHF", "MLOps", "Apache Kafka", "System design",
+          "Web penetration testing", "OWASP ASVS 5.0"
         ]
+      },
+      "hasPart": {
+        "@type": "SoftwareSourceCode",
+        "name": "pentest-agent",
+        "alternateName": "ScopeGuard",
+        "description": "Open-source, guard-railed web security scanner agent built with LangGraph; findings mapped to OWASP ASVS 5.0.",
+        "codeRepository": "https://github.com/PriyojitComputerVision/ScannerAgent",
+        "url": "https://pypi.org/project/pentest-agent/",
+        "programmingLanguage": "Python",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0"
       }
     }
     </script>
@@ -415,6 +427,29 @@
             <p>Real-time flame detection helps plant operators tune combustion and reduce fuel waste.</p>
             <div class="project-result"><strong>85 → 95%</strong><span>furnace efficiency</span></div>
             <div class="project-tags"><span>YOLOv8</span><span>ONNX Runtime</span><span>Computer Vision</span></div>
+          </article>
+          <article class="project-card project-wide" id="pentest-agent">
+            <div class="project-top"><span>05 — CYBER SECURITY · OPEN SOURCE</span><span>AGENTIC PENTEST</span></div>
+            <div class="project-art art-sdlc art-scan" aria-hidden="true">
+              <span>RECON</span><b>→</b><span>PROBES</span><b>→</b><span class="scan-standard">OWASP ASVS 5.0</span><b>→</b><span>REPORT A–F</span>
+            </div>
+            <h3>pentest-agent <small>(ScopeGuard)</small></h3>
+            <div class="project-about">
+              <p class="project-about-label">About</p>
+              <p>An open-source, guard-railed web security scanner agent I built and published on PyPI. It scans a website and its code, plans its own probes, and writes a graded report, for targets you own or are authorized to test.</p>
+            </div>
+            <ul class="project-points">
+              <li><strong>Agentic:</strong> a LangGraph pipeline (recon, sign-in, code check, planned probes, report) on Groq or OpenRouter, with human-in-the-loop pauses.</li>
+              <li><strong>Scanning:</strong> pure-Python DAST and SAST in a Docker-free sandbox.</li>
+              <li><strong>Framework:</strong> every finding is mapped to the <strong>OWASP ASVS 5.0</strong> requirements it fails: ASVS 5.0 brings several frameworks together in one verification standard.</li>
+              <li><strong>Output:</strong> HTML, PDF, DOCX, Markdown and JSON reports with an A–F risk grade; also runs as an MCP server or an A2A agent.</li>
+            </ul>
+            <div class="project-result project-downloads">
+              <a href="https://pepy.tech/projects/pentest-agent" target="_blank" rel="noopener noreferrer"><img src="https://static.pepy.tech/personalized-badge/pentest-agent?period=total&amp;units=INTERNATIONAL_SYSTEM&amp;left_color=BLACK&amp;right_color=GREEN&amp;left_text=downloads" alt="PyPI Downloads" crossorigin="anonymous" referrerpolicy="no-referrer" loading="lazy" height="20"></a>
+              <span><code>pip install pentest-agent</code> · <a href="https://pypi.org/project/pentest-agent/" target="_blank" rel="noopener noreferrer">PyPI ↗</a></span>
+            </div>
+            <p class="project-progress"><strong>In progress:</strong> a coding agent for penetration testing. It runs on freemium LLMs, so progress on this part is slow so far.</p>
+            <div class="project-tags"><span>LangGraph</span><span>Groq / OpenRouter</span><span>OWASP ASVS 5.0</span><span>DAST · SAST</span><span>MCP · A2A</span><span>Python</span></div>
           </article>
         </div>
         <p class="work-footnote">Additional work includes product &amp; SKU extraction, and an enterprise knowledge chatbot.</p>

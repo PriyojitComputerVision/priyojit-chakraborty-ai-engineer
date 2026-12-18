@@ -7,8 +7,9 @@ For the admin panel only. Two kinds of event share one table:
   buttons carry a short ?from= tag (header, hero, chat, ...), and an untagged
   request is put down to the site that sent it (for example linkedin.com), this
   site, or a direct link (typed, bookmarked, or opened from an app or a PDF).
-* **Profile link clicks.** The page reports a click on a LinkedIn, GitHub, email
-  or phone link (POST /api/clicks) with where it was, on the website or in the
+* **Profile and project link clicks.** The page reports a click on a LinkedIn,
+  GitHub, email or phone link, or on pentest-agent's PyPI page or pepy.tech
+  downloads badge (POST /api/clicks) with where it was, on the website or in the
   chatbot (a link in an answer or in the chat window). Counted once per browser,
   link, place (website or chatbot) and day, so clicking again does not inflate it.
 
@@ -34,12 +35,15 @@ from app.visitors import is_bot
 logger = logging.getLogger(__name__)
 
 RESUME = "resume_pdf"
-# Profile links the page reports, and how the admin panel names them.
+# Profile links, and pentest-agent's PyPI page and pepy.tech downloads badge,
+# that the page reports, and how the admin panel names them.
 TARGETS = {
     "linkedin": "LinkedIn",
     "github": "GitHub",
     "email": "Email",
     "phone": "Phone",
+    "pypi": "PyPI (pentest-agent)",
+    "pepy": "pepy.tech downloads (pentest-agent)",
 }
 TARGET_LABELS = {RESUME: "Resume PDF", **TARGETS}
 
@@ -57,6 +61,7 @@ DOWNLOAD_SOURCES = {
 CLICK_PLACES = {
     "header": "Header",
     "contact": "Contact section",
+    "work": "Selected work",
     "answer": "Chat answer",
     "chat": "Chat window",
     "family": "Agent family",

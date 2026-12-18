@@ -28,6 +28,10 @@ services:
         value: INFO
       - key: ALLOW_SEARCH_INDEXING
         value: "true" # home page only; AI crawlers/scrapers are always blocked
+      # Google Search Console HTML-tag token (only the content="..." value), to
+      # verify the site and see its Google search rankings. Empty: no tag.
+      - key: GOOGLE_SITE_VERIFICATION
+        sync: false
       - key: CORS_ALLOWED_ORIGINS
         value: "[]" # same-origin only
 
