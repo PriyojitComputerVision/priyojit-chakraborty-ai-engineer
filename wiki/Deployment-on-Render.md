@@ -45,7 +45,8 @@ only enter the secrets.
    | `ADMIN_PASSWORD_HASH` | The whole `pbkdf2_sha256$...` value from `.env` |
    | `PUBLIC_BASE_URL` | `https://priyojit-chakraborty-ai-engineer.onrender.com` for now; confirm it in step 3 |
    | `CONTACT_NOTIFY_TO`, `SMTP_*` | Optional; leave empty to skip email notifications |
-   | `GOOGLE_SITE_VERIFICATION` | Optional: Google Search Console's HTML-tag token (only the `content="..."` value), to verify the site and see its Google rankings. Then submit `sitemap.xml` in Search Console. Empty: no tag. The Blueprint already sets `GOOGLE_SITE_VERIFICATION_FILE` (the HTML-file method), so this one can stay empty |
+   | `GOOGLE_SITE_VERIFICATION` | Optional: Google Search Console's HTML-tag token (only the `content="..."` value), to verify the site and see its Google rankings. Then submit `sitemap.xml` in Search Console. Empty: no tag. Can stay empty when `GOOGLE_SITE_VERIFICATION_FILE` is used |
+   | `GOOGLE_SITE_VERIFICATION_FILE` | Google Search Console's HTML-file method: the exact file name it gives (e.g. `google0123456789abcdef.html`, nothing else); the site serves `/<that name>`. Set it here: it is not in `render.yaml` |
 
    Paste values without surrounding quotes. `SESSION_SECRET` is generated
    automatically. The Blueprint also sets `DB_REFRESH_AT_BYTES=400000000`

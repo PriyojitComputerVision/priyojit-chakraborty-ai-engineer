@@ -877,7 +877,8 @@ impressions) in [Google Search Console](https://search.google.com/search-console
 2. Verify with either method:
    - **HTML file** (in use): Search Console names a file such as
      `google48879a436794d541.html`. Set that name as
-     `GOOGLE_SITE_VERIFICATION_FILE` (in `render.yaml`); the site serves
+     `GOOGLE_SITE_VERIFICATION_FILE` in Render's **Environment** (it is not in
+     `render.yaml`, which the deploy hook doesn't apply); the site serves
      `/<that name>` with `google-site-verification: <that name>`, to any client
      (the crawler protection never blocks it). Only a `google` + 16 hex digits +
      `.html` name is accepted; any other such address is a 404.
