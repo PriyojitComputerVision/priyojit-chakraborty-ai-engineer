@@ -3,9 +3,21 @@
 import pytest
 from fastapi.testclient import TestClient
 
+import app.admin as admin_module
 import app.main as main_module
+from app.admin import hash_password
+from app.settings import Settings
 
 BROWSER = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+
+@pytest.fixture
+def admin_configured():
+    """An admin account exists (CI has none in its environment; without one /admin is a 404)."""
+    configured = Settings(admin_username="owner@example.com", admin_password_hash=hash_password("s3cret-pass", 1000))
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: configured
+    yield
+    main_module.app.dependency_overrides.pop(admin_module._settings, None)
 
 
 @pytest.mark.parametrize("path", ["/no-such-page", "/admin-panel", "/wp-login.php", "/resume/old-link"])
@@ -44,6 +56,7 @@ def test_stop_pages_escape_and_link_versioned_assets() -> None:
         assert "<form" not in html and "password" not in html.lower()
 
 
+@pytest.mark.usefixtures("admin_configured")
 def test_bruno_says_not_allowed_on_admin() -> None:
     page = TestClient(main_module.app).get("/admin", headers=BROWSER)
     assert page.status_code == 403
@@ -58,6 +71,7 @@ def test_bruno_is_calm_on_a_wrong_page() -> None:
 
 
 @pytest.mark.parametrize(("path", "guide"), [("/no-such-page", "follow me"), ("/admin", "escorting you")])
+@pytest.mark.usefixtures("admin_configured")
 def test_bruno_walks_the_visitor_home(path: str, guide: str) -> None:
     page = TestClient(main_module.app).get(path, headers=BROWSER)
     assert page.status_code in (403, 404)  # still an error status, never a 3xx
@@ -68,8 +82,6 @@ def test_bruno_walks_the_visitor_home(path: str, guide: str) -> None:
 
 
 def test_redirect_delay_comes_from_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.settings import Settings
-
     monkeypatch.setenv("STOP_PAGE_REDIRECT_SECONDS", "5")
     assert Settings().stop_page_redirect_seconds == 5
     from app.stop_page import not_found_page
