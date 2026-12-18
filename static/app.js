@@ -4857,3 +4857,41 @@ document.addEventListener("auxclick", reportLinkClick, true);
 // The visitor counter on the page. Asked a moment after load, so this visit (counted
 // when the page starts its session) is already in the total.
 window.setTimeout(loadVisitorTally, 1500);
+
+// ---- Light or dark view ------------------------------------------------------------------
+// The sun/moon button in the header. text-prefs.js has already set data-theme before
+// the page drew (the saved choice, otherwise the device's setting); this switches it,
+// remembers the choice for every page of the site, and follows the device until the
+// visitor picks one.
+(function setUpThemeToggle() {
+  const root = document.documentElement;
+  const button = document.getElementById("theme-toggle");
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const BAR = { dark: "#111a19", light: "#e5eeed" };
+
+  function show(theme) {
+    root.dataset.theme = theme;
+    if (themeColor) themeColor.setAttribute("content", BAR[theme]);
+    if (!button) return;
+    const next = theme === "light" ? "dark" : "light";
+    button.setAttribute("aria-pressed", String(theme === "light"));
+    button.setAttribute("aria-label", `Switch to ${next} view`);
+    button.title = `Switch to ${next} view`;
+  }
+
+  show(root.dataset.theme === "light" ? "light" : "dark");
+  if (button) {
+    button.addEventListener("click", () => {
+      const theme = root.dataset.theme === "light" ? "dark" : "light";
+      try { localStorage.setItem("view.theme", theme); } catch { /* private mode: this page only */ }
+      show(theme);
+    });
+  }
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) => {
+      let saved = null;
+      try { saved = localStorage.getItem("view.theme"); } catch { /* storage blocked */ }
+      if (!saved) show(event.matches ? "light" : "dark");
+    });
+  }
+})();

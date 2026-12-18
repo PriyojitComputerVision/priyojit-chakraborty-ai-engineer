@@ -51,6 +51,18 @@ assistant questions that it answers with page-level citations.
   a sign-in popup on the main page (`/admin` is the no-JavaScript fallback).
 - **Resume requests:** "Can I get his resume?" and similar get a download link to
   the PDF plus the summary.
+- **Light and dark view:** the sun/moon button in the header switches the whole
+  site (home, privacy, the 404/403 pages, the PDF viewer and the admin panel).
+  It follows the device's setting until the visitor picks one, which is then
+  remembered in the browser (`localStorage`, never sent to the server) and set
+  before the page draws (`static/text-prefs.js`), so nothing flickers. Every
+  colour in `styles.css`, `admin.css` and `viewer.css` is a variable generated
+  by `scripts/theme_tokens.py`: the dark values are the design as written, and
+  each light value keeps the hue with the lightness flipped. Drawings keep their
+  colours in both views (SVG `fill`/`stroke`, company logos), so the agents'
+  skin and hair never change. After editing colours, run
+  `uv run python -m scripts.theme_tokens`; a test fails if a stylesheet is out
+  of date or has a raw colour.
 - **Streaming:** stored answers, cache hits and refusals stream word by word like
   the model's answers, with markdown rendered as it arrives.
 - **Updates reach every visitor:** asset links carry a content hash and pages are
@@ -862,11 +874,17 @@ pentest-agent as `SoftwareSourceCode`). `/robots.txt` points to `/sitemap.xml`.
 impressions) in [Google Search Console](https://search.google.com/search-console):
 
 1. **Add property → URL prefix**, enter the site's address (`PUBLIC_BASE_URL`).
-2. Choose **HTML tag** and copy only the `content="..."` value.
-3. Set it as `GOOGLE_SITE_VERIFICATION` in Render (**Environment**), let it
-   redeploy, then click **Verify**. The page then carries
-   `<meta name="google-site-verification" content="...">`; when the setting is
-   empty, there is no tag.
+2. Verify with either method:
+   - **HTML file** (in use): Search Console names a file such as
+     `google48879a436794d541.html`. Set that name as
+     `GOOGLE_SITE_VERIFICATION_FILE` (in `render.yaml`); the site serves
+     `/<that name>` with `google-site-verification: <that name>`, to any client
+     (the crawler protection never blocks it). Only a `google` + 16 hex digits +
+     `.html` name is accepted; any other such address is a 404.
+   - **HTML tag:** copy only the `content="..."` value into
+     `GOOGLE_SITE_VERIFICATION`; the home page then carries
+     `<meta name="google-site-verification" content="...">`.
+3. After the deploy, click **Verify** in Search Console.
 4. Under **Sitemaps**, submit `sitemap.xml`, and use **URL inspection → Request
    indexing** for the home page.
 5. Rankings appear under **Performance → Search results** after a few days.

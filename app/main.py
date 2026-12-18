@@ -1269,6 +1269,15 @@ def robots_txt(settings: SettingsDependency) -> PlainTextResponse:
     )
 
 
+@app.get("/google{code}.html", response_class=PlainTextResponse, include_in_schema=False)
+def google_verification_file(code: str, settings: SettingsDependency) -> PlainTextResponse:
+    """Google Search Console's HTML-file verification (GOOGLE_SITE_VERIFICATION_FILE)."""
+    name = f"google{code}.html"
+    if not settings.google_site_verification_file or name != settings.google_site_verification_file:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return PlainTextResponse(f"google-site-verification: {name}")
+
+
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml(settings: SettingsDependency) -> Response:
     # Lists the home page only (never the API, PDF or admin); empty when

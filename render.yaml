@@ -32,6 +32,10 @@ services:
       # verify the site and see its Google search rankings. Empty: no tag.
       - key: GOOGLE_SITE_VERIFICATION
         sync: false
+      # Search Console's HTML-file method: served at /<this name>. Not secret
+      # (Google fetches it publicly).
+      - key: GOOGLE_SITE_VERIFICATION_FILE
+        value: google48879a436794d541.html
       - key: CORS_ALLOWED_ORIGINS
         value: "[]" # same-origin only
 

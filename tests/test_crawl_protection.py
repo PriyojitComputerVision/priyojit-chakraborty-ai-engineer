@@ -160,3 +160,41 @@ def test_sitemap_works_before_the_pdf_is_restored(client: TestClient, tmp_path) 
     finally:
         main_module.app.dependency_overrides.clear()
     assert response.status_code == 200
+
+
+GOOGLE_FILE = "google48879a436794d541.html"
+GOOGLE_VERIFIER = "Mozilla/5.0 (compatible; Google-Site-Verification/1.0)"
+
+
+def _client_with_google_file(name: str) -> TestClient:
+    configured = Settings(google_site_verification_file=name)
+    main_module.app.dependency_overrides[main_module.get_settings] = lambda: configured
+    return TestClient(main_module.app)
+
+
+def test_google_verification_file_is_served_to_anyone() -> None:
+    client = _client_with_google_file(GOOGLE_FILE)
+    try:
+        for agent in (GOOGLE_VERIFIER, "", "python-requests/2.32"):  # never turned away
+            response = client.get(f"/{GOOGLE_FILE}", headers={"User-Agent": agent})
+            assert response.status_code == 200, agent
+            assert response.text == f"google-site-verification: {GOOGLE_FILE}"
+            assert response.headers["content-type"].startswith("text/plain")
+        other = client.get("/google0000000000000000.html", headers={"User-Agent": GOOGLE_VERIFIER})
+        assert other.status_code == 404
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+def test_google_verification_file_is_off_when_unset() -> None:
+    client = _client_with_google_file("")
+    try:
+        assert client.get(f"/{GOOGLE_FILE}", headers={"User-Agent": GOOGLE_VERIFIER}).status_code == 404
+    finally:
+        main_module.app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("bad", ["../etc/passwd", "google48879a436794d541.html<script>", "index.html"])
+def test_google_verification_file_setting_only_takes_a_google_file_name(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(google_site_verification_file=bad)

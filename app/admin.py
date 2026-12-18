@@ -373,6 +373,7 @@ def _page(title: str, body: str, script: bool = False) -> HTMLResponse:
         "<meta name='robots' content='noindex'>"
         f"<title>{escape(title)}</title>"
         f"<link rel='stylesheet' href='{asset_url('admin.css')}'>"
+        f"<script src='{asset_url('text-prefs.js')}'></script>"  # light/dark view, before drawing
         f"<script src='{asset_url('admin.js')}' defer></script>"
         f"<script src='{asset_url('admin-agent.js')}' defer></script>"
         "</head>"

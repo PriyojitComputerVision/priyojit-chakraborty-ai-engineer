@@ -45,7 +45,7 @@ only enter the secrets.
    | `ADMIN_PASSWORD_HASH` | The whole `pbkdf2_sha256$...` value from `.env` |
    | `PUBLIC_BASE_URL` | `https://priyojit-chakraborty-ai-engineer.onrender.com` for now; confirm it in step 3 |
    | `CONTACT_NOTIFY_TO`, `SMTP_*` | Optional; leave empty to skip email notifications |
-   | `GOOGLE_SITE_VERIFICATION` | Optional: Google Search Console's HTML-tag token (only the `content="..."` value), to verify the site and see its Google rankings. Then submit `sitemap.xml` in Search Console. Empty: no tag |
+   | `GOOGLE_SITE_VERIFICATION` | Optional: Google Search Console's HTML-tag token (only the `content="..."` value), to verify the site and see its Google rankings. Then submit `sitemap.xml` in Search Console. Empty: no tag. The Blueprint already sets `GOOGLE_SITE_VERIFICATION_FILE` (the HTML-file method), so this one can stay empty |
 
    Paste values without surrounding quotes. `SESSION_SECRET` is generated
    automatically. The Blueprint also sets `DB_REFRESH_AT_BYTES=400000000`
