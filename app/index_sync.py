@@ -94,6 +94,47 @@ def read_index_status(settings: Settings) -> IndexStatus:
     )
 
 
+def _keep_existing_index(settings: Settings) -> bool:
+    """True when the index already has chunks, which startup keeps even if
+    they came from an earlier PDF or chunk size."""
+    status = read_index_status(settings)
+    if status.chunk_count == 0:
+        logger.info("Search index is empty; building it from the resume PDF.")
+        return False
+    if not status.is_current:
+        logger.info(
+            "Search index has %d chunks from an earlier resume PDF or chunk "
+            "size; keeping them (upload the resume in /admin to rebuild).",
+            status.chunk_count,
+        )
+    return True
+
+
+def _already_verified(
+    settings: Settings,
+    force: bool,
+    fingerprint: tuple[str, int, int, str] | None = None,
+) -> bool:
+    """True when the resume and index on disk were already checked (never
+    for a forced rebuild)."""
+    if force:
+        return False
+    if fingerprint is None:
+        fingerprint = _fingerprint(settings)
+    return fingerprint == _verified_fingerprint
+
+
+def _rebuild_index(settings: Settings) -> None:
+    """Embed the resume again and drop answers cached from the old one."""
+    from app.ingest import ingest_resume
+
+    count = ingest_resume(settings)
+    from app.retrieval import ANSWER_CACHE
+
+    ANSWER_CACHE.clear()  # answers from the old PDF must not be served
+    logger.info("Re-indexed %d resume chunks.", count)
+
+
 def ensure_index_current(settings: Settings, force: bool = False) -> str:
     """Make sure the search index has chunks. Returns "current", "reindexed",
     or "skipped".
@@ -109,37 +150,18 @@ def ensure_index_current(settings: Settings, force: bool = False) -> str:
     if not settings.resume_pdf_path.is_file():
         logger.warning("Resume PDF missing; cannot verify the index.")
         return "skipped"
-    fingerprint = _fingerprint(settings)
-    if not force and fingerprint == _verified_fingerprint:
+    if _already_verified(settings, force):
         return "current"
     with _sync_lock:
         fingerprint = _fingerprint(settings)
-        if not force and fingerprint == _verified_fingerprint:
+        if _already_verified(settings, force, fingerprint):
             return "current"
-        if not force:
-            status = read_index_status(settings)
-            if status.chunk_count > 0:
-                if not status.is_current:
-                    logger.info(
-                        "Search index has %d chunks from an earlier resume "
-                        "PDF or chunk size; keeping them (upload the resume "
-                        "in /admin to rebuild).",
-                        status.chunk_count,
-                    )
-                _verified_fingerprint = fingerprint
-                return "current"
-            logger.info(
-                "Search index is empty; building it from the resume PDF."
-            )
-        else:
+        if not force and _keep_existing_index(settings):
+            _verified_fingerprint = fingerprint
+            return "current"
+        if force:
             logger.info("Resume uploaded; rebuilding the search index.")
-        from app.ingest import ingest_resume
-
-        count = ingest_resume(settings)
-        from app.retrieval import ANSWER_CACHE
-
-        ANSWER_CACHE.clear()  # answers from the old PDF must not be served
-        logger.info("Re-indexed %d resume chunks.", count)
+        _rebuild_index(settings)
         _verified_fingerprint = fingerprint
         return "reindexed"
 

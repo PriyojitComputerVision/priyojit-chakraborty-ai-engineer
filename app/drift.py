@@ -374,6 +374,24 @@ class DriftVerdict(BaseModel):
         return sum(DRIFT_EXIT_BITS.get(kind, 0) for kind in self.verdict)
 
 
+def _sort_checks(
+    checks: Sequence[DriftCheck],
+) -> tuple[list[str], list[tuple[DriftCheck, str]]]:
+    """The names of skipped checks, and the alert or warn checks with the
+    drift type each points to. Checks with no drift type are left out."""
+    skipped: list[str] = []
+    flagged: list[tuple[DriftCheck, str]] = []
+    for check in checks:
+        drift_type = CHECK_DRIFT_TYPE.get(check.name)
+        if drift_type is None:
+            continue
+        if check.status == "skipped":
+            skipped.append(check.name)
+        elif check.status in {"alert", "warn"}:
+            flagged.append((check, drift_type))
+    return skipped, flagged
+
+
 def diagnose_drift(checks: Sequence[DriftCheck]) -> DriftVerdict:
     """Collapse individual checks into embedding / data / model drift or no
     drift.
@@ -389,21 +407,12 @@ def diagnose_drift(checks: Sequence[DriftCheck]) -> DriftVerdict:
     detected: set[str] = set()
     suspected: set[str] = set()
     reasons: dict[str, list[str]] = {}
-    skipped: list[str] = []
-    for check in checks:
-        drift_type = CHECK_DRIFT_TYPE.get(check.name)
-        if drift_type is None:
-            continue
-        if check.status == "skipped":
-            skipped.append(check.name)
-            continue
-        if check.status in {"alert", "warn"}:
-            (detected if check.status == "alert" else suspected).add(
-                drift_type
-            )
-            reasons.setdefault(drift_type, []).append(
-                f"{check.name}: {check.detail}"
-            )
+    skipped, flagged = _sort_checks(checks)
+    for check, drift_type in flagged:
+        (detected if check.status == "alert" else suspected).add(drift_type)
+        reasons.setdefault(drift_type, []).append(
+            f"{check.name}: {check.detail}"
+        )
     return DriftVerdict(
         verdict=[kind for kind in order if kind in detected] or ["no_drift"],
         suspected=[kind for kind in order if kind in suspected - detected],

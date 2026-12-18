@@ -108,6 +108,26 @@ class OpenRouterEmbeddings:
             and not _is_daily_quota_error(response)
         )
 
+    def _next_key(self, attempt: int, key_failovers: int) -> str:
+        """The key for this try, counted in the pool under why it is made."""
+        if self.key_pool is None:
+            return self.api_key
+        first = attempt == 0 and key_failovers == len(self.key_pool) - 1
+        kind = "embedding" if first else ("retry" if attempt else "key_switch")
+        return self.key_pool.acquire(kind)
+
+    def _fail_over(
+        self, response: requests.Response, api_key: str, key_failovers: int
+    ) -> bool:
+        """After a 429, rest the key; True when the next key is to be tried
+        at once."""
+        if response.status_code != 429 or self.key_pool is None:
+            return False
+        # Per-day: the key is used up until 00:00 UTC; per-minute: it
+        # rests. Either way the next key is tried at once.
+        self.key_pool.note_rate_limited(api_key, response.text)
+        return key_failovers > 0 and self.key_pool.usage().remaining > 0
+
     def _request_embeddings(
         self, inputs: str | list[str]
     ) -> requests.Response:
@@ -119,36 +139,20 @@ class OpenRouterEmbeddings:
         )
         attempt = 0
         while attempt <= self.max_retries:
-            first = (
-                attempt == 0 and key_failovers == len(self.key_pool or []) - 1
-            )
-            kind = (
-                "embedding"
-                if first
-                else ("retry" if attempt else "key_switch")
-            )
-            api_key = (
-                self.key_pool.acquire(kind)
-                if self.key_pool is not None
-                else self.api_key
-            )
+            api_key = self._next_key(attempt, key_failovers)
             try:
                 response = self._post(api_key, inputs)
             except requests.RequestException:
                 if attempt >= self.max_retries:
                     raise
-                sleep(min(0.5 * (2**attempt), 4.0))
+                _back_off(attempt)
                 attempt += 1
                 continue
-            if response.status_code == 429 and self.key_pool is not None:
-                # Per-day: the key is used up until 00:00 UTC; per-minute: it
-                # rests. Either way the next key is tried at once.
-                self.key_pool.note_rate_limited(api_key, response.text)
-                if key_failovers > 0 and self.key_pool.usage().remaining > 0:
-                    key_failovers -= 1
-                    continue
+            if self._fail_over(response, api_key, key_failovers):
+                key_failovers -= 1
+                continue
             if self._should_retry(response, attempt):
-                sleep(min(0.5 * (2**attempt), 4.0))
+                _back_off(attempt)
                 attempt += 1
                 continue
             response.raise_for_status()
@@ -183,16 +187,26 @@ class OpenRouterEmbeddings:
             )
         return vectors
 
-    def embed_query(self, text: str) -> list[float]:
-        key = (self.model, self.dimension, " ".join(text.split()))
-        if self.cache_ttl_seconds > 0:
-            cached = _QUERY_VECTOR_CACHE.get(key)
-            if cached is not None:
-                return list(cached)
-        vector = self.embed_documents([text])[0]
+    def _cached(self, key: tuple[str, int, str]) -> list[float] | None:
+        """A cached query vector, or None (always None with no cache)."""
+        if self.cache_ttl_seconds <= 0:
+            return None
+        cached = _QUERY_VECTOR_CACHE.get(key)
+        return list(cached) if cached is not None else None
+
+    def _cache(self, key: tuple[str, int, str], vector: list[float]) -> None:
+        """Keep a query vector, when caching is on."""
         if self.cache_ttl_seconds > 0:
             _QUERY_VECTOR_CACHE.ttl_seconds = self.cache_ttl_seconds
             _QUERY_VECTOR_CACHE.set(key, array("f", vector))
+
+    def embed_query(self, text: str) -> list[float]:
+        key = (self.model, self.dimension, " ".join(text.split()))
+        cached = self._cached(key)
+        if cached is not None:
+            return cached
+        vector = self.embed_documents([text])[0]
+        self._cache(key, vector)
         return vector
 
     def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
@@ -202,25 +216,13 @@ class OpenRouterEmbeddings:
             (self.model, self.dimension, " ".join(text.split()))
             for text in texts
         ]
-        vectors: list[list[float] | None] = [None] * len(texts)
-        missing: list[int] = []
-        for index, key in enumerate(keys):
-            cached = (
-                _QUERY_VECTOR_CACHE.get(key)
-                if self.cache_ttl_seconds > 0
-                else None
-            )
-            if cached is not None:
-                vectors[index] = list(cached)
-            else:
-                missing.append(index)
+        vectors = [self._cached(key) for key in keys]
+        missing = [i for i, vector in enumerate(vectors) if vector is None]
         if missing:
             fresh = self.embed_documents([texts[index] for index in missing])
             for index, vector in zip(missing, fresh, strict=True):
                 vectors[index] = vector
-                if self.cache_ttl_seconds > 0:
-                    _QUERY_VECTOR_CACHE.ttl_seconds = self.cache_ttl_seconds
-                    _QUERY_VECTOR_CACHE.set(keys[index], array("f", vector))
+                self._cache(keys[index], vector)
         return [vector for vector in vectors if vector is not None]
 
 
@@ -235,12 +237,22 @@ def _is_daily_quota_error(response: requests.Response) -> bool:
     return response.status_code == 429 and "per-day" in response.text
 
 
-def _normalize_vector(value: Any) -> list[float]:
+def _back_off(attempt: int) -> None:
+    """Wait before a retry: 0.5 s, doubling, at most 4 s."""
+    sleep(min(0.5 * (2**attempt), 4.0))
+
+
+def _float_list(value: Any) -> list[float]:
+    """The vector as floats; ValueError when it is empty or not numbers."""
     if not isinstance(value, list) or not value:
         raise ValueError("The embedding service returned an empty vector.")
     if not all(isinstance(item, (int, float)) for item in value):
         raise ValueError("The embedding service returned a malformed vector.")
-    vector = [float(item) for item in value]
+    return [float(item) for item in value]
+
+
+def _normalize_vector(value: Any) -> list[float]:
+    vector = _float_list(value)
     if len(vector) > 4000:
         raise ValueError(
             "Embedding dimensions exceed the PostgreSQL halfvec index limit."

@@ -530,6 +530,40 @@ def citation_problem(answer: str, tool_results: list[str]) -> str | None:
     return None
 
 
+def _citations_hold(
+    cited_ids: list[str],
+    note_ids: set[str],
+    sources: dict[str, int],
+    profile_note_ids: Collection[str],
+) -> bool:
+    """True when the answer cites something and every marker is real."""
+    if not cited_ids and not note_ids:
+        return False
+    return all(
+        source_id in sources for source_id in cited_ids
+    ) and note_ids <= set(profile_note_ids)
+
+
+def _cited_sources(
+    cited_ids: list[str], sources: dict[str, int], tool_results: list[str]
+) -> list[dict[str, int | str]]:
+    """Page, link and a short redacted quote for each cited passage."""
+    quotes = {
+        source_id: redact_sensitive_text(" ".join(text.split()))[:MAX_QUOTE]
+        for result in tool_results
+        for source_id, text in TOOL_PASSAGE_PATTERN.findall(result)
+    }
+    return [
+        {
+            "id": source_id,
+            "page": sources[source_id],
+            "url": f"/api/resume/page/{sources[source_id]}",
+            "quote": quotes.get(source_id, ""),
+        }
+        for source_id in cited_ids
+    ]
+
+
 def enforce_resume_citations(
     answer: str,
     tool_results: list[str],
@@ -553,27 +587,10 @@ def enforce_resume_citations(
     }
     cited_ids = list(dict.fromkeys(SOURCE_CITATION_PATTERN.findall(answer)))
     note_ids = set(PROFILE_NOTE_PATTERN.findall(answer))
-    if not cited_ids and not note_ids:
-        return UNSUPPORTED_ANSWER, []
-    if any(
-        source_id not in sources for source_id in cited_ids
-    ) or not note_ids <= set(profile_note_ids):
+    if not _citations_hold(cited_ids, note_ids, sources, profile_note_ids):
         return UNSUPPORTED_ANSWER, []
     if note_ids:
         answer = PROFILE_NOTE_PATTERN.sub("", answer).rstrip()
         answer = f"{answer}\n\n{PROFILE_NOTE_FOOTER}"
-    quotes = {
-        source_id: redact_sensitive_text(" ".join(text.split()))[:MAX_QUOTE]
-        for result in tool_results
-        for source_id, text in TOOL_PASSAGE_PATTERN.findall(result)
-    }
-    answer_sources = [
-        {
-            "id": source_id,
-            "page": sources[source_id],
-            "url": f"/api/resume/page/{sources[source_id]}",
-            "quote": quotes.get(source_id, ""),
-        }
-        for source_id in cited_ids
-    ]
+    answer_sources = _cited_sources(cited_ids, sources, tool_results)
     return canonical_linkedin(redact_sensitive_text(answer)), answer_sources

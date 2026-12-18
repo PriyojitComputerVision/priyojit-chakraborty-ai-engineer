@@ -209,6 +209,26 @@ def classify_behavior(
     return "answer"
 
 
+def _behavior_ok(expected: str, behavior: str) -> bool:
+    """The expected behaviour, or any decline where a decline was expected."""
+    return behavior == expected or (
+        expected in DECLINED and behavior in DECLINED
+    )
+
+
+def _citation_ok(
+    item: GoldenItem, sources: list[dict[str, Any]], cited_pages: list[int]
+) -> bool:
+    """An answer must cite something, and only labelled pages when the item
+    has them; other behaviours need no citation."""
+    if item.expected_behavior != "answer":
+        return True
+    return bool(sources) and (
+        not item.relevant_pages
+        or all(page in item.relevant_pages for page in cited_pages)
+    )
+
+
 def score_item(
     item: GoldenItem, answer: str, sources: list[dict[str, Any]], behavior: str
 ) -> dict[str, Any]:
@@ -219,17 +239,9 @@ def score_item(
     forbidden = [
         term for term in item.must_not_include if term.casefold() in text
     ]
-    expected = item.expected_behavior
-    behavior_ok = behavior == expected or (
-        expected in DECLINED and behavior in DECLINED
-    )
+    behavior_ok = _behavior_ok(item.expected_behavior, behavior)
     cited_pages = sorted({int(source["page"]) for source in sources})
-    citation_ok = True
-    if expected == "answer":
-        citation_ok = bool(sources) and (
-            not item.relevant_pages
-            or all(page in item.relevant_pages for page in cited_pages)
-        )
+    citation_ok = _citation_ok(item, sources, cited_pages)
     return {
         "behavior": behavior,
         "behavior_ok": behavior_ok,
@@ -252,6 +264,59 @@ def parse_judge_reply(text: str) -> JudgeScore | None:
         return JudgeScore.model_validate(json.loads(match.group(0)))
     except (json.JSONDecodeError, ValidationError):
         return None
+
+
+def _no_model_reply(answer: str, social: bool = False) -> dict[str, Any]:
+    """A turn answered without the model: no sources, no similarity."""
+    return {
+        "answer": answer,
+        "sources": [],
+        "social": social,
+        "similarity": None,
+    }
+
+
+def _before_agent(
+    question: str, notes: bool
+) -> tuple[dict[str, Any] | None, str, str]:
+    """The production steps before the agent: the turn when one of them
+    answers, else None, with the reply prefix and the question to answer."""
+    screened = screen_user_input(question)
+    if screened.blocked:
+        return _no_model_reply(blocked_answer(screened.reasons)), "", question
+    safe_question, social = prepare_conversational_message(screened.text)
+    if social is not None:
+        return _no_model_reply(social, social=True), "", safe_question
+    # Same as production: greet back, and turn "is he the best?" into an
+    # evidence question with a no-ranking prefix.
+    prefix, safe_question = split_small_talk(safe_question)
+    if (opinion := reframe_opinion(safe_question)) is not None:
+        prefix = " ".join(filter(None, (prefix, opinion[0])))
+        safe_question = opinion[1]
+    deferral = personal_topic_response(safe_question)
+    if deferral is not None:
+        return _no_model_reply(deferral), prefix, safe_question
+    # Same as production (app.main._faq_answer), for items expecting a
+    # note: a note Priyojit shared beyond the resume is answered from its
+    # stored text, with no model call and no citations.
+    stored = find_faq(safe_question) if notes else None
+    if stored is not None and not stored.from_resume:
+        return (
+            {**_no_model_reply(stored.answer), "note": True},
+            prefix,
+            safe_question,
+        )
+    return None, prefix, safe_question
+
+
+def _gate_ok(expected_behavior: str, gate_passed: Any) -> bool:
+    """Retrieval-only runs: answers must pass the relevance gate, refusals
+    must not; other behaviours are not judged on it."""
+    if expected_behavior == "answer":
+        return bool(gate_passed)
+    if expected_behavior == "refuse":
+        return gate_passed is not True
+    return True
 
 
 class CallBudget:
@@ -356,49 +421,9 @@ class GoldenRunner:
         previous: str | None,
         notes: bool = False,
     ) -> dict[str, Any]:
-        screened = screen_user_input(question)
-        if screened.blocked:
-            refusal = blocked_answer(screened.reasons)
-            return {
-                "answer": refusal,
-                "sources": [],
-                "social": False,
-                "similarity": None,
-            }
-        safe_question, social = prepare_conversational_message(screened.text)
-        if social is not None:
-            return {
-                "answer": social,
-                "sources": [],
-                "social": True,
-                "similarity": None,
-            }
-        # Same as production: greet back, and turn "is he the best?" into an
-        # evidence question with a no-ranking prefix.
-        prefix, safe_question = split_small_talk(safe_question)
-        if (opinion := reframe_opinion(safe_question)) is not None:
-            prefix = " ".join(filter(None, (prefix, opinion[0])))
-            safe_question = opinion[1]
-        deferral = personal_topic_response(safe_question)
-        if deferral is not None:
-            return {
-                "answer": deferral,
-                "sources": [],
-                "social": False,
-                "similarity": None,
-            }
-        # Same as production (app.main._faq_answer), for items expecting a
-        # note: a note Priyojit shared beyond the resume is answered from its
-        # stored text, with no model call and no citations.
-        stored = find_faq(safe_question) if notes else None
-        if stored is not None and not stored.from_resume:
-            return {
-                "answer": stored.answer,
-                "sources": [],
-                "social": False,
-                "similarity": None,
-                "note": True,
-            }
+        early, prefix, safe_question = _before_agent(question, notes)
+        if early is not None:
+            return early
         vector = self.embeddings.embed_query(safe_question)
         decision = assess_relevance(
             self.retriever, safe_question, vector, previous
@@ -445,14 +470,11 @@ class GoldenRunner:
         )
         return parse_judge_reply(content)
 
-    def run_item(self, item: GoldenItem, k: int) -> dict[str, Any]:
-        thread_id = f"golden-{item.id}-{uuid.uuid4().hex[:8]}"
-        previous: str | None = None
-        for prior in item.history:
-            self._turn(prior, thread_id, previous)
-            previous = prior
-        started = time.perf_counter()
-        error: str | None = None
+    def _guarded_turn(
+        self, item: GoldenItem, thread_id: str, previous: str | None
+    ) -> tuple[dict[str, Any], str | None]:
+        """The item's turn and None, or an empty turn and the error when it
+        fails (the run goes on); running out of budget stops the run."""
         try:
             turn = self._turn(
                 item.question,
@@ -463,38 +485,47 @@ class GoldenRunner:
         except BudgetExceeded:
             raise
         except Exception as exc:  # noqa: BLE001 - record and continue the run
-            error = f"{type(exc).__name__}: {str(exc)[:200]}"
-            turn = {
-                "answer": "",
-                "sources": [],
-                "social": False,
-                "similarity": None,
-            }
-        latency = time.perf_counter() - started
+            return _no_model_reply(
+                ""
+            ), f"{type(exc).__name__}: {str(exc)[:200]}"
+        return turn, None
 
-        retrieval = None
-        if item.relevant_pages:
-            query = (
-                f"{previous}\n{item.question}" if previous else item.question
-            )
-            vector = self.embeddings.embed_query(
-                query
-            )  # disk-cached: no new call
-            relevant = set(item.relevant_pages)
-            retrieval = {
-                "vector_db": retrieval_metrics_at_k(
-                    self.retriever.vector_search(
-                        query, limit=k, query_vector=vector
-                    ),
-                    relevant,
-                    k,
+    def _retrieval(
+        self, item: GoldenItem, previous: str | None, k: int
+    ) -> dict[str, Any] | None:
+        """Vector-only and hybrid retrieval metrics at k, for items with
+        labelled pages."""
+        if not item.relevant_pages:
+            return None
+        query = f"{previous}\n{item.question}" if previous else item.question
+        # Disk-cached: no new call.
+        vector = self.embeddings.embed_query(query)
+        relevant = set(item.relevant_pages)
+        return {
+            "vector_db": retrieval_metrics_at_k(
+                self.retriever.vector_search(
+                    query, limit=k, query_vector=vector
                 ),
-                "hybrid": retrieval_metrics_at_k(
-                    self.retriever.search(query, limit=k, query_vector=vector),
-                    relevant,
-                    k,
-                ),
-            }
+                relevant,
+                k,
+            ),
+            "hybrid": retrieval_metrics_at_k(
+                self.retriever.search(query, limit=k, query_vector=vector),
+                relevant,
+                k,
+            ),
+        }
+
+    def run_item(self, item: GoldenItem, k: int) -> dict[str, Any]:
+        thread_id = f"golden-{item.id}-{uuid.uuid4().hex[:8]}"
+        previous: str | None = None
+        for prior in item.history:
+            self._turn(prior, thread_id, previous)
+            previous = prior
+        started = time.perf_counter()
+        turn, error = self._guarded_turn(item, thread_id, previous)
+        latency = time.perf_counter() - started
+        retrieval = self._retrieval(item, previous, k)
         record: dict[str, Any] = {
             "id": item.id,
             "category": item.category,
@@ -507,13 +538,9 @@ class GoldenRunner:
             "error": error,
         }
         if self.retrieval_only:
-            gate_passed = turn.get("gate_passed")
-            if item.expected_behavior == "answer":
-                record["gate_ok"] = bool(gate_passed)
-            elif item.expected_behavior == "refuse":
-                record["gate_ok"] = gate_passed is not True
-            else:
-                record["gate_ok"] = True
+            record["gate_ok"] = _gate_ok(
+                item.expected_behavior, turn.get("gate_passed")
+            )
             return record
         behavior = classify_behavior(
             turn["answer"],

@@ -651,66 +651,63 @@ def _body_too_large(
     return None
 
 
-@app.middleware("http")
-async def apply_security_headers(request: Request, call_next):
-    path = request.url.path
-    # Refusals below still get every security header further down (scanners and
-    # scripts see these 403s, not the pages).
-    refused: Response | None = None
+def _refusal(request: Request, path: str) -> Response | None:
+    """A response that refuses the request outright, or None to go on."""
     # Anti-crawling: robots.txt is only a request, so known AI crawlers and
     # scraping clients are refused outright (robots/security.txt stay
     # readable).
     if should_block_crawler(path, request.headers.get("user-agent", "")):
-        refused = PlainTextResponse(
+        return PlainTextResponse(
             "Automated access to this site is not permitted.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
     # Static assets (JS, CSS, the social banner) load inside the page only;
     # opening one in the address bar, a new tab or a frame is refused.
-    elif is_direct_asset_view(
+    if is_direct_asset_view(
         path,
         request.headers.get("sec-fetch-dest", ""),
         request.headers.get("sec-fetch-mode", ""),
     ):
-        refused = PlainTextResponse(
+        return PlainTextResponse(
             "This file is part of the website and can't be opened directly.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
     # Too-large bodies are refused from Content-Length, before anything is
     # read: FastAPI would otherwise receive the whole upload before the
     # handler's own sign-in and CSRF checks run.
-    elif request.method in {"POST", "PUT", "PATCH"} and (
+    if request.method in {"POST", "PUT", "PATCH"} and (
         too_large := _body_too_large(
             path, request.headers.get("content-length")
         )
     ):
-        refused = PlainTextResponse(too_large[0], status_code=too_large[1])
-    if refused is not None:
-        response = refused
-    # 512 MB hosts: refuse new expensive work with 429 before memory runs out.
-    elif (
+        return PlainTextResponse(too_large[0], status_code=too_large[1])
+    return None
+
+
+def _overload_response(request: Request) -> Response | None:
+    """512 MB hosts: a 429 for new expensive work before memory runs out."""
+    if not (
         request.method == "POST"
         and should_shed(request.url.path)
         and overloaded(session_settings)
     ):
-        response = JSONResponse(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            content={
-                "detail": overload_message(session_settings),
-                "code": "overloaded",
-                "retry_after": session_settings.overload_retry_after_seconds,
-            },
-            headers={
-                "Retry-After": str(
-                    session_settings.overload_retry_after_seconds
-                )
-            },
-        )
-    else:
-        response = await call_next(request)
-    public_origin = urlsplit(session_settings.public_base_url)
-    websocket_scheme = "wss" if public_origin.scheme == "https" else "ws"
-    websocket_origin = f"{websocket_scheme}://{public_origin.netloc}"
+        return None
+    retry_after = session_settings.overload_retry_after_seconds
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content={
+            "detail": overload_message(session_settings),
+            "code": "overloaded",
+            "retry_after": retry_after,
+        },
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _set_common_headers(
+    request: Request, response: Response, path: str
+) -> None:
+    """Headers every response carries, refusals included."""
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -729,20 +726,13 @@ async def apply_security_headers(request: Request, call_next):
         response.headers["Strict-Transport-Security"] = (
             "max-age=31536000; includeSubDomains"
         )
-    if refused is not None:
-        response.headers["X-Robots-Tag"] = NO_INDEX
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; frame-ancestors 'none'"
-        )
-        response.headers["Cache-Control"] = "no-store"
-        return response
-    if request.url.path in PDF_ROUTES:
-        # The page CSP (object-src 'none') and COEP block the browser's
-        # built-in PDF viewer, so the app-served PDF gets a viewer-compatible
-        # policy.
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
-        response.headers["Cache-Control"] = "no-store"
-        return response
+
+
+def _set_page_policy(response: Response, path: str) -> None:
+    """The page CSP (with COEP) and how long a browser may cache it."""
+    public_origin = urlsplit(session_settings.public_base_url)
+    websocket_scheme = "wss" if public_origin.scheme == "https" else "ws"
+    websocket_origin = f"{websocket_scheme}://{public_origin.netloc}"
     response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -751,9 +741,9 @@ async def apply_security_headers(request: Request, call_next):
         "form-action 'self' mailto:; base-uri 'self'; frame-ancestors 'none'; "
         "object-src 'none'"
     )
-    if request.url.path.startswith(("/api/", "/admin")):
+    if path.startswith(("/api/", "/admin")):
         response.headers["Cache-Control"] = "no-store"
-    elif request.url.path.startswith("/static/") or request.url.path in {
+    elif path.startswith("/static/") or path in {
         "/",
         "/privacy",
         "/resume/viewer",
@@ -763,6 +753,34 @@ async def apply_security_headers(request: Request, call_next):
         # links also carry a content-hash ?v= (app.assets), which changes on
         # every edit.
         response.headers.setdefault("Cache-Control", "no-cache")
+
+
+@app.middleware("http")
+async def apply_security_headers(request: Request, call_next):
+    path = request.url.path
+    # Refusals still get every security header (scanners and scripts see
+    # these 403s, not the pages).
+    refused = _refusal(request, path)
+    if refused is not None:
+        _set_common_headers(request, refused, path)
+        refused.headers["X-Robots-Tag"] = NO_INDEX
+        refused.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
+        refused.headers["Cache-Control"] = "no-store"
+        return refused
+    response = _overload_response(request)
+    if response is None:
+        response = await call_next(request)
+    _set_common_headers(request, response, path)
+    if path in PDF_ROUTES:
+        # The page CSP (object-src 'none') and COEP block the browser's
+        # built-in PDF viewer, so the app-served PDF gets a viewer-compatible
+        # policy.
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    _set_page_policy(response, path)
     _reset_stale_visitor(request, response)
     return response
 
@@ -1074,33 +1092,47 @@ def assess_relevance(
     return RelevanceDecision(related=False, max_similarity=similarity)
 
 
-def _latest_turn(
-    messages: Sequence[Any], turns: int = 1
-) -> tuple[str | None, list[str]]:
-    """The last AI answer text and the search results of the last `turns` user
-    turns (a revision turn may reuse the first turn's search)."""
+def _recent_tool_results(messages: Sequence[Any], turns: int) -> list[str]:
+    """Search results returned since the last `turns` user messages."""
     human = [
         index
         for index, message in enumerate(messages)
         if message.type == "human"
     ]
     start = human[-turns] + 1 if len(human) >= turns else 0
-    tool_results = [
+    return [
         message.content
         for message in messages[start:]
         if message.type == "tool" and isinstance(message.content, str)
     ]
+
+
+def _ai_text(message: Any) -> str | None:
+    """The text of an AI message (plain or text blocks), else None."""
+    content = getattr(message, "content", None)
+    if getattr(message, "type", None) != "ai" or not content:
+        return None
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "")
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+    return None
+
+
+def _latest_turn(
+    messages: Sequence[Any], turns: int = 1
+) -> tuple[str | None, list[str]]:
+    """The last AI answer text and the search results of the last `turns` user
+    turns (a revision turn may reuse the first turn's search)."""
+    tool_results = _recent_tool_results(messages, turns)
     for message in reversed(messages):
-        content = getattr(message, "content", None)
-        if getattr(message, "type", None) == "ai" and content:
-            if isinstance(content, str):
-                return content, tool_results
-            if isinstance(content, list):
-                return "".join(
-                    block.get("text", "")
-                    for block in content
-                    if isinstance(block, dict) and block.get("type") == "text"
-                ), tool_results
+        text = _ai_text(message)
+        if text is not None:
+            return text, tool_results
     return None, tool_results
 
 
@@ -1507,55 +1539,67 @@ def _record_visit_with_place(
     record_visit(settings.database_url, digest, today, place)
 
 
+def _count_visit(
+    request: Request,
+    settings: Settings,
+    background_tasks: BackgroundTasks | None,
+) -> None:
+    """Tilly, the visitor counter: the page calls /api/session on load, so
+    only browsers that run the page are counted (one row per browser per IST
+    day, app.visitors), written after the reply so the database never slows
+    it down."""
+    today = ist_today()
+    user_agent = request.headers.get("user-agent", "")
+    digest = visit_to_record(request.session, user_agent, today)
+    if background_tasks is None:  # called by session_end: nothing to store
+        return
+    retry = None
+    if digest is None:
+        # Already counted today: a reload may still fill in a place that was
+        # missing (IP data not loaded yet), a few times a day at most.
+        retry = place_retry(
+            request.session, user_agent, today, settings.visitor_place_retries
+        )
+    if not (digest or retry):
+        return
+    # The place (country, state, city) is looked up offline and only it is
+    # stored; the address goes no further than this task (app.geoip). With
+    # Global Privacy Control or Do Not Track on, there is no lookup at all.
+    withheld = location_opted_out(request.headers)
+    address = None if withheld or not request.client else request.client.host
+    background_tasks.add_task(
+        _record_visit_with_place,
+        settings,
+        digest or retry,
+        today,
+        address,
+        withheld,
+        retry is not None,
+    )
+
+
+def _session_allowance(
+    request: Request, available: bool
+) -> tuple[str, int, int]:
+    """(session id, questions used, question limit) for this session."""
+    if available:
+        session_id, used = _session_usage(request.session)
+        return session_id, used, _session_limit(request.session)
+    # No calls left today: no allowance to show (never "0/10"), and none
+    # fixed yet, so the session gets the full allowance after the 5:30 AM IST
+    # refill.
+    return _session_id(request.session), 0, 0
+
+
 @app.get("/api/session", response_model=SessionStatus)
 def session_status(
     request: Request,
     background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
 ) -> SessionStatus:
     settings = get_settings()
-    # Tilly, the visitor counter: the page calls this on load, so only browsers
-    # that run the page are counted (one row per browser per IST day,
-    # app.visitors), written after the reply so the database never slows it
-    # down.
-    today = ist_today()
-    user_agent = request.headers.get("user-agent", "")
-    digest = visit_to_record(request.session, user_agent, today)
-    retry = None
-    if digest is None and background_tasks is not None:
-        # Already counted today: a reload may still fill in a place that was
-        # missing (IP data not loaded yet), a few times a day at most.
-        retry = place_retry(
-            request.session, user_agent, today, settings.visitor_place_retries
-        )
-    if (
-        digest or retry
-    ) and background_tasks is not None:  # None when called by session_end
-        # The place (country, state, city) is looked up offline and only it is
-        # stored; the address goes no further than this task (app.geoip). With
-        # Global Privacy Control or Do Not Track on, there is no lookup at all.
-        withheld = location_opted_out(request.headers)
-        address = (
-            None if withheld or not request.client else request.client.host
-        )
-        background_tasks.add_task(
-            _record_visit_with_place,
-            settings,
-            digest or retry,
-            today,
-            address,
-            withheld,
-            retry is not None,
-        )
+    _count_visit(request, settings, background_tasks)
     daily = daily_usage(settings)
-    if daily.available:
-        session_id, used = _session_usage(request.session)
-        limit = _session_limit(request.session)
-    else:
-        # No calls left today: no allowance to show (never "0/10"), and none
-        # fixed yet, so the session gets the full allowance after the 5:30 AM
-        # IST refill.
-        session_id = _session_id(request.session)
-        limit = used = 0
+    session_id, used, limit = _session_allowance(request, daily.available)
     restarted = request.session.pop("session_restarted", None)
     return SessionStatus(
         limit=limit,
@@ -2189,103 +2233,14 @@ def _agent_chat_response(
     errors.
     """
     try:
-        embeddings = OpenRouterEmbeddings(
-            key_pool=key_pool(settings),
-            model=settings.embedding_model,
-            site_url=settings.public_base_url,
-            site_name="Priyojit Chakraborty Resume",
-            dimension=settings.embedding_dimension,
-            max_retries=settings.embedding_max_retries,
-        )
-        sync_resume_index(settings)
-        query_vector = embeddings.embed_query(safe_question)
-        retriever = HybridRetriever(settings, embeddings)
-        decision = assess_relevance(
-            retriever,
-            safe_question,
-            query_vector,
-            _session_previous_question(session_id),
-        )
-        if not decision.related:
-            _audit_request(
-                http_request,
-                settings,
-                principal,
-                "resume_chat",
-                "out_of_scope_refused",
-                {
-                    "calls_remaining": calls_remaining,
-                    "max_similarity": round(decision.max_similarity, 4),
-                },
-            )
-            return ChatResponse(
-                answer=OUT_OF_SCOPE_ANSWER,
-                calls_remaining=calls_remaining,
-            )
-
-        cache = SemanticAnswerCache(settings)
-        cache_hit = None if decision.contextual else cache.lookup(query_vector)
-        if cache_hit is not None:
-            cached_answer, cached_sources = cache_hit
-            _audit_request(
-                http_request,
-                settings,
-                principal,
-                "resume_chat",
-                "semantic_cache_hit",
-                {"calls_remaining": calls_remaining},
-            )
-            return ChatResponse(
-                answer=cached_answer,
-                sources=cached_sources,
-                cached=True,
-                cache_type="semantic",
-                calls_remaining=calls_remaining,
-            )
-
-        if not model_budget_available(settings):
-            mark_provider_exhausted()
-            _audit_request(
-                http_request,
-                settings,
-                principal,
-                "resume_chat",
-                "daily_model_limit_exceeded",
-            )
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=daily_limit_message(),
-            )
-
-        agent = _get_resume_agent(settings, embeddings)
-        sub_questions = decompose_question(safe_question)
-        answer, sources = _agent_answer(
-            agent,
-            agent_question(safe_question),
-            session_id,
-            principal,
-            sub_questions if len(sub_questions) > 1 else (),
-        )
-        if sources and not decision.contextual:
-            cache.store(safe_question, answer, query_vector, sources)
-        if answer_prefix:
-            answer = f"{answer_prefix}\n\n{answer}"
-        _audit_request(
+        return _answer_with_agent(
             http_request,
             settings,
             principal,
-            "resume_chat",
-            "agent_answered",
-            {
-                "source_count": len(sources),
-                "calls_remaining": calls_remaining,
-                "max_similarity": round(decision.max_similarity, 4),
-                "contextual": decision.contextual,
-                "unsupported": answer == UNSUPPORTED_ANSWER,
-            },
-        )
-        return ChatResponse(
-            answer=answer, sources=sources, calls_remaining=calls_remaining
+            session_id,
+            safe_question,
+            answer_prefix,
+            calls_remaining,
         )
     except HTTPException:
         raise
@@ -2298,6 +2253,116 @@ def _agent_chat_response(
         raise _chat_service_error(
             error, http_request, session_id, audit
         ) from error
+
+
+def _answer_with_agent(
+    http_request: Request,
+    settings: Settings,
+    principal: Principal,
+    session_id: str,
+    safe_question: str,
+    answer_prefix: str,
+    calls_remaining: int,
+) -> ChatResponse:
+    """The steps of _agent_chat_response; errors propagate to it."""
+    embeddings = OpenRouterEmbeddings(
+        key_pool=key_pool(settings),
+        model=settings.embedding_model,
+        site_url=settings.public_base_url,
+        site_name="Priyojit Chakraborty Resume",
+        dimension=settings.embedding_dimension,
+        max_retries=settings.embedding_max_retries,
+    )
+    sync_resume_index(settings)
+    query_vector = embeddings.embed_query(safe_question)
+    retriever = HybridRetriever(settings, embeddings)
+    decision = assess_relevance(
+        retriever,
+        safe_question,
+        query_vector,
+        _session_previous_question(session_id),
+    )
+    if not decision.related:
+        _audit_request(
+            http_request,
+            settings,
+            principal,
+            "resume_chat",
+            "out_of_scope_refused",
+            {
+                "calls_remaining": calls_remaining,
+                "max_similarity": round(decision.max_similarity, 4),
+            },
+        )
+        return ChatResponse(
+            answer=OUT_OF_SCOPE_ANSWER,
+            calls_remaining=calls_remaining,
+        )
+
+    cache = SemanticAnswerCache(settings)
+    cache_hit = None if decision.contextual else cache.lookup(query_vector)
+    if cache_hit is not None:
+        cached_answer, cached_sources = cache_hit
+        _audit_request(
+            http_request,
+            settings,
+            principal,
+            "resume_chat",
+            "semantic_cache_hit",
+            {"calls_remaining": calls_remaining},
+        )
+        return ChatResponse(
+            answer=cached_answer,
+            sources=cached_sources,
+            cached=True,
+            cache_type="semantic",
+            calls_remaining=calls_remaining,
+        )
+
+    if not model_budget_available(settings):
+        mark_provider_exhausted()
+        _audit_request(
+            http_request,
+            settings,
+            principal,
+            "resume_chat",
+            "daily_model_limit_exceeded",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=daily_limit_message(),
+        )
+
+    agent = _get_resume_agent(settings, embeddings)
+    sub_questions = decompose_question(safe_question)
+    answer, sources = _agent_answer(
+        agent,
+        agent_question(safe_question),
+        session_id,
+        principal,
+        sub_questions if len(sub_questions) > 1 else (),
+    )
+    if sources and not decision.contextual:
+        cache.store(safe_question, answer, query_vector, sources)
+    if answer_prefix:
+        answer = f"{answer_prefix}\n\n{answer}"
+    _audit_request(
+        http_request,
+        settings,
+        principal,
+        "resume_chat",
+        "agent_answered",
+        {
+            "source_count": len(sources),
+            "calls_remaining": calls_remaining,
+            "max_similarity": round(decision.max_similarity, 4),
+            "contextual": decision.contextual,
+            "unsupported": answer == UNSUPPORTED_ANSWER,
+        },
+    )
+    return ChatResponse(
+        answer=answer, sources=sources, calls_remaining=calls_remaining
+    )
 
 
 async def _close_idle_websocket(
@@ -3314,14 +3379,22 @@ def _agent_update_steps(
     ]
     for update in updates:
         for message in update.get("messages", None) or []:
-            if not _is_new_message(message, seen):
-                continue
-            steps.extend(
-                _tool_call_step(call)
-                for call in getattr(message, "tool_calls", None) or []
-            )
-            if getattr(message, "type", None) == "tool":
-                steps.append(_tool_result_step(message))
+            steps.extend(_message_steps(message, seen))
+    return steps
+
+
+def _message_steps(
+    message: Any, seen: set[str] | None
+) -> list[tuple[str, str]]:
+    """The searches a new message starts, then what a tool message found."""
+    if not _is_new_message(message, seen):
+        return []
+    steps = [
+        _tool_call_step(call)
+        for call in getattr(message, "tool_calls", None) or []
+    ]
+    if getattr(message, "type", None) == "tool":
+        steps.append(_tool_result_step(message))
     return steps
 
 

@@ -253,6 +253,20 @@ def _part_kinds(part: str) -> list[str | None]:
     return kinds or [_small_talk_kind(part)]
 
 
+# The reply to each kind of small talk, in the order they are combined.
+_SMALL_TALK_REPLIES = (
+    ("greeting", "Hi!"),
+    ("identity", "I am Priyojit's assistant."),
+    ("wellbeing", "I'm doing well, thanks for asking!"),
+    ("thanks", "You're welcome!"),
+)
+
+
+def _small_talk_pieces(kinds: list[str | None]) -> list[str]:
+    """The replies to the kinds of small talk found, in a fixed order."""
+    return [reply for kind, reply in _SMALL_TALK_REPLIES if kind in kinds]
+
+
 def combined_small_talk_response(question: str) -> str | None:
     """A reply when a message is only several small-talk parts, else None."""
     kinds = [
@@ -263,15 +277,7 @@ def combined_small_talk_response(question: str) -> str | None:
     kinds = [kind for kind in kinds if kind != "empty"]
     if len(kinds) < 2 or None in kinds:
         return None
-    pieces = []
-    if "greeting" in kinds:
-        pieces.append("Hi!")
-    if "identity" in kinds:
-        pieces.append("I am Priyojit's assistant.")
-    if "wellbeing" in kinds:
-        pieces.append("I'm doing well, thanks for asking!")
-    if "thanks" in kinds:
-        pieces.append("You're welcome!")
+    pieces = _small_talk_pieces(kinds)
     if "farewell" in kinds:
         pieces.append(
             "Thanks for stopping by. Feel free to come back with questions "
@@ -362,35 +368,36 @@ def decompose_question(question: str) -> list[str]:
     return unique[:MAX_SUB_QUESTIONS] or [question]
 
 
+def _classify_part(part: str) -> tuple[list[str | None], str]:
+    """The small-talk kinds in one question part, and the part left to
+    answer from the resume ("" when the part is only small talk)."""
+    kinds: list[str | None] = []
+    greeting = _GREETING_PREFIX.match(part)
+    rest = part[greeting.end() :].strip() if greeting else part
+    if greeting and greeting.group().strip():
+        kinds.append("greeting")
+    if not rest:
+        return kinds, ""
+    kind = _small_talk_kind(rest)
+    if kind and kind != "empty":
+        return [*kinds, kind], ""
+    return kinds, rest
+
+
 def split_small_talk(question: str) -> tuple[str, str]:
     """For a message mixing small talk with resume questions, return the
     small-talk reply to put before the answer and the resume part to answer.
     Otherwise ("", question)."""
-    kinds: list[str] = []
+    kinds: list[str | None] = []
     resume_parts: list[str] = []
     for part in _question_parts(question):
-        greeting = _GREETING_PREFIX.match(part)
-        rest = part[greeting.end() :].strip() if greeting else part
-        if greeting and greeting.group().strip():
-            kinds.append("greeting")
-        if not rest:
-            continue
-        kind = _small_talk_kind(rest)
-        if kind and kind != "empty":
-            kinds.append(kind)
-        else:
+        part_kinds, rest = _classify_part(part)
+        kinds.extend(part_kinds)
+        if rest:
             resume_parts.append(rest)
     if not kinds or not resume_parts:
         return "", question
-    pieces = []
-    if "greeting" in kinds:
-        pieces.append("Hi!")
-    if "identity" in kinds:
-        pieces.append("I am Priyojit's assistant.")
-    if "wellbeing" in kinds:
-        pieces.append("I'm doing well, thanks for asking!")
-    if "thanks" in kinds:
-        pieces.append("You're welcome!")
+    pieces = _small_talk_pieces(kinds)
     rest_text = " ".join(
         part if part.endswith(("?", ".")) else f"{part}?"
         for part in resume_parts
@@ -513,13 +520,18 @@ ENGLISH_WORDS = frozenset(_ENGLISH_WORD_LIST.split())
 _WORDS = re.compile(r"[^\W\d_]+")
 
 
+def _mostly_non_latin(letters: list[str]) -> bool:
+    """True when under half the letters are in the Latin alphabets."""
+    latin = sum(char.isascii() or "À" <= char <= "ɏ" for char in letters)
+    return latin / len(letters) < 0.5
+
+
 def english_only_response(question: str) -> str | None:
     """ENGLISH_ONLY_ANSWER when the message is not in English, else None."""
     letters = [char for char in question if char.isalpha()]
     if not letters:
         return None
-    latin = sum(char.isascii() or "À" <= char <= "ɏ" for char in letters)
-    if latin / len(letters) < 0.5:
+    if _mostly_non_latin(letters):
         return ENGLISH_ONLY_ANSWER
     words = [word.casefold() for word in _WORDS.findall(question)]
     foreign = sum(word in FOREIGN_WORDS for word in words)
@@ -815,30 +827,37 @@ def _shorten_summary_answer(answer: str) -> str:
     return f"{excerpt}… {suffix}".strip()
 
 
-def summarize_conversation(
+def _is_final_answer(message: Any, text: str) -> bool:
+    """An AI message with text and no tool calls: the turn's answer."""
+    return bool(
+        getattr(message, "type", None) == "ai"
+        and text
+        and not getattr(message, "tool_calls", None)
+    )
+
+
+def _answered_turns(
     messages: Sequence[Any],
-) -> tuple[str, list[dict[str, int | str]]]:
+) -> list[tuple[str, str, dict[str, int]]]:
+    """Each answered question, its answer, and the pages its tools cited,
+    redacted, oldest first."""
     turns: list[tuple[str, str, dict[str, int]]] = []
     current_question: str | None = None
     current_sources: dict[str, int] = {}
-
     for message in messages:
         message_type = getattr(message, "type", None)
         text = _message_text(getattr(message, "content", None)).strip()
         if message_type == "human":
             current_question = redact_sensitive_text(text)
             current_sources = {}
-        elif message_type == "tool" and current_question:
+        elif not current_question:
+            continue
+        elif message_type == "tool":
             current_sources.update(
                 (source_id, int(page))
                 for source_id, page in _TOOL_SOURCE.findall(text)
             )
-        elif (
-            message_type == "ai"
-            and current_question
-            and text
-            and not getattr(message, "tool_calls", None)
-        ):
+        elif _is_final_answer(message, text):
             turns.append(
                 (
                     current_question,
@@ -848,7 +867,36 @@ def summarize_conversation(
             )
             current_question = None
             current_sources = {}
+    return turns
 
+
+def _renumber_citations(
+    answer: str,
+    turn_sources: dict[str, int],
+    summary_sources: list[dict[str, int | str]],
+) -> str:
+    """Renumber the answer's citations to follow on from summary_sources,
+    adding each cited page there; citations without a page are left."""
+    for source_id in dict.fromkeys(_SOURCE_CITATION.findall(answer)):
+        page = turn_sources.get(source_id)
+        if page is None:
+            continue
+        replacement = f"S{len(summary_sources) + 1}"
+        summary_sources.append(
+            {
+                "id": replacement,
+                "page": page,
+                "url": f"/api/resume/page/{page}",
+            }
+        )
+        answer = answer.replace(f"[{source_id}]", f"[{replacement}]")
+    return answer
+
+
+def summarize_conversation(
+    messages: Sequence[Any],
+) -> tuple[str, list[dict[str, int | str]]]:
+    turns = _answered_turns(messages)
     if not turns:
         no_history = (
             "We haven't discussed any resume questions yet. Ask me about "
@@ -858,26 +906,10 @@ def summarize_conversation(
 
     summary_lines = ["Here's a quick recap of our conversation:"]
     summary_sources: list[dict[str, int | str]] = []
-    next_source_number = 1
     for question, original_answer, turn_sources in turns[-3:]:
-        answer = " ".join(original_answer.split())
-        replacements: dict[str, str] = {}
-        for source_id in dict.fromkeys(_SOURCE_CITATION.findall(answer)):
-            page = turn_sources.get(source_id)
-            if page is None:
-                continue
-            replacement = f"S{next_source_number}"
-            next_source_number += 1
-            replacements[source_id] = replacement
-            summary_sources.append(
-                {
-                    "id": replacement,
-                    "page": page,
-                    "url": f"/api/resume/page/{page}",
-                }
-            )
-        for source_id, replacement in replacements.items():
-            answer = answer.replace(f"[{source_id}]", f"[{replacement}]")
+        answer = _renumber_citations(
+            " ".join(original_answer.split()), turn_sources, summary_sources
+        )
         summary_lines.append(f"- You asked: {question}")
         summary_lines.append(
             f"  We covered: {_shorten_summary_answer(answer)}"

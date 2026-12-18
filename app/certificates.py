@@ -150,46 +150,59 @@ def _infer_issuer(name: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _section_text(text: str) -> str | None:
+    """The CERTIFICATIONS section of a page's text, or None if absent."""
+    start = _SECTION_START.search(text)
+    if not start:
+        return None
+    body = text[start.end() :]
+    end = _SECTION_END.search(body)
+    return body[: end.start()] if end else body
+
+
+def _section_items(body: str) -> list[str]:
+    """One entry per bullet; wrapped continuation lines are joined on."""
+    items: list[str] = []
+    for line in body.splitlines():
+        if not line.strip() or line.strip().isdigit():
+            continue
+        if _BULLET.match(line) or not items:
+            items.append(_BULLET.sub("", line))
+        else:
+            items[-1] += " " + line.strip()  # wrapped continuation line
+    return items
+
+
+def _extracted(raw: str, page_number: int) -> ExtractedCertificate | None:
+    """A validated certificate from one entry, or None if it is not one."""
+    issuer, url = _infer_issuer(raw)
+    publication = re.search(r"(?i)publication|journal|conference", raw)
+    try:
+        return ExtractedCertificate(
+            name=raw,
+            issuer=issuer,
+            url=url,
+            kind="publication" if publication else "certification",
+            source_page=page_number,
+            confidence=0.9 if issuer else 0.5,
+        )
+    except ValidationError:
+        return None
+
+
 def extract_certificates(pdf_path: Path) -> list[ExtractedCertificate]:
     """Parse the CERTIFICATIONS section of the resume into validated models."""
     found: list[ExtractedCertificate] = []
     seen: set[str] = set()
     reader = PdfReader(str(pdf_path))
     for page_number, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
-        start = _SECTION_START.search(text)
-        if not start:
+        body = _section_text(page.extract_text() or "")
+        if body is None:
             continue
-        body = text[start.end() :]
-        end = _SECTION_END.search(body)
-        if end:
-            body = body[: end.start()]
-        items: list[str] = []
-        for line in body.splitlines():
-            if not line.strip() or line.strip().isdigit():
-                continue
-            if _BULLET.match(line) or not items:
-                items.append(_BULLET.sub("", line))
-            else:
-                items[-1] += " " + line.strip()  # wrapped continuation line
-        for raw in items:
-            issuer, url = _infer_issuer(raw)
-            try:
-                item = ExtractedCertificate(
-                    name=raw,
-                    issuer=issuer,
-                    url=url,
-                    kind="publication"
-                    if re.search(r"(?i)publication|journal|conference", raw)
-                    else "certification",
-                    source_page=page_number,
-                    confidence=0.9 if issuer else 0.5,
-                )
-            except ValidationError:
-                continue
-            key = item.name.casefold()
-            if key not in seen:
-                seen.add(key)
+        for raw in _section_items(body):
+            item = _extracted(raw, page_number)
+            if item is not None and item.name.casefold() not in seen:
+                seen.add(item.name.casefold())
                 found.append(item)
     return found
 

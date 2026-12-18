@@ -1239,18 +1239,53 @@ def _run_badge(run: dict[str, Any]) -> str:
     return "answered" if run["status"] == "success" else ""
 
 
-def _tracing_section() -> str:
-    """LangSmith: tracing status and the newest traces, with links
-    (app.langsmith_view).
-    """
-    overview = tracing_overview()
+def _trace_row(run: dict[str, Any]) -> str:
+    """One LangSmith run as a row of the traces table."""
+    started = escape(_ist(run["started"])) if run["started"] else "—"
+    took = "" if run["seconds"] is None else f"{run['seconds']} s"
+    tokens = "" if run["tokens"] is None else f"{run['tokens']:,}"
+    trace = (
+        f"<td><a href='{escape(run['url'])}' target='_blank' "
+        "rel='noopener noreferrer'>View ↗</a></td>"
+        if run["url"]
+        else "<td></td>"
+    )
+    return (
+        f"<tr><td>{started}</td><td>{escape(run['name'])}</td>"
+        f"<td><span class='badge {_run_badge(run)}'>"
+        f"{escape(run['status'])}</span></td>"
+        f"<td>{took}</td><td>{tokens}</td>{trace}</tr>"
+    )
+
+
+def _traces_html(overview: Any) -> str:
+    """The newest runs as a table, a "no traces yet" note, or nothing."""
+    if overview.runs:
+        rows = "".join(_trace_row(run) for run in overview.runs)
+        return (
+            "<div class='scroll-box table-scroll' tabindex='0' "
+            "aria-label='Recent LangSmith traces'><table "
+            "class='traces'><thead><tr><th>Started</th><th>Run</th><th>"
+            "Status</th><th>Took</th><th>Tokens</th><th>Trace</th></tr>"
+            f"</thead><tbody>{rows}</tbody></table></div>"
+        )
+    if not overview.problem:
+        return (
+            "<p>No traces yet: they appear after the next answer the agent "
+            "writes.</p>"
+        )
+    return ""
+
+
+def _tracing_facts(overview: Any) -> list[str]:
+    """Status light, destination, project and upload errors."""
     details = overview.details
     state = (
         overview.status if overview.status in TRACING_STATUS_TEXT else "off"
     )
     light = {"on": "green", "checking": "yellow"}.get(state, "red")
     errors = int(details.get("tracing_upload_errors", 0) or 0)
-    facts = [
+    return [
         (
             f"<li><span>Tracing</span><b><span class='light {light}' "
             "aria-hidden='true'></span> "
@@ -1269,6 +1304,14 @@ def _tracing_section() -> str:
         )
         + "</b></li>",
     ]
+
+
+def _tracing_section() -> str:
+    """LangSmith: tracing status and the newest traces, with links
+    (app.langsmith_view).
+    """
+    overview = tracing_overview()
+    facts = _tracing_facts(overview)
     link = (
         f"<p><a href='{escape(overview.project_url)}' target='_blank' "
         "rel='noopener noreferrer'>Open the project in LangSmith ↗</a> "
@@ -1279,40 +1322,7 @@ def _tracing_section() -> str:
         if overview.project_url
         else ""
     )
-    if overview.runs:
-        rows = "".join(
-            "<tr>"
-            f"<td>{escape(_ist(run['started'])) if run['started'] else '—'}"
-            "</td>"
-            f"<td>{escape(run['name'])}</td>"
-            f"<td><span class='badge {_run_badge(run)}'>"
-            f"{escape(run['status'])}</span></td>"
-            f"<td>{'' if run['seconds'] is None else f'{run["seconds"]} s'}"
-            "</td>"
-            f"<td>{'' if run['tokens'] is None else f'{run["tokens"]:,}'}</td>"
-            + (
-                f"<td><a href='{escape(run['url'])}' target='_blank' "
-                "rel='noopener noreferrer'>View ↗</a></td>"
-                if run["url"]
-                else "<td></td>"
-            )
-            + "</tr>"
-            for run in overview.runs
-        )
-        runs_html = (
-            "<div class='scroll-box table-scroll' tabindex='0' "
-            "aria-label='Recent LangSmith traces'><table "
-            "class='traces'><thead><tr><th>Started</th><th>Run</th><th>"
-            "Status</th><th>Took</th><th>Tokens</th><th>Trace</th></tr>"
-            f"</thead><tbody>{rows}</tbody></table></div>"
-        )
-    elif not overview.problem:
-        runs_html = (
-            "<p>No traces yet: they appear after the next answer the agent "
-            "writes.</p>"
-        )
-    else:
-        runs_html = ""
+    runs_html = _traces_html(overview)
     problem = (
         f"<p class='error'>{escape(overview.problem)}</p>"
         if overview.problem
