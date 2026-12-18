@@ -134,8 +134,10 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   Link in a chat answer, Copied answer, Saved chat PDF, PDF viewer page); other
   downloads by the referring site (for example `linkedin.com`), *Elsewhere on this
   site*, or *Direct link* (typed, bookmarked, or opened from an app or a PDF).
-- **Profile link clicks:** clicks on the LinkedIn, GitHub, email and phone links,
-  each split into **website** (header, contact section, family, footer) and
+- **Profile and project link clicks:** clicks on the LinkedIn, GitHub, email and
+  phone links, and on pentest-agent's **PyPI** page and **pepy.tech** downloads
+  badge (in *Selected work*), each split into **website** (header, contact
+  section, selected work, family, footer) and
   **chatbot** (a link in an answer or in the chat window). The page reports a
   click to `POST /api/clicks`; each link counts once per browser, place and IST
   day. Stored in `link_clicks` with no IP address, visitor ID, email or phone

@@ -794,7 +794,7 @@ def _clicks_html(clicks: dict[str, Any]) -> str:
     )
     return (
         f"<span class='stat-value' data-stat='clicks-total'>{clicks['total']:,}</span>"
-        "<span class='stat-label'>clicks on profile links</span>"
+        "<span class='stat-label'>clicks on profile and project links</span>"
         f"<span class='hint' data-stat='clicks-today'>{clicks['today']:,} today · once per browser, link and day</span>"
         f"<span class='split' data-stat='clicks-split'>Website {clicks['website']:,} · "
         f"Chatbot {clicks['chatbot']:,}</span>"
@@ -945,8 +945,9 @@ def _stats_section(settings: Settings, principal: Principal, csrf: str = "") -> 
         "(from 5:30 AM IST). Visitors are counted by Tilly, the visitor counter: one per browser, "
         "bots excluded. Resume PDF downloads count every link to the PDF, from any URL: the site's "
         "own buttons are named, other sites by their address (e.g. linkedin.com), and links with "
-        "no referring page as direct. Profile link clicks count the LinkedIn, GitHub, email and "
-        "phone links on the site, once per browser, link and day.</p>"
+        "no referring page as direct. Link clicks count the LinkedIn, GitHub, email and phone "
+        "links, and pentest-agent's PyPI and pepy.tech (downloads badge) links, once per "
+        "browser, link and day.</p>"
         "</section>"
     )
 

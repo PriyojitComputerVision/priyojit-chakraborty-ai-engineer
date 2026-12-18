@@ -188,6 +188,11 @@ logs.
   Safari to Apple's or the device. The app never receives or stores audio, only
   the text the visitor sends. Echo's "photo" is a cartoon flash; nothing ever
   calls `getUserMedia` (a test checks it).
+- The only outside image is pentest-agent's PyPI downloads badge: the CSP's
+  `img-src` adds `https://static.pepy.tech` and nothing else, and the badge loads
+  with `crossorigin="anonymous"` (pepy.tech sends CORS headers, which COEP
+  `require-corp` needs) and `referrerpolicy="no-referrer"`. The privacy page
+  names pepy.tech, which sees the visitor's IP address when the badge loads.
 - Headers: CSP, COOP/COEP/CORP, `X-Frame-Options: DENY`, `nosniff`, and on
   https `Strict-Transport-Security: max-age=31536000; includeSubDomains` (browsers
   then never use plain http for the site; local http never gets it). No

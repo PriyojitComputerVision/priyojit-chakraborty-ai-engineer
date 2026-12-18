@@ -172,6 +172,10 @@ class Settings(BaseSettings):
     question_max_characters: int = Field(default=500, ge=50, le=4000)
     # true: search engines may index the home page only; false: nothing is indexed.
     allow_search_indexing: bool = True
+    # Google Search Console's HTML-tag verification token (the content of its
+    # <meta name="google-site-verification">), so the site can be verified and
+    # its search rankings seen there. Empty: no tag.
+    google_site_verification: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,100}$")
 
     @property
     def openrouter_api_keys(self) -> list[str]:

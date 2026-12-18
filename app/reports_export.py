@@ -190,8 +190,8 @@ def _summary(connection: psycopg.Connection, database_url: str, today: date) -> 
         ("Visitors today", int(visitors[1] or 0)),
         ("Resume PDF downloads, all time", int(links[0] or 0)),
         ("Resume PDF downloads today", int(links[1] or 0)),
-        ("Profile link clicks, all time", int(links[2] or 0)),
-        ("Profile link clicks today", int(links[3] or 0)),
+        ("Profile and project link clicks, all time", int(links[2] or 0)),
+        ("Profile and project link clicks today", int(links[3] or 0)),
         ("Database size", gigabytes(size)),
         ("IP location data", f"{geo[0]} ({GEOIP_ATTRIBUTION}, CC BY 4.0)" if geo else "not imported yet"),
     ]

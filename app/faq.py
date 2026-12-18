@@ -126,7 +126,9 @@ DOMAINS_FAQ = FAQItem(
         "- **Cyber security:** secure-by-design systems with guardrails, RBAC/ABAC, "
         "sandboxed agents, egress control and hardened CI/CD.\n"
         "- **Web penetration testing:** testing web applications for vulnerabilities "
-        "such as injection, broken access control and misconfiguration.\n\n"
+        "such as injection, broken access control and misconfiguration; he also built "
+        "**pentest-agent**, an open-source scanner agent on PyPI that maps findings to "
+        "OWASP ASVS 5.0.\n\n"
         "*Shared by Priyojit; finance, red teaming, cyber security and web penetration "
         "testing go beyond what the resume covers.*"
     ),
@@ -153,9 +155,9 @@ DOMAINS_FAQ = FAQItem(
         # "finance" on its own, but not money talk about Priyojit himself.
         r"financ(e|es|ial|ially)\b(?! (expectations?|package|details|situation|status|"
         r"goals?|planning|needs|requirements?|condition))|fintech|banking|"
-        r"red ?team\w*|cyber ?security|cybersec|infosec|penetration test\w*|"
-        r"pen ?test\w*|ethical hack\w*|vulnerabilit(y|ies) (assessments?|testing|scanning)|"
-        r"vapt|owasp|appsec|(web|application|app|web app) security|"
+        r"red ?team\w*|cyber ?security|cybersec|infosec|(?<!agent for )penetration test\w*\b(?! agent)|"
+        r"pen ?test\w*\b(?! agent)|ethical hack\w*|vulnerabilit(y|ies) (assessments?|testing|scanning)|"
+        r"vapt|owasp(?! asvs)|appsec|(web|application|app|web app) security(?! scanner)|"
         r"adversarial (testing|attacks?)|jailbreak\w* testing|prompt injection testing|"
         # The resume domains, asked as industries; project questions ("the SDLC
         # accelerator", "computer vision") still go to the cited resume answers.
@@ -166,6 +168,51 @@ DOMAINS_FAQ = FAQItem(
         r"\w+ (sector|industry)$)\b"
     ),
 )
+
+# Not in the resume; shown as a card in "Selected work" on the home page, with
+# its PyPI downloads badge. Listed last in FAQS (so the earlier [P#] note ids
+# stay the same); DOMAINS_FAQ's pattern leaves "pentest agent", "owasp asvs",
+# "web security scanner" and "agent for penetration testing" to this one.
+PENTEST_AGENT_FAQ = FAQItem(
+    question="What is pentest-agent, Priyojit's open-source security scanner?",
+    answer=(
+        "**pentest-agent** (ScopeGuard) is Priyojit's open-source Python package on PyPI "
+        "(`pip install pentest-agent`, Apache-2.0): an autonomous, guard-railed web "
+        "security scanner agent, for use only against targets you own or are authorized "
+        "to test.\n\n"
+        "- **How it works:** a LangGraph pipeline (recon, authentication, code check, "
+        "probe planning, probes, report) with Groq or OpenRouter as the LLM. Scanning "
+        "is pure Python (DAST and SAST) in a Docker-free sandbox, with human-in-the-loop "
+        "pauses for scope, sign-in (SSO/MFA) and code upload.\n"
+        "- **Framework:** every finding is mapped to the **OWASP ASVS 5.0** requirements "
+        "it fails. ASVS 5.0 was chosen because it brings several frameworks together "
+        "in one verification standard (it lines up with the OWASP Top 10, WSTG and "
+        "Proactive Controls, and with NIST and CIS controls).\n"
+        "- **Output:** reports in HTML, PDF, DOCX, Markdown and JSON with an A–F risk "
+        "grade and a tamper-evident audit log; it can also run as an MCP server or "
+        "an A2A agent.\n"
+        "- **In progress:** a coding agent for penetration testing is being added. It is "
+        "built on freemium LLMs, so progress on that part is slow so far.\n\n"
+        "*Shared by Priyojit; pentest-agent is not part of the resume.*"
+    ),
+    aliases=(
+        "what is pentest agent",
+        "tell me about pentest agent",
+        "what is scopeguard",
+        "does he have a pypi package",
+        "does he have an open source project",
+        "has he published a python package",
+        "which security framework does pentest agent use",
+        "does he know owasp asvs",
+    ),
+    pattern=(
+        r"\b(pen ?test(ing)? agent|scope ?guard|scanner ?agent|"
+        r"(security|vulnerability|web|dast|sast) scanner|asvs|"
+        r"(pypi|pip|python|open ?source) (package|library|project|tool)s?|pypi|"
+        r"pip install|coding agent for pen\w*|penetration (testing )?agent)\b"
+    ),
+)
+
 
 # Not in the resume; shown as a skill chip on the home page.
 FOUNDRY_FAQ = FAQItem(
@@ -685,6 +732,7 @@ FAQS: tuple[FAQItem, ...] = (
     SYSTEM_DESIGN_FAQ,
     CUSTOMER_FAQ,
     SAFETY_DATA_FAQ,
+    PENTEST_AGENT_FAQ,
 )
 
 

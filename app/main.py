@@ -653,7 +653,7 @@ async def apply_security_headers(request: Request, call_next):
     response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "img-src 'self' data:; font-src 'self'; "
+        "img-src 'self' data: https://static.pepy.tech; font-src 'self'; "
         f"connect-src 'self' {websocket_origin}; "
         "form-action 'self' mailto:; base-uri 'self'; frame-ancestors 'none'; "
         "object-src 'none'"
@@ -1187,10 +1187,17 @@ def _audit_request(
 
 
 @functools.lru_cache(maxsize=4)
-def _render_home(public_base_url: str, modified_ns: int) -> str:
-    """index.html with the canonical/Open Graph/JSON-LD base URL filled in."""
+def _render_home(public_base_url: str, modified_ns: int, google_verification: str = "") -> str:
+    """index.html with the canonical/Open Graph/JSON-LD base URL filled in, and
+    Google Search Console's verification tag when GOOGLE_SITE_VERIFICATION is set."""
     html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
     html = html.replace("__PUBLIC_BASE_URL__", escape(public_base_url.rstrip("/")))
+    verification = (
+        f'<meta name="google-site-verification" content="{escape(google_verification)}">'
+        if google_verification
+        else ""
+    )
+    html = html.replace("<!-- __GOOGLE_SITE_VERIFICATION__ -->", verification)
     return version_asset_links(html)
 
 
@@ -1204,7 +1211,11 @@ def home() -> Response:
         )
     page = TEMPLATES_DIR / "index.html"
     return HTMLResponse(
-        _render_home(session_settings.public_base_url, page.stat().st_mtime_ns)
+        _render_home(
+            session_settings.public_base_url,
+            page.stat().st_mtime_ns,
+            session_settings.google_site_verification,
+        )
     )
 
 

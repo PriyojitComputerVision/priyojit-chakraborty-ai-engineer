@@ -20,6 +20,7 @@ from app.faq import (
     CUSTOMER_FAQ,
     MODEL_INTERNALS_FAQ,
     MODEL_SERVING_FAQ,
+    PENTEST_AGENT_FAQ,
     PROFILE_NOTE_IDS,
     SAFETY_DATA_FAQ,
     SYSTEM_DESIGN_FAQ,
@@ -203,7 +204,7 @@ def test_admin_card_shows_downloads_and_clicks_by_website_and_chatbot(monkeypatc
     assert linkedin == {"target": "linkedin", "label": "LinkedIn", "total": 5, "today": 1, "website": 3, "chatbot": 2}
     html = admin_module._stats_html(payload)
     assert "resume PDF downloads" in html and "Website 6 · Chatbot 4" in html
-    assert "clicks on profile links" in html and "<span>LinkedIn</span><b>Website 3 · Chatbot 2</b>" in html
+    assert "clicks on profile and project links" in html and "<span>LinkedIn</span><b>Website 3 · Chatbot 2</b>" in html
     assert "<span>Hero button</span><b>6</b>" in html
 
 
@@ -350,8 +351,8 @@ def test_golden_dataset_covers_the_notes() -> None:
     from scripts.evaluate_golden import classify_behavior, load_dataset, score_item
 
     items = [item for item in load_dataset() if item.expected_behavior == "note"]
-    assert len(items) == 14
+    assert len(items) == 18  # 14, and 4 on pentest-agent
     for item in items:
         note = find_faq(item.question)
-        assert note in NOTES, item.id
+        assert note in (*NOTES, PENTEST_AGENT_FAQ), item.id
         assert score_item(item, note.answer, [], classify_behavior(note.answer, [], False, True))["passed"], item.id

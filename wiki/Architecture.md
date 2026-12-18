@@ -114,7 +114,7 @@ flowchart TD
 | `app/link_clicks.py` | Resume PDF downloads (any URL, by `?from=` tag or referring site) and LinkedIn/GitHub/email/phone clicks (`POST /api/clicks`) in `link_clicks`, split into website and chatbot; admin only |
 | `app/feedback.py` | Thumbs up/down: answer ids issued per answer (6 h, same session only), the required reason for a thumbs down, and the `answer_feedback` table (question as typed and redacted, even when blocked; newest 1000 kept) |
 | `app/admin_markdown.py` | Safe Markdown for answers on the admin panel (escape first, then a fixed subset) |
-| `app/faq.py` | Stored answers: resume FAQs (cited) and profile notes Priyojit shared (`[P#]`), including LLM serving, fine-tuning and MLOps, model internals (Transformers, quantization, rankers, LoRA, SFT/PPO/RLHF), cloud messaging and security, system design and customer engagement; also appended to the agent's prompt |
+| `app/faq.py` | Stored answers: resume FAQs (cited) and profile notes Priyojit shared (`[P#]`), including LLM serving, fine-tuning and MLOps, model internals (Transformers, quantization, rankers, LoRA, SFT/PPO/RLHF), cloud messaging and security, system design, customer engagement and pentest-agent (his open-source scanner agent, OWASP ASVS 5.0); also appended to the agent's prompt |
 | `app/certificates.py` | Pydantic v2 extraction, approval, safe icon proxy |
 | `app/usage.py` | Daily budget (UTC day), provider-exhausted state |
 | `app/load_shedding.py` | Memory-aware HTTP 429 |

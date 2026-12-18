@@ -27,7 +27,8 @@ assistant questions that it answers with page-level citations.
   messaging and security (SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS,
   IAM, CDN), system design, customer engagement and satisfaction, and AI safety
   and data quality (sandboxed code interpreters, malicious content and duplicate
-  detection). These are labelled as not from the resume and carry no citations;
+  detection), and **pentest-agent**, his open-source security scanner agent.
+  These are labelled as not from the resume and carry no citations;
   they are also in the agent's prompt. The skill notes match only questions about
   Priyojit, so a general lesson ("what is Kafka?") is still declined.
 - **Skills and domains:** "Models & platforms" includes Microsoft Foundry, and five
@@ -288,23 +289,58 @@ assistant questions that it answers with page-level citations.
 
 ![Home page of the resume site](docs/images/ui-home.png)
 
+## About
+
+I'm Priyojit Chakraborty, a Senior AI Engineer working on agentic AI, RAG and
+GraphRAG, LLM and computer vision systems, from prototype to production. This
+repository is my resume website: the resume, my work, and an AI assistant that
+answers questions about them from the resume, with citations.
+
+### pentest-agent
+
+[![PyPI Downloads](https://static.pepy.tech/personalized-badge/pentest-agent?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/pentest-agent)
+
+[**pentest-agent**](https://pypi.org/project/pentest-agent/) (ScopeGuard) is my
+open-source, guard-railed web security scanner agent
+(`pip install pentest-agent`, Apache-2.0), for use only against targets you own
+or are authorized to test.
+
+- **Agentic:** a LangGraph pipeline (recon, sign-in, code check, planned probes,
+  report) on Groq or OpenRouter, with human-in-the-loop pauses for scope, SSO/MFA
+  sign-in and code upload.
+- **Scanning:** pure-Python DAST and SAST in a Docker-free sandbox.
+- **Framework:** every finding is mapped to the **OWASP ASVS 5.0** requirements it
+  fails. ASVS 5.0 brings several frameworks together in one verification standard
+  (it lines up with the OWASP Top 10, WSTG and Proactive Controls, and with NIST
+  and CIS controls).
+- **Output:** HTML, PDF, DOCX, Markdown and JSON reports with an A–F risk grade and
+  a tamper-evident audit log; it also runs as an MCP server or an A2A agent.
+- **In progress:** a coding agent for penetration testing. It is built on freemium
+  LLMs, so progress on this part is slow so far.
+
+On the website it is a card in *Selected work*, with the same downloads badge, and
+the assistant answers questions about it from a stored note. Clicks on its PyPI
+and pepy.tech links are counted in the admin panel.
+
 ## Contents
 
-1. [Architecture](#architecture)
-2. [Requirements](#requirements)
-3. [Run locally](#run-locally)
-4. [How a question is answered](#how-a-question-is-answered)
-5. [Limits and the daily budget](#limits-and-the-daily-budget)
-6. [Running on 512 MB (Render)](#running-on-512-mb-render)
-7. [Guardrails and access control](#guardrails-and-access-control)
-8. [Admin panel](#admin-panel)
-9. [Resume PDF delivery (S3 or local)](#resume-pdf-delivery-s3-or-local)
-10. [Crawlers, robots.txt and CORS](#crawlers-robotstxt-and-cors)
-11. [Evaluation and drift](#evaluation-and-drift)
-12. [Deploy to Render (from GitHub)](#deploy-to-render-from-github)
-13. [CI](#ci)
-14. [Docker](#docker)
-15. [Checks](#checks)
+1. [About](#about)
+2. [Architecture](#architecture)
+3. [Requirements](#requirements)
+4. [Run locally](#run-locally)
+5. [How a question is answered](#how-a-question-is-answered)
+6. [Limits and the daily budget](#limits-and-the-daily-budget)
+7. [Running on 512 MB (Render)](#running-on-512-mb-render)
+8. [Guardrails and access control](#guardrails-and-access-control)
+9. [Admin panel](#admin-panel)
+10. [Resume PDF delivery (S3 or local)](#resume-pdf-delivery-s3-or-local)
+11. [Crawlers, robots.txt and CORS](#crawlers-robotstxt-and-cors)
+12. [Search engines and Google Search Console](#search-engines-and-google-search-console)
+13. [Evaluation and drift](#evaluation-and-drift)
+14. [Deploy to Render (from GitHub)](#deploy-to-render-from-github)
+15. [CI](#ci)
+16. [Docker](#docker)
+17. [Checks](#checks)
 
 ## Architecture
 
@@ -577,7 +613,8 @@ download is counted, from any URL: the site's own links carry `?from=` (header,
 hero, chat window, chat answer, copied answer, saved chat PDF, PDF viewer), and
 an untagged download is put down to the site that sent it (for example
 `linkedin.com`), this site, or a direct link. Clicks on the LinkedIn, GitHub,
-email and phone links are reported by the page (`POST /api/clicks`, same-origin,
+email and phone links, and on pentest-agent's PyPI page and pepy.tech downloads
+badge (place: *Selected work*), are reported by the page (`POST /api/clicks`, same-origin,
 `keepalive`) with where they were, and counted once per browser, link, place
 (website or chatbot) and IST day. The admin card splits both into **website**
 and **chatbot**. Bots are not counted; recording never slows or blocks the
@@ -653,7 +690,11 @@ defaults above. Lower `MEMORY_SOFT_LIMIT_MB` if you still see restarts.
 - **Audit trail:** each event records the actor, a hashed session ID, the action
   and the outcome. Question and answer text is never stored. Events are kept for
   180 days.
-- **Web security:** CSP, COOP/COEP/CORP and CSRF tokens on admin forms. CORS is
+- **Web security:** CSP, COOP/COEP/CORP and CSRF tokens on admin forms. The
+  only outside image is pentest-agent's downloads badge: `img-src` allows
+  `https://static.pepy.tech` alone, and the badge loads with
+  `crossorigin="anonymous"` (pepy.tech answers with CORS, as COEP `require-corp`
+  needs) and no referrer. CORS is
   same-origin by default. `/docs` and the OpenAPI schema are disabled.
 - **Model details are not published:** there is no `/api/models` endpoint and the
   page doesn't name the provider or models behind the assistant (a test checks
@@ -699,8 +740,9 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
   today, one per browser, bots excluded, stored as hashed IDs in `site_visitors`
   since 12 Dec 2026; **resume PDF downloads** (total, today, website vs chatbot, and
   where they came from: a site button, a chat answer, `linkedin.com`, a direct
-  link...); and **profile link clicks** (LinkedIn, GitHub, email and phone, each
-  split into website and chatbot). Refreshes every 15 seconds.
+  link...); and **profile and project link clicks** (LinkedIn, GitHub, email,
+  phone, and pentest-agent's PyPI and pepy.tech links, each split into website
+  and chatbot). Refreshes every 15 seconds.
 - **Messages:** every contact-form submission is stored in PostgreSQL and listed
   here. Set the `SMTP_*` and `CONTACT_NOTIFY_TO` settings to also get each message
   by email. Messages can also be listed from the terminal with
@@ -808,14 +850,42 @@ and plain `http` are rejected at startup. Even listed origins may only `GET` the
 public JSON API, with no cookies or credentials. Chat, contact and admin `POST`s
 never work cross-origin.
 
+## Search engines and Google Search Console
+
+The home page is the one page search engines may index (`ALLOW_SEARCH_INDEXING`);
+Googlebot and other search crawlers are allowed, AI-training crawlers are not. The
+page carries a title and description, a canonical URL, Open Graph and Twitter
+cards, and JSON-LD structured data (a `ProfilePage` with the `Person`, and
+pentest-agent as `SoftwareSourceCode`). `/robots.txt` points to `/sitemap.xml`.
+
+**See the site's Google rankings** (queries, average position, clicks,
+impressions) in [Google Search Console](https://search.google.com/search-console):
+
+1. **Add property → URL prefix**, enter the site's address (`PUBLIC_BASE_URL`).
+2. Choose **HTML tag** and copy only the `content="..."` value.
+3. Set it as `GOOGLE_SITE_VERIFICATION` in Render (**Environment**), let it
+   redeploy, then click **Verify**. The page then carries
+   `<meta name="google-site-verification" content="...">`; when the setting is
+   empty, there is no tag.
+4. Under **Sitemaps**, submit `sitemap.xml`, and use **URL inspection → Request
+   indexing** for the home page.
+5. Rankings appear under **Performance → Search results** after a few days.
+
+Rankings themselves depend on Google: the `keywords` meta tag is ignored, and
+what helps most is relevant page text and links to the site from elsewhere (for
+example from the LinkedIn profile's Contact info and Featured section, GitHub,
+and pentest-agent's PyPI page).
+
 ## Evaluation and drift
 
 All run outputs go to the git-ignored `eval/results/` folder: reports,
 `baseline.json`, and the embedding cache.
 
 **Golden dataset**
-([`eval/golden_dataset.jsonl`](./eval/golden_dataset.jsonl), 46 items): answers,
-refusals, not-in-resume, social, deferrals, follow-ups and adversarial inputs.
+([`eval/golden_dataset.jsonl`](./eval/golden_dataset.jsonl), 76 items): answers,
+refusals, not-in-resume, social, deferrals, follow-ups, adversarial inputs, and
+18 stored notes (4 of them on pentest-agent: what it is, OWASP ASVS 5.0, the
+coding agent in progress, the PyPI package).
 
 ```powershell
 uv run python -m scripts.evaluate_golden --smoke                  # small daily subset
