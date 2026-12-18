@@ -42,6 +42,23 @@ Storage is optional: without it, set `RESUME_PDF_DELIVERY=local`. For Neon
 storage, set `AWS_ENDPOINT_URL_S3`, `S3_REGION=us-east-2`, `S3_BUCKET` and the
 two keys. All settings are listed in `.env.example`.
 
+Optional: `DB_REFRESH_AT_BYTES` (default `400000000`, 0.4 GB) and
+`DB_REFRESH_KEEP_DAYS` (default `30`) control when old logs are pruned to keep
+the database under Neon's free 0.5 GB (see [Admin panel](Admin-Panel)).
+
+## Visitor locations
+
+Start-up imports the DB-IP city data into the database by itself when none is
+loaded or it is over 35 days old (about 85 MB to download, a few minutes, about
+0.1 GB in Postgres). With the shared Neon database it is usually already there.
+To import by hand, for example into a local Docker database:
+
+```powershell
+uv run python -m app.geoip import
+```
+
+Locally every visit shows as "unknown": `127.0.0.1` is not a public address.
+
 ## Checks
 
 ```powershell

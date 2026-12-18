@@ -8,6 +8,11 @@ A visitor is one browser: a random visitor ID in the signed session cookie
 so the total is the number of distinct digests and "today" is the rows for
 today. Known bots and crawlers are not counted. Recording is best effort: a
 database problem never breaks the homepage.
+
+Each day's row also keeps where the visitor was that day: country, state and
+city from the IP address (app.geoip, an offline database). The address itself
+is never stored. The admin panel ranks the top 10 places. Rows from before
+locations were recorded, and addresses the database doesn't know, have no place.
 """
 
 import hashlib
@@ -22,6 +27,7 @@ from typing import Any
 
 import psycopg
 
+from app.geoip import UNKNOWN, Location
 from app.sql_guard import guarded_execute, maintenance_session
 
 logger = logging.getLogger(__name__)
@@ -38,10 +44,39 @@ VISITORS_SINCE = "2026-12-12"
 VISITORS_SINCE_LABEL = "12 Dec 2026"
 
 
+TOP_LOCATIONS = 10
+LOCATION_COLUMNS = ("country_code", "country", "region", "city", "place_status")
+
+
 @dataclass(frozen=True)
 class VisitorCounts:
     total: int
     today: int
+
+
+@dataclass(frozen=True)
+class PlaceCount:
+    """Distinct visitors from one place: ever, and today (IST)."""
+
+    country_code: str | None
+    country: str
+    region: str | None
+    city: str | None
+    total: int
+    today: int
+
+    @property
+    def label(self) -> str:
+        return ", ".join(part for part in (self.city, self.region, self.country) if part)
+
+
+@dataclass(frozen=True)
+class VisitorLocations:
+    top: list[PlaceCount]
+    unknown_total: int  # no place: before locations were recorded, or not found
+    unknown_today: int
+    opted_out_total: int = 0  # Global Privacy Control / Do Not Track: never looked up
+    opted_out_today: int = 0
 
 
 _cache_lock = threading.Lock()
@@ -65,6 +100,12 @@ def ensure_visitors_table(database_url: str) -> None:
             connection,
             "CREATE INDEX IF NOT EXISTS site_visitors_digest_idx ON site_visitors (visitor_digest)",
         )
+        # Where each visitor was that day (no address, only the place).
+        for column in LOCATION_COLUMNS:
+            guarded_execute(
+                connection,
+                f"ALTER TABLE site_visitors ADD COLUMN IF NOT EXISTS {column} TEXT",
+            )
 
 
 def is_bot(user_agent: str) -> bool:
@@ -90,7 +131,9 @@ def visit_to_record(session: dict[str, Any], user_agent: str, today: date) -> st
     return visitor_digest(visitor_id)
 
 
-def record_visit(database_url: str, digest: str, today: date) -> None:
+def record_visit(
+    database_url: str, digest: str, today: date, location: Location = UNKNOWN
+) -> None:
     global _cached
     if not database_url:
         return
@@ -99,10 +142,20 @@ def record_visit(database_url: str, digest: str, today: date) -> None:
             guarded_execute(
                 connection,
                 """
-                INSERT INTO site_visitors (visit_day, visitor_digest) VALUES (%s, %s)
+                INSERT INTO site_visitors
+                    (visit_day, visitor_digest, country_code, country, region, city, place_status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (visit_day, visitor_digest) DO NOTHING
                 """,
-                (today, digest),
+                (
+                    today,
+                    digest,
+                    location.country_code,
+                    location.country,
+                    location.region,
+                    location.city,
+                    location.status,
+                ),
             )
     except psycopg.Error:
         logger.warning("Could not record a site visit.", exc_info=True)
@@ -132,6 +185,60 @@ def visitor_counts(database_url: str, today: date, *, fresh: bool = False) -> Vi
     with _cache_lock:
         _cached = (now, counts)
     return counts
+
+
+def visitor_locations(database_url: str, today: date) -> VisitorLocations:
+    """The top places by distinct visitors (with today's count), and how many
+    visitors have no place. A visitor seen in two places counts in both."""
+    with psycopg.connect(database_url) as connection:
+        rows = guarded_execute(
+            connection,
+            """
+            SELECT country_code, country, region, city,
+                   count(DISTINCT visitor_digest) AS total,
+                   count(DISTINCT visitor_digest) FILTER (WHERE visit_day = %s) AS today
+            FROM site_visitors
+            WHERE country IS NOT NULL
+            GROUP BY country_code, country, region, city
+            ORDER BY total DESC, today DESC, country, region, city
+            LIMIT %s
+            """,
+            (today, TOP_LOCATIONS),
+        ).fetchall()
+        unplaced = guarded_execute(
+            connection,
+            """
+            SELECT count(DISTINCT visitor_digest)
+                       FILTER (WHERE place_status IS DISTINCT FROM 'opted_out'),
+                   count(DISTINCT visitor_digest)
+                       FILTER (WHERE place_status IS DISTINCT FROM 'opted_out' AND visit_day = %s),
+                   count(DISTINCT visitor_digest) FILTER (WHERE place_status = 'opted_out'),
+                   count(DISTINCT visitor_digest)
+                       FILTER (WHERE place_status = 'opted_out' AND visit_day = %s)
+            FROM site_visitors
+            WHERE country IS NULL
+            """,
+            (today, today),
+        ).fetchone()
+    top = [
+        PlaceCount(
+            country_code=row[0],
+            country=str(row[1]),
+            region=row[2],
+            city=row[3],
+            total=int(row[4] or 0),
+            today=int(row[5] or 0),
+        )
+        for row in rows
+    ]
+    counts = [int(value or 0) for value in (unplaced or (0, 0, 0, 0))]
+    return VisitorLocations(
+        top=top,
+        unknown_total=counts[0],
+        unknown_today=counts[1],
+        opted_out_total=counts[2],
+        opted_out_today=counts[3],
+    )
 
 
 def reset_cache() -> None:

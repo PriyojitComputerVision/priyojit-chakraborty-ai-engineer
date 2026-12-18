@@ -28,6 +28,11 @@
 | Fever agent: "couldn't open Priyojit's resume" | Search failed after `TOOL_RETRY_ATTEMPTS` | Check the database (`/api/health`) and server log |
 | Fever agent: "under the weather" | Agent error or dead-lettered question | Server log; `/api/queue` shows `dead_letter.recent` (no question text) |
 | Visitor count stays at 0 or the admin card says "unavailable" | `site_visitors` not created (DB down at startup), or only bots/scripts visited | Restart once the DB is up; open the site in a normal browser (bots are not counted) |
+| **Top 10 visitor locations** is empty, or every visitor is "unknown" | The DB-IP data isn't imported yet (the first import runs in the background after start-up and takes a few minutes), the download failed, or visitors came from local/private addresses (local runs are always unknown) | Look for the import lines in the log, or run `uv run python -m app.geoip import`; on Render check `FORWARDED_ALLOW_IPS=*` so the real visitor address is seen |
+| Many visitors listed as "opted out" | Their browsers send Global Privacy Control or Do Not Track (Brave, some Firefox and DuckDuckGo setups) | Expected: no lookup is done for them, by design |
+| Admin shows "🧹 Database refreshed on …" | The database reached `DB_REFRESH_AT_BYTES` (0.4 GB), so logs older than `DB_REFRESH_KEEP_DAYS` were pruned | Nothing to do. If it repeats often, lower `DB_REFRESH_KEEP_DAYS` or the log limits (`CHAT_LOG_MAX_CONVERSATIONS`, `FEEDBACK_MAX_ROWS`) |
+| Database size stays near the limit after a refresh | Most of the space is data that is never pruned (resume index, IP location data ≈ 0.1 GB, visit counts) | Check sizes in Neon → Tables; the refresh only prunes logs |
+| **Download all reports (Excel)** answers 503 | The database was unreachable | Try again once `/api/health` shows the database up |
 | LangSmith shows no traces | `LANGSMITH_API_KEY` missing or wrong on Render, or `LANGSMITH_PROJECT` set beside `LANGSMITH_AGENT_ID`/`LANGSMITH_AGENT_ENVIRONMENT` (LangSmith then traces nothing: `EnvAddressError … neither outranks the other` in the log; the app now drops the project) | Check `/api/health`: `tracing_client` should be `on`, `tracing_destination` `agent resume / production` and `tracing_upload_errors` 0; tracing` should be `on` and `tracing_project` `resume-production`. `off` means the startup check failed (the log says why, e.g. HTTP 401: wrong key); `not configured` means no key |
 | Admin tracing card says "LangSmith answered HTTP 410", or tracing went `off` with HTTP 410 in the log | LangSmith retired (or is briefly switching off, a "brownout") an API endpoint the app calls | The app uses the v2 endpoints (`/api/v2/sessions`, `/api/v2/runs/query`). If a 410 still appears, LangSmith → Settings → Deprecated API Usage lists the endpoint and key still calling old ones; restart the service to turn tracing back on |
 | Thumbs up/down says "This answer can no longer be rated" | The answer is older than 6 hours, the server restarted, or the cookie changed (new session) | Ask again and rate the new answer |
@@ -54,9 +59,31 @@
 | PR "Merge" button disabled | A required check failed, is pending, or the branch is out of date | Fix the check, or click **Update branch** |
 | Which version is live? | — | `curl https://<your-app>.onrender.com/api/health` → `commit` is the deployed sha |
 
+## Visitor locations
+
+Places come from DB-IP's free "IP to City Lite" data (CC BY 4.0), kept in Neon
+rather than in a file, so the Docker image needs nothing extra:
+
+- `geo_places`: one row per place (country code, country, state, city); id 0 is
+  "unknown".
+- `geo_ip_blocks`: the 7 million address ranges, packed 512 to a row (start
+  addresses as `bytea`, place ids as `INTEGER[]`), about 0.1 GB. A lookup reads one
+  row and does a binary search inside it.
+- `geo_import`: the month loaded and when.
+
+At start-up the app imports the data if none is loaded or it is more than 35
+days old: it downloads this month's file (or last month's), loads it in one
+transaction, and deletes the download. Old data stays in use until the new import
+commits. To import by hand:
+
+```powershell
+uv run python -m app.geoip import
+```
+
 ## Useful commands
 
 ```powershell
+uv run python -m app.geoip import
 uv run python -m scripts.list_contacts
 uv run python -m scripts.check_drift --json
 uv run python -m scripts.evaluate_golden --smoke

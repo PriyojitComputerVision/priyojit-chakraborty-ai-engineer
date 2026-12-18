@@ -34,6 +34,16 @@ services:
       # --- Database (Neon) ------------------------------------------------
       - key: DATABASE_URL
         sync: false
+      # Size refresh (app.db_refresh): Neon's free plan stops at 0.5 GB, so at
+      # 0.4 GB log rows (audit, chats, answer cache, feedback, call usage) older
+      # than the kept days are deleted and compacted; the admin panel notes it.
+      # Visitor/link counts, contacts and the IP location data are never pruned.
+      - key: DB_REFRESH_AT_BYTES
+        value: "400000000" # 0.4 GB
+      - key: DB_REFRESH_KEEP_DAYS
+        value: "30"
+      # Visitor locations (app.geoip) need no setting: the DB-IP city data is
+      # imported into Neon (~0.1 GB) on startup when missing or a month old.
 
       # --- OpenRouter -------------------------------------------------------
       # Key pool: every chat and embedding request goes to the key with the

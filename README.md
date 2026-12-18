@@ -371,7 +371,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>LLM + embeddings · 3-key pool<br/>50/day and 20/min per key<br/>(requests wait for a free slot)"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback · geo_ip_blocks<br/>db_refreshes")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -549,6 +549,19 @@ since 12 Dec 2026: `/api/visitors` gives it to the page (cached for a minute),
 where it is shown in a band under the hero with Tilly and her clicker (counting
 up once), in the footer on every screen size, and in the family dialog. The
 admin panel shows the total and today's figure.
+
+**Visitor locations (admin only).** Each visit row also holds a place (city,
+state, country), looked up from the IP address in DB-IP's free "IP to City Lite"
+data (CC BY 4.0), which the app imports into Neon (`geo_places`, `geo_ip_blocks`;
+refreshed monthly, `python -m app.geoip import` by hand). The IP address is never
+stored. Global Privacy Control or Do Not Track means no lookup ("opted out").
+The admin panel lists the top 10 places, today and all time.
+
+**Database refresh.** When Neon reaches `DB_REFRESH_AT_BYTES` (0.4 GB, under the
+free 0.5 GB), logs older than `DB_REFRESH_KEEP_DAYS` (30) are pruned (audit,
+chats, semantic cache, feedback, daily usage) and the admin panel notes it.
+Counts, places, contacts and the index are kept. **Download all reports (Excel)**
+on the admin panel (`/admin/reports.xlsx`) exports every report in one workbook.
 
 **Resume downloads and profile link clicks (admin only).** Table `link_clicks`
 (day, link, place label, time; no IP address, visitor ID, email or phone

@@ -269,6 +269,31 @@
       set("clicks-split", `Website ${number(clicks.website)} · Chatbot ${number(clicks.chatbot)}`);
       rowsInto("clicks-links", clicks.links.map((item) => [item.label, `Website ${number(item.website)} · Chatbot ${number(item.chatbot)}`]));
     }
+    // Top 10 visitor locations (city, state, country), today's and all-time counts.
+    const locations = payload.locations;
+    if (locations && locations.status === "ok") {
+      set("locations-today-head", `Today (${locations.date})`);
+      const table = body.querySelector('[data-stat="locations-rows"]');
+      if (table) {
+        const cells = (values, span) => {
+          const row = document.createElement("tr");
+          values.forEach((text) => {
+            const cell = document.createElement("td");
+            if (span) cell.colSpan = span;
+            cell.textContent = text;
+            row.append(cell);
+          });
+          return row;
+        };
+        const rows = locations.top.map((place, index) =>
+          cells([String(index + 1), place.label, number(place.today), number(place.total)]));
+        table.replaceChildren(...(rows.length ? rows : [cells(["No locations recorded yet."], 4)]));
+      }
+      set("locations-unknown",
+        `Opted out (Global Privacy Control or Do Not Track): ${number(locations.opted_out_today)} today · `
+        + `${number(locations.opted_out_total)} all time. Unknown place: ${number(locations.unknown_today)} today · `
+        + `${number(locations.unknown_total)} all time (visits before locations were recorded, or not found).`);
+    }
   };
 
   const refresh = async () => {

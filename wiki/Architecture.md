@@ -61,7 +61,7 @@ flowchart TD
     %% ---------- External services ----------
     subgraph EXT["Managed services"]
         OR["OpenRouter<br/>LLM + embeddings · 3-key pool<br/>50/day and 20/min per key<br/>(requests wait for a free slot)"]
-        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback")]
+        PG[("Neon Postgres<br/>chunks + vectors · semantic cache<br/>per-key daily usage · contacts · chats<br/>certificates · audit<br/>site_visitors · link_clicks<br/>answer_feedback · geo_ip_blocks<br/>db_refreshes")]
         S3[("Neon storage (S3 API)<br/>resume PDF + SHA-256")]
     end
 
@@ -107,6 +107,9 @@ flowchart TD
 | `app/storage.py` | Presigned URLs, local fallback, PDF restore after restarts |
 | `app/admin.py` | Admin panel: today's LLM calls (traffic light), visitors, resume downloads and profile link clicks (website vs chatbot), answer feedback, LangSmith tracing (status + newest traces, via `app/langsmith_view.py`), and `GET /admin/live` for the auto-refresh |
 | `app/visitors.py` | Tilly the visitor counter: `site_visitors` table, one hashed visitor ID per IST day, bots skipped; the total is public (band under the hero, footer, family dialog) |
+| `app/geoip.py` | Visitor places: imports DB-IP "IP to City Lite" (CC BY 4.0) into `geo_places` / `geo_ip_blocks` (512 ranges per row, binary search inside), refreshes it monthly, looks up a visitor's city, honours GPC / DNT; `python -m app.geoip import` |
+| `app/db_refresh.py` | Watches the database size; at `DB_REFRESH_AT_BYTES` (0.4 GB) prunes logs older than `DB_REFRESH_KEEP_DAYS`, runs `VACUUM FULL`, records it in `db_refreshes` for the admin note |
+| `app/reports_export.py` | The admin's one-file Excel report (`/admin/reports.xlsx`, openpyxl), with formula-injection escaping |
 | `app/link_clicks.py` | Resume PDF downloads (any URL, by `?from=` tag or referring site) and LinkedIn/GitHub/email/phone clicks (`POST /api/clicks`) in `link_clicks`, split into website and chatbot; admin only |
 | `app/feedback.py` | Thumbs up/down: answer ids issued per answer (6 h, same session only), the required reason for a thumbs down, and the `answer_feedback` table (question as typed and redacted, even when blocked; newest 1000 kept) |
 | `app/admin_markdown.py` | Safe Markdown for answers on the admin panel (escape first, then a fixed subset) |
@@ -124,7 +127,7 @@ flowchart TD
 
 | Store | Holds | Survives restarts |
 | --- | --- | --- |
-| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count (`site_visitors`), resume downloads and link clicks (`link_clicks`), answer feedback (`answer_feedback`), chat history (latest 60 conversations), contacts, certificates, audit events | Yes |
+| Neon Postgres | Resume chunks + vectors, semantic cache, per-key daily usage (`openrouter_key_usage`), visitor count and place (`site_visitors`), IP location data (`geo_places`, `geo_ip_blocks`, `geo_import`), database refreshes (`db_refreshes`), resume downloads and link clicks (`link_clicks`), answer feedback (`answer_feedback`), chat history (latest 60 conversations), contacts, certificates, audit events | Yes |
 | Neon storage | The current resume PDF (with its SHA-256) | Yes |
 | Process memory | Conversations (LRU, max 200), TTL caches, chat queue | No |
 | Container disk | The resume PDF, downloaded from storage on start (not in git or the image) | No |
