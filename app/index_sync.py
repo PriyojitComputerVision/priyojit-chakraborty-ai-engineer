@@ -69,11 +69,11 @@ def _fingerprint(settings: Settings) -> tuple[str, int, int, str]:
 
 def read_index_status(settings: Settings) -> IndexStatus:
     with psycopg.connect(settings.database_url) as connection:
-        exists = guarded_execute(connection, 
+        exists = guarded_execute(connection,
             "SELECT to_regclass('resume_chunks') IS NOT NULL"
         ).fetchone()
         rows = (
-            guarded_execute(connection, 
+            guarded_execute(connection,
                 """
                 SELECT metadata->>'document_sha256', metadata->>'chunking', count(*)
                 FROM resume_chunks GROUP BY 1, 2

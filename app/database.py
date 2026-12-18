@@ -17,7 +17,7 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
         guarded_execute(connection, "CREATE EXTENSION IF NOT EXISTS vector")
         connection.commit()
         register_vector(connection)
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE TABLE IF NOT EXISTS resume_chunks (
                 id BIGSERIAL PRIMARY KEY,
@@ -29,7 +29,7 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
             )
             """
         )
-        resume_dimension = guarded_execute(connection, 
+        resume_dimension = guarded_execute(connection,
             """
             SELECT atttypmod
             FROM pg_attribute
@@ -40,16 +40,16 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
         ).fetchone()
         if resume_dimension and resume_dimension[0] != -1:
             guarded_execute(connection, "DROP INDEX IF EXISTS resume_chunks_embedding_hnsw")
-            guarded_execute(connection, 
+            guarded_execute(connection,
                 """
                 ALTER TABLE resume_chunks
                 ALTER COLUMN embedding TYPE vector USING embedding::vector
                 """
             )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             "DROP INDEX IF EXISTS resume_chunks_embedding_halfvec_hnsw"
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE INDEX IF NOT EXISTS
                 resume_chunks_embedding_halfvec_2048_hnsw
@@ -57,13 +57,13 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
                 ((embedding::halfvec(2048)) halfvec_cosine_ops)
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE INDEX IF NOT EXISTS resume_chunks_search_gin
             ON resume_chunks USING gin (search_vector)
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE TABLE IF NOT EXISTS semantic_cache (
                 id BIGSERIAL PRIMARY KEY,
@@ -78,19 +78,19 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
             )
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             ALTER TABLE semantic_cache
             ADD COLUMN IF NOT EXISTS sources JSONB NOT NULL DEFAULT '[]'::jsonb
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE INDEX IF NOT EXISTS semantic_cache_expires_at_idx
             ON semantic_cache (expires_at)
             """
         )
-        cache_dimension = guarded_execute(connection, 
+        cache_dimension = guarded_execute(connection,
             """
             SELECT atttypmod
             FROM pg_attribute
@@ -101,16 +101,16 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
         ).fetchone()
         if cache_dimension and cache_dimension[0] != -1:
             guarded_execute(connection, "DROP INDEX IF EXISTS semantic_cache_embedding_hnsw")
-            guarded_execute(connection, 
+            guarded_execute(connection,
                 """
                 ALTER TABLE semantic_cache
                 ALTER COLUMN embedding TYPE vector USING embedding::vector
                 """
             )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             "DROP INDEX IF EXISTS semantic_cache_embedding_halfvec_hnsw"
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE INDEX IF NOT EXISTS
                 semantic_cache_embedding_halfvec_2048_hnsw
@@ -118,7 +118,7 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
                 ((embedding::halfvec(2048)) halfvec_cosine_ops)
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE TABLE IF NOT EXISTS daily_call_usage (
                 usage_date DATE PRIMARY KEY DEFAULT CURRENT_DATE,
@@ -126,7 +126,7 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
             )
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE TABLE IF NOT EXISTS audit_events (
                 id BIGSERIAL PRIMARY KEY,
@@ -139,7 +139,7 @@ def initialize_database(database_url: str, embedding_dimension: int = 2048) -> N
             )
             """
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             CREATE INDEX IF NOT EXISTS audit_events_occurred_at_idx
             ON audit_events (occurred_at DESC)
@@ -187,14 +187,14 @@ def write_audit_event(
     retention_days: int,
 ) -> None:
     with psycopg.connect(database_url) as connection:
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             INSERT INTO audit_events (actor, session_digest, action, outcome, details)
             VALUES (%s, %s, %s, %s, %s)
             """,
             (actor, session_digest, action, outcome, Jsonb(details)),
         )
-        guarded_execute(connection, 
+        guarded_execute(connection,
             """
             DELETE FROM audit_events
             WHERE occurred_at < now() - (%s * interval '1 day')

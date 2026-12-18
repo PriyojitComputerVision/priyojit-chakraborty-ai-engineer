@@ -184,3 +184,27 @@ def test_the_manager_sits_between_priyojit_and_the_rest_of_the_family() -> None:
     assert 'kind === "manager"' in SCRIPT and '"manager-tie"' in SCRIPT
     # Each on a row of their own, the rest below them.
     assert ".family-member.family-head, .family-member.family-manager { grid-column: 1 / -1;" in STYLES
+
+
+def test_pre_sign_in_admin_routes_declare_their_access_rule() -> None:
+    """/admin/session and /admin/logout can't require a sign-in (they run before it,
+    or only clear this browser's session), so their access rules are declared as
+    route dependencies: same-origin for the popup token, CSRF for sign-out."""
+    from app.admin import require_session_csrf, require_sign_in_popup
+
+    routes = {route.path: route for route in admin_module.router.routes}
+    session_deps = [dep.dependency for dep in routes["/admin/session"].dependencies]
+    logout_deps = [dep.dependency for dep in routes["/admin/logout"].dependencies]
+    assert require_sign_in_popup in session_deps
+    assert require_session_csrf in logout_deps
+
+
+def test_session_token_rules_keep_their_order(admin_client: TestClient) -> None:
+    assert admin_client.get("/admin/session").status_code == 403  # not same-origin
+    main_module.app.dependency_overrides[admin_module._settings] = lambda: Settings()
+    assert admin_client.get("/admin/session", headers=POPUP).status_code == 404  # admin not configured
+    assert admin_client.get("/admin/session").status_code == 404  # 404 still comes first
+
+
+def test_logout_without_the_csrf_token_is_refused(admin_client: TestClient) -> None:
+    assert admin_client.post("/admin/logout", data={"csrf": "forged"}).status_code == 403

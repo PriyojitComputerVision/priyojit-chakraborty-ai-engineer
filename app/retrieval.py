@@ -114,7 +114,7 @@ class HybridRetriever:
                 """,
                 (vector, vector, limit),
             ).fetchall()
-            keyword_rows = guarded_execute(connection, 
+            keyword_rows = guarded_execute(connection,
                 """
                 SELECT id, content, metadata,
                     ts_rank_cd(search_vector, websearch_to_tsquery('english', %s)) AS keyword_score
@@ -156,7 +156,7 @@ class SemanticAnswerCache:
     ) -> tuple[str, list[dict[str, Any]]] | None:
         vector = Vector(query_vector)
         with connect(self.settings.database_url) as connection:
-            result = guarded_execute(connection, 
+            result = guarded_execute(connection,
                 """
                 SELECT answer, sources,
                     1 - (embedding::halfvec(2048) <=> %s::halfvec(2048))
@@ -189,7 +189,7 @@ class SemanticAnswerCache:
         vector = Vector(query_vector)
         with connect(self.settings.database_url) as connection:
             guarded_execute(connection, "DELETE FROM semantic_cache WHERE expires_at <= now()")
-            guarded_execute(connection, 
+            guarded_execute(connection,
                 """
                 INSERT INTO semantic_cache
                     (scope, question_key, question, answer, sources, embedding, expires_at)

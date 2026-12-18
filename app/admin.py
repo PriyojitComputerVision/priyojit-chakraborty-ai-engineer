@@ -1185,19 +1185,31 @@ def _wants_json(request: Request) -> bool:
     return "application/json" in request.headers.get("accept", "")
 
 
-@router.get("/admin/session", include_in_schema=False)
+def require_sign_in_popup(request: Request, settings: SettingsDep) -> None:
+    """Access rule for /admin/session, which runs before sign-in (so it can't
+    require one): the admin must be configured (else 404), and only this site's
+    own pages may call it (else 403). Browsers always send Sec-Fetch-Site, so
+    another origin, or the address typed in or bookmarked, never gets the token."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if request.headers.get("sec-fetch-site") != "same-origin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+
+def require_session_csrf(request: Request, csrf: Annotated[str, Form(max_length=64)]) -> None:
+    """Access rule for /admin/logout: the form's CSRF token must match this
+    browser's session, so no other site can sign the admin out."""
+    _check_csrf(request, csrf)
+
+
+@router.get("/admin/session", include_in_schema=False, dependencies=[Depends(require_sign_in_popup)])
 def admin_session(request: Request, settings: SettingsDep) -> JSONResponse:
     """Form token for the homepage sign-in popup (same-origin fetch only).
 
     Public on purpose: it runs before sign-in and hands out only the sign-in
     form's CSRF token and whether this browser is signed in, no admin data.
+    The access rule is the route's dependency, require_sign_in_popup.
     """
-    if not _admin_enabled(settings):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    # Browsers always send Sec-Fetch-Site; only this site's own pages may read
-    # the token, never another origin or a typed-in/bookmarked URL.
-    if request.headers.get("sec-fetch-site") != "same-origin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     principal = admin_principal(request)
     # Double-submit token in its own cookie. The session cookie can't hold it:
     # Starlette rewrites the whole session cookie on every response, so a slower
@@ -1281,11 +1293,11 @@ def admin_login(
     return response
 
 
-@router.post("/admin/logout", include_in_schema=False)
-def admin_logout(request: Request, csrf: Annotated[str, Form(max_length=64)]) -> RedirectResponse:
-    # No admin check on purpose: it only clears this browser's own session
-    # (CSRF-checked), so a signed-out visitor gets nothing from it.
-    _check_csrf(request, csrf)
+@router.post("/admin/logout", include_in_schema=False, dependencies=[Depends(require_session_csrf)])
+def admin_logout(request: Request) -> RedirectResponse:
+    # No admin check on purpose: it only clears this browser's own session, so a
+    # signed-out visitor gets nothing from it. The CSRF check is the route's
+    # dependency, require_session_csrf.
     for key in ("admin_subject", "admin_login_at", "admin_csrf", "admin_welcome"):
         request.session.pop(key, None)
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)

@@ -573,7 +573,7 @@ def test_resume_viewer_page_and_pdfjs_assets(monkeypatch: pytest.MonkeyPatch) ->
     assert client.get("/resume/viewer?page=99").status_code == 404
     assert client.get("/resume/viewer?page=0").status_code == 422
     for name in ("pdf.min.mjs", "pdf.worker.min.mjs"):
-        asset = client.get(f"/static/pdfjs/{name}", headers={"sec-fetch-dest": "script"})
+        asset = client.get(f"/static/vendor/pdfjs/{name}", headers={"sec-fetch-dest": "script"})
         assert asset.status_code == 200
         assert "javascript" in asset.headers["content-type"]
 
@@ -629,3 +629,15 @@ def test_voice_never_says_a_link_and_keeps_pauses() -> None:
     assert "speak(spokenText(content), speechButton)" in script
     assert "function spokenText(content)" in script
     assert ".replace(SPEECH_PHONE," in script and ".replace(SPEECH_EMAIL," in script
+
+
+def test_pdfjs_is_kept_with_third_party_code() -> None:
+    """pdf.js is bundled unmodified under static/vendor/ (third-party code, outside
+    the project's own source); its version and license stay beside it."""
+    root = Path(__file__).resolve().parents[1]
+    vendor = root / "static" / "vendor" / "pdfjs"
+    for name in ("pdf.min.mjs", "pdf.worker.min.mjs", "LICENSE.txt", "VERSION.txt"):
+        assert (vendor / name).is_file(), name
+    assert not (root / "static" / "pdfjs").exists()
+    viewer = (root / "static" / "viewer.js").read_text(encoding="utf-8")
+    assert '"./vendor/pdfjs/pdf.min.mjs"' in viewer and '"./vendor/pdfjs/pdf.worker.min.mjs"' in viewer

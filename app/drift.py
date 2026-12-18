@@ -186,7 +186,7 @@ def classify_distribution_shift(
 def check_index_freshness(settings: Settings) -> DriftCheck:
     pdf_hash = hashlib.sha256(settings.resume_pdf_path.read_bytes()).hexdigest()
     with psycopg.connect(settings.database_url) as connection:
-        rows = guarded_execute(connection, 
+        rows = guarded_execute(connection,
             """
             SELECT metadata->>'document_sha256', count(*)
             FROM resume_chunks GROUP BY 1
@@ -229,7 +229,7 @@ def check_embedding_drift(
 ) -> DriftCheck:
     with psycopg.connect(settings.database_url) as connection:
         register_vector(connection)
-        rows = guarded_execute(connection, 
+        rows = guarded_execute(connection,
             "SELECT content, embedding FROM resume_chunks ORDER BY id"
         ).fetchall()
     if not rows:
@@ -259,7 +259,7 @@ def check_embedding_drift(
 
 def production_similarity_scores(settings: Settings, days: int = 7) -> list[float]:
     with psycopg.connect(settings.database_url) as connection:
-        rows = guarded_execute(connection, 
+        rows = guarded_execute(connection,
             """
             SELECT (details->>'max_similarity')::float
             FROM audit_events
@@ -274,7 +274,7 @@ def production_similarity_scores(settings: Settings, days: int = 7) -> list[floa
 
 def production_outcome_rates(settings: Settings, days: int = 7) -> dict[str, float]:
     with psycopg.connect(settings.database_url) as connection:
-        rows = guarded_execute(connection, 
+        rows = guarded_execute(connection,
             """
             SELECT outcome,
                    count(*),

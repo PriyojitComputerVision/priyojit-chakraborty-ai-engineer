@@ -46,3 +46,8 @@ pythonpath = ["."]
 testpaths = ["tests"]
 # Any warning fails the run, so deprecations are fixed when they appear.
 filterwarnings = ["error"]
+
+[tool.ruff.lint]
+# Ruff's defaults (pyflakes and the core pycodestyle errors) plus the pycodestyle
+# warnings: trailing whitespace, blank lines with spaces, a missing final newline.
+extend-select = ["W"]
