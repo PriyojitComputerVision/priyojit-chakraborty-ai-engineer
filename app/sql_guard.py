@@ -42,6 +42,12 @@ APP_TABLES = frozenset(
         "site_visitors",
         "link_clicks",
         "answer_feedback",
+        # IP-to-place data (app.geoip): written only by its monthly import.
+        "geo_places",
+        "geo_ip_blocks",
+        "geo_import",
+        # Size refreshes (app.db_refresh): written only by maintenance.
+        "db_refreshes",
     }
 )
 REQUEST_WRITABLE = frozenset(
@@ -98,6 +104,18 @@ MAINTENANCE_COMMANDS: dict[str, str] = {
     "create extension if not exists vector": "create_extension",
     _DIMENSION_LOOKUP.format(table="resume_chunks"): "select",
     _DIMENSION_LOOKUP.format(table="semantic_cache"): "select",
+    # Size refresh (app.db_refresh): compact only the log tables it prunes.
+    **{
+        f"vacuum full {table}": "vacuum"
+        for table in (
+            "audit_events",
+            "chat_transcripts",
+            "semantic_cache",
+            "answer_feedback",
+            "openrouter_key_usage",
+            "daily_call_usage",
+        )
+    },
 }
 
 

@@ -11,7 +11,7 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html import escape
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -95,6 +95,8 @@ from app.crawl_protection import NO_INDEX, is_direct_asset_view, robots_tag
 from app.crawl_protection import robots_txt as build_robots_txt
 from app.crawl_protection import should_block as should_block_crawler
 from app.crawl_protection import sitemap_xml as build_sitemap_xml
+from app.db_refresh import ensure_refresh_table
+from app.db_refresh import start_size_watch as start_db_size_watch
 from app.embeddings import (
     EmbeddingConfigurationError,
     EmbeddingResponseError,
@@ -117,6 +119,9 @@ from app.feedback import (
     record_feedback,
 )
 from app.feedback import MAX_COMMENT as MAX_FEEDBACK_COMMENT
+from app.geoip import OPTED_OUT, locate
+from app.geoip import opted_out as location_opted_out
+from app.geoip import refresh as refresh_ip_locations
 from app.guardrails import (
     MAX_QUOTE,
     NO_LETTERS_MESSAGE,
@@ -429,11 +434,20 @@ def _startup_maintenance(settings: Settings) -> None:
         ensure_visitors_table(settings.database_url)
         ensure_link_clicks_table(settings.database_url)
         ensure_feedback_table(settings.database_url)
+        ensure_refresh_table(settings.database_url)
         # Queue certificates found in the PDF for admin review (never auto-published).
         sync_extracted_certificates(settings)
     except psycopg.Error:
         logger.exception("Could not create the contact/certificates/chat tables.")
     sync_resume_index(settings)
+    # Prune old log rows once the database reaches its size limit (checked now,
+    # then every few hours), then load this month's IP-to-place data if it is
+    # missing or over a month old (about a minute, once a month).
+    start_db_size_watch(settings)
+    try:
+        refresh_ip_locations(settings.database_url)
+    except (OSError, RuntimeError, ValueError, psycopg.Error):
+        logger.exception("Could not import the IP location data; locations stay unknown or old.")
 
 
 def start_index_sync() -> None:
@@ -1266,6 +1280,13 @@ def legacy_security_txt() -> RedirectResponse:
     )
 
 
+def _record_visit_with_place(
+    settings: Settings, digest: str, today: date, address: str | None, withheld: bool = False
+) -> None:
+    place = OPTED_OUT if withheld else locate(address, settings.database_url)
+    record_visit(settings.database_url, digest, today, place)
+
+
 @app.get("/api/session", response_model=SessionStatus)
 def session_status(
     request: Request, background_tasks: BackgroundTasks = None  # type: ignore[assignment]
@@ -1277,7 +1298,14 @@ def session_status(
     today = ist_today()
     digest = visit_to_record(request.session, request.headers.get("user-agent", ""), today)
     if digest and background_tasks is not None:  # None when called by session_end
-        background_tasks.add_task(record_visit, settings.database_url, digest, today)
+        # The place (country, state, city) is looked up offline and only it is
+        # stored; the address goes no further than this task (app.geoip). With
+        # Global Privacy Control or Do Not Track on, there is no lookup at all.
+        withheld = location_opted_out(request.headers)
+        address = None if withheld or not request.client else request.client.host
+        background_tasks.add_task(
+            _record_visit_with_place, settings, digest, today, address, withheld
+        )
     daily = daily_usage(settings)
     if daily.available:
         session_id, used = _session_usage(request.session)

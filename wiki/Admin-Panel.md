@@ -121,6 +121,36 @@ The first card on the dashboard, refreshed every 15 seconds from `/admin/stats`
   click to `POST /api/clicks`; each link counts once per browser, place and IST
   day. Stored in `link_clicks` with no IP address, visitor ID, email or phone
   number.
+- **📍 Top 10 visitor locations:** a full-width table of the 10 places (city,
+  state, country) with the most visitors, with columns **Today (date)** and
+  **All time**, plus a line with the visitors who opted out and those whose place
+  is unknown. The place is looked up from the visitor's IP address in the DB-IP
+  city data kept in Neon (`geo_places`, `geo_ip_blocks`; see
+  [Operations](Operations-and-Troubleshooting#visitor-locations)) and stored with
+  that day's row in `site_visitors`; the IP address itself is never stored or
+  logged. A browser sending Global Privacy Control (`Sec-GPC: 1`) or Do Not Track
+  (`DNT: 1`) gets no lookup and is counted as **opted out**. Local and private
+  addresses count as unknown. The table carries the CC BY 4.0 credit
+  "IP Geolocation by DB-IP". The live view (`/admin/live`) builds the rows with
+  `textContent`, never `innerHTML`.
+- **Database size and refresh note:** the database's current size against the
+  refresh limit (`DB_REFRESH_AT_BYTES`, 0.4 GB). When the size reaches it, a
+  background check (at start-up and every 6 hours) deletes rows older than
+  `DB_REFRESH_KEEP_DAYS` (30) from audit events, chat history, the semantic cache,
+  answer feedback and the daily usage tables, runs `VACUUM FULL` on the tables
+  that lost rows, and records it in `db_refreshes`. The panel then shows
+  "🧹 Database refreshed on … IST: it had reached X and is now Y. Removed N rows
+  older than D days", and what was kept. Visit counts, places, link clicks,
+  contacts, certificates and the resume index are never pruned.
+- **⬇ Download all reports (Excel):** `GET /admin/reports.xlsx` (needs
+  `admin:view_dashboard`; `Cache-Control: no-store`) returns one workbook,
+  `resume-site-reports-YYYY-MM-DD.xlsx`, with sheets: Summary, Visitors by day,
+  Visitor locations, Locations by day, Links by day, Links by source, LLM calls by
+  day, OpenRouter keys by day, Answer feedback (rating, outcome, comment and the
+  **redacted** question only; no session hash or question as typed) and Database
+  refreshes. Times are in IST. Any text starting with `=`, `+`, `-`, `@`, a tab or
+  a carriage return is stored as plain text with a leading `'`, so a visitor's
+  comment can never run as a spreadsheet formula.
 
 ## Messages
 

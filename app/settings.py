@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     model_retry_attempts: int = Field(default=2, ge=1, le=4)
     tool_retry_attempts: int = Field(default=2, ge=1, le=4)
     audit_retention_days: int = Field(default=180, gt=0)
+    # Database size refresh (app.db_refresh): at this size (0.4 GB; Neon's free
+    # plan stops at 0.5 GB) log rows older than the kept days are deleted.
+    db_refresh_at_bytes: int = Field(default=400_000_000, gt=0)
+    db_refresh_keep_days: int = Field(default=30, gt=0)
     embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dimension: int = Field(default=2048, ge=2048, le=2048)
     embedding_max_retries: int = Field(default=2, ge=0, le=5)

@@ -40,7 +40,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -58,13 +58,18 @@ from app.certificates import (
 )
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
+from app.db_refresh import KEPT as KEPT_ON_REFRESH
+from app.db_refresh import database_size, gigabytes, last_refresh
 from app.feedback import list_feedback
+from app.geoip import ATTRIBUTION as GEOIP_ATTRIBUTION
+from app.geoip import ATTRIBUTION_URL as GEOIP_ATTRIBUTION_URL
 from app.langsmith_view import tracing_overview
 from app.link_clicks import RESUME, TARGETS, link_counts
+from app.reports_export import build_workbook as build_reports_workbook
 from app.settings import Settings
 from app.storage import storage_is_source_of_truth, upload_resume_pdf
 from app.usage import IST, daily_usage, ist_today
-from app.visitors import VISITORS_SINCE_LABEL, visitor_counts
+from app.visitors import VISITORS_SINCE_LABEL, visitor_counts, visitor_locations
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -635,6 +640,41 @@ def call_level(used: int, limit: int, available: bool = True) -> str:
     return "green"
 
 
+def _locations_payload(settings: Settings) -> dict[str, Any]:
+    """Top 10 visitor places (city, state, country), with today's (IST) count."""
+    today = ist_today()
+    base: dict[str, Any] = {"date": f"{today.day} {today:%b %Y}", "source": GEOIP_ATTRIBUTION}
+    try:
+        found = visitor_locations(settings.database_url, today)
+    except psycopg.Error:
+        return {
+            **base,
+            "status": "error",
+            "top": [],
+            "unknown_total": None,
+            "unknown_today": None,
+            "opted_out_total": None,
+            "opted_out_today": None,
+        }
+    return {
+        **base,
+        "status": "ok",
+        "top": [
+            {
+                "label": place.label,
+                "country_code": place.country_code,
+                "total": place.total,
+                "today": place.today,
+            }
+            for place in found.top
+        ],
+        "unknown_total": found.unknown_total,
+        "unknown_today": found.unknown_today,
+        "opted_out_total": found.opted_out_total,
+        "opted_out_today": found.opted_out_today,
+    }
+
+
 def stats_payload(settings: Settings, principal: Principal) -> dict[str, Any]:
     """Today's OpenRouter calls and the visitor counts, for the dashboard card.
 
@@ -658,6 +698,7 @@ def stats_payload(settings: Settings, principal: Principal) -> dict[str, Any]:
         visitors: dict[str, Any] = {"status": "ok", "total": counts.total, "today": counts.today}
     except psycopg.Error:
         visitors = {"status": "error", "total": None, "today": None}
+    locations = _locations_payload(settings)
     try:
         links = link_counts(settings.database_url, ist_today())
         pdf = links[RESUME]
@@ -694,6 +735,7 @@ def stats_payload(settings: Settings, principal: Principal) -> dict[str, Any]:
     return {
         "calls": calls,
         "visitors": {**visitors, "since": VISITORS_SINCE_LABEL},
+        "locations": locations,
         "downloads": downloads,
         "clicks": clicks,
     }
@@ -713,6 +755,51 @@ def _downloads_html(downloads: dict[str, Any]) -> str:
         f"<span class='split' data-stat='downloads-split'>Website {downloads['website']:,} · "
         f"Chatbot {downloads['chatbot']:,}</span>"
         f"<ul class='sources' data-stat='downloads-sources' aria-label='Where downloads came from'>{rows}</ul>"
+    )
+
+
+def _location_rows_html(locations: dict[str, Any]) -> str:
+    rows = "".join(
+        f"<tr><td>{rank}</td><td>{escape(place['label'])}</td>"
+        f"<td>{place['today']:,}</td><td>{place['total']:,}</td></tr>"
+        for rank, place in enumerate(locations["top"], start=1)
+    )
+    return rows or "<tr><td colspan='4'>No locations recorded yet.</td></tr>"
+
+
+def _unplaced_text(locations: dict[str, Any]) -> str:
+    return (
+        f"Opted out (Global Privacy Control or Do Not Track): {locations['opted_out_today']:,} "
+        f"today · {locations['opted_out_total']:,} all time. Unknown place: "
+        f"{locations['unknown_today']:,} today · {locations['unknown_total']:,} all time "
+        "(visits before locations were recorded, or not found)."
+    )
+
+
+def _locations_html(locations: dict[str, Any]) -> str:
+    """Top 10 visitor places with today's and all-time counts."""
+    if locations["status"] != "ok":
+        body = "<span class='error' data-stat='locations-rows'>Visitor locations unavailable (database error).</span>"
+    else:
+        body = (
+            "<div class='table-scroll'><table class='locations'>"
+            "<thead><tr><th scope='col'>#</th><th scope='col'>Place</th>"
+            f"<th scope='col' data-stat='locations-today-head'>Today ({escape(locations['date'])})</th>"
+            "<th scope='col'>All time</th></tr></thead>"
+            f"<tbody data-stat='locations-rows'>{_location_rows_html(locations)}</tbody></table></div>"
+            f"<span class='hint' data-stat='locations-unknown'>{escape(_unplaced_text(locations))}</span>"
+        )
+    return (
+        "<div class='stat stat-wide' id='stat-locations'><span class='stat-head'>"
+        "<span class='tally-mark' aria-hidden='true'>📍</span>"
+        "<span class='stat-label'>Top 10 visitor locations</span></span>"
+        f"{body}"
+        "<span class='hint'>City, state and country from the visitor's IP address, looked up "
+        "offline; the address itself is never stored. The city is often the internet "
+        "provider's nearest hub. "
+        f"<a href='{GEOIP_ATTRIBUTION_URL}' target='_blank' rel='noopener noreferrer'>"
+        f"{escape(GEOIP_ATTRIBUTION)}</a></span>"
+        "</div>"
     )
 
 
@@ -771,7 +858,31 @@ def _stats_html(payload: dict[str, Any]) -> str:
         "<div class='stat' id='stat-clicks'><span class='stat-head'>"
         "<span class='tally-mark' aria-hidden='true'>🔗</span></span>"
         f"{_clicks_html(payload['clicks'])}</div>"
+        f"{_locations_html(payload['locations'])}"
     )
+
+
+def _db_refresh_note(settings: Settings) -> str:
+    """Database size against the refresh limit, and the latest refresh, if any."""
+    limit = gigabytes(settings.db_refresh_at_bytes)
+    try:
+        size = database_size(settings.database_url)
+        latest = last_refresh(settings.database_url)
+    except psycopg.Error:
+        return "<p class='hint' id='db-refresh'>Database size unavailable (database error).</p>"
+    note = (
+        f"Database size: {escape(gigabytes(size))}; old log rows are cleared automatically "
+        f"at {escape(limit)} (Neon's free plan stops at 0.5 GB)."
+    )
+    if latest is not None:
+        when = latest.refreshed_at.astimezone(IST)
+        note += (
+            f" <strong>🧹 Database refreshed on {when.day} {when:%b %Y, %I:%M %p} IST</strong>: "
+            f"it had reached {escape(gigabytes(latest.size_before))} and is now "
+            f"{escape(gigabytes(latest.size_after))}. Removed {latest.rows_deleted:,} rows older "
+            f"than {latest.kept_days} days ({escape(latest.detail)}). {escape(KEPT_ON_REFRESH)}"
+        )
+    return f"<p class='hint' id='db-refresh'>{note}</p>"
 
 
 def _stats_section(settings: Settings, principal: Principal) -> str:
@@ -779,6 +890,9 @@ def _stats_section(settings: Settings, principal: Principal) -> str:
     return (
         "<section class='card' id='stats'>"
         "<h2>Today at a glance <span class='live' id='stats-live' title='Refreshes on its own' hidden><span class='refresh-icon' aria-hidden='true'>⟳</span> auto-refresh</span></h2>"
+        "<p><a class='button' href='/admin/reports.xlsx' download>"
+        "<span aria-hidden='true'>⬇</span> Download all reports (Excel)</a></p>"
+        f"{_db_refresh_note(settings)}"
         f"<div class='stats' id='stats-body' data-src='/admin/stats'>{_stats_html(payload)}</div>"
         "<p class='hint legend'><span class='light green'></span> under 50% of the day's limit "
         "<span class='light yellow'></span> 50–80% <span class='light red'></span> over 80% or paused. "
@@ -1201,6 +1315,33 @@ def admin_stats(request: Request, settings: SettingsDep) -> JSONResponse:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     principal = _require_admin(request, "admin:view_dashboard")
     return JSONResponse(stats_payload(settings, principal), headers={"Cache-Control": "no-store"})
+
+
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/admin/reports.xlsx", include_in_schema=False)
+def admin_reports_workbook(request: Request, settings: SettingsDep) -> Response:
+    """Every report in one Excel workbook (app.reports_export)."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    _require_admin(request, "admin:view_dashboard")
+    today = ist_today()
+    try:
+        body = build_reports_workbook(settings.database_url, today)
+    except psycopg.Error as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Reports unavailable (database error).",
+        ) from error
+    return Response(
+        content=body,
+        media_type=XLSX_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="resume-site-reports-{today.isoformat()}.xlsx"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # --- certificates ----------------------------------------------------------------

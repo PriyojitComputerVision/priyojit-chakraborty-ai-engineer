@@ -25,6 +25,7 @@ its respective owners and is used under its own license:
   itsdangerous ............ BSD-3-Clause https://github.com/pallets/itsdangerous
   python-dotenv ........... BSD-3-Clause https://github.com/theskumar/python-dotenv
   python-multipart ........ Apache-2.0   https://github.com/Kludex/python-multipart
+  openpyxl ................ MIT          https://foss.heptapod.net/openpyxl/openpyxl
   PDF.js (pdfjs-dist) ..... Apache-2.0   https://github.com/mozilla/pdf.js
     Copyright Mozilla Foundation. Bundled unmodified in static/pdfjs/
     (pdf.min.mjs, pdf.worker.min.mjs) with its license in static/pdfjs/LICENSE.txt.
@@ -35,5 +36,12 @@ permits. Its source is available at the address above.
 Services (not distributed with this software, used under their own terms):
 OpenRouter and the NVIDIA Nemotron models it serves, Neon (Postgres and
 storage), and Render (hosting).
+
+Data:
+
+  DB-IP IP to City Lite ... CC BY 4.0    https://db-ip.com
+    IP Geolocation by DB-IP. Downloaded monthly into the site's own database
+    (python -m app.geoip import); not modified apart from packing the ranges.
+    License: https://creativecommons.org/licenses/by/4.0/
 
 "Apache-2.0" components: see http://www.apache.org/licenses/LICENSE-2.0.

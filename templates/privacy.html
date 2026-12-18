@@ -12,7 +12,7 @@
     <main class="admin privacy">
       <p><a href="/">← Back to the site</a></p>
       <h1>Privacy notice</h1>
-      <p class="lead">Last updated: 11 December 2026. This site is Priyojit Chakraborty's
+      <p class="lead">Last updated: 18 December 2026. This site is Priyojit Chakraborty's
         personal resume. It collects as little as it can, sells nothing, shows no ads and
         uses no analytics or tracking.</p>
 
@@ -31,6 +31,14 @@
                 family. No IP address, browser details or pages viewed are stored.
                 Counting started on 12 Dec 2026.</td>
               <td>Kept, so the all-time total stays right</td></tr>
+            <tr><td>Visitor place: the city, state and country your IP address points to
+                (approximate, never a street address), stored with that day's visit</td>
+              <td>Show Priyojit, on the admin panel only, the 10 places the site is
+                visited from most. Your IP address is used only to look up the place, in
+                the site's own database, and is never stored or sent anywhere. If your
+                browser sends Global Privacy Control or Do Not Track, no lookup is done
+                and the visit is counted as "opted out".</td>
+              <td>Kept with the visit count</td></tr>
             <tr><td>Resume downloads and clicks on Priyojit's LinkedIn, GitHub, email
                 and phone links: which link, where it was (for example the header, a chat
                 answer, or the site that linked to the PDF) and when (bots are not counted)</td>
@@ -72,6 +80,10 @@
               <td>180 days</td></tr>
           </tbody>
         </table>
+        <p>If the database nears its storage limit (0.4 GB), audit events, chat history,
+          cached answers, ratings and daily usage logs older than 30 days are deleted
+          early. Visit counts, places, download and link counts and contact messages are
+          not.</p>
         <p>The text-to-speech feature runs entirely in your browser.</p>
       </section>
 
@@ -84,7 +96,9 @@
             prompts. <strong>Please don't share personal or confidential information
             in the chat.</strong></li>
           <li><strong>Neon</strong> (database and file storage, United States) stores
-            the cache, contact messages and audit events.</li>
+            the cache, contact messages and audit events. Places are looked up in a
+            copy of the free DB-IP city database kept there, so no location service
+            is called.</li>
           <li><strong>Render</strong> (United States) hosts the site and keeps standard
             request logs.</li>
           <li>Optionally, an <strong>email provider</strong> forwards contact messages

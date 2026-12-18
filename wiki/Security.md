@@ -133,6 +133,24 @@ The code also avoids logging personal data in the first place: the admin's email
 is not logged, and `scripts.list_contacts` prints contacts to stdout, not to the
 logs.
 
+## Visitor locations
+
+- The visitor's IP address is used only in memory, to look up a place in the
+  DB-IP data kept in the site's own Neon database. It is never stored, logged
+  (a failed lookup logs no address) or sent to a third-party location service.
+  Only the city, state and country are stored, with that day's visit row.
+- Global Privacy Control (`Sec-GPC: 1`) and Do Not Track (`DNT: 1`) are
+  honoured: no lookup, and the visit is recorded as "opted out".
+- The geo tables (`geo_places`, `geo_ip_blocks`, `geo_import`) and
+  `db_refreshes` are in the SQL guard's allowlist but not request-writable:
+  only the maintenance import and refresh can change them. The refresh's
+  `VACUUM FULL` statements are exact strings in the maintenance allowlist, for
+  the six prunable tables only.
+- The Excel report (`/admin/reports.xlsx`) needs `admin:view_dashboard`, is
+  sent with `Cache-Control: no-store`, leaves out the question as typed and the
+  session hash, and stores any cell starting with `=`, `+`, `-`, `@`, a tab or a
+  carriage return as text with a leading `'` (no formula injection).
+
 ## Web
 
 - CORS is same-origin by default. Extra origins must be exact `https` origins,
