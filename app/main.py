@@ -782,7 +782,27 @@ async def apply_security_headers(request: Request, call_next):
         return response
     _set_page_policy(response, path)
     _reset_stale_visitor(request, response)
+    _keep_cookies_private(response)
     return response
+
+
+def _keep_cookies_private(response: Response) -> None:
+    """A response that sets a cookie is never stored by a shared cache
+    (Cloudflare, a proxy): ``private`` is added to its Cache-Control and
+    ``public`` removed, unless it is already ``no-store`` or ``private``.
+    Browsers still revalidate pages as before (``no-cache`` stays)."""
+    if "set-cookie" not in response.headers:
+        return
+    directives = [
+        directive.strip()
+        for directive in response.headers.get("Cache-Control", "").split(",")
+        if directive.strip()
+    ]
+    names = {directive.split("=")[0].lower() for directive in directives}
+    if names & {"no-store", "private"}:
+        return
+    kept = [d for d in directives if d.lower() != "public"]
+    response.headers["Cache-Control"] = ", ".join(["private", *kept])
 
 
 SITE_VERSION_COOKIE = "site_version"
@@ -809,7 +829,8 @@ def _reset_stale_visitor(request: Request, response: Response) -> None:
     page load for a long time while it clears the cache, so returning visitors
     saw a page that never loaded while incognito worked. It isn't needed
     either: pages and static files are sent with Cache-Control: no-cache, so
-    browsers already revalidate them on every load.
+    browsers already revalidate them on every load (``private`` is added
+    when a cookie is set, see _keep_cookies_private).
     """
     version = site_version()
     if (

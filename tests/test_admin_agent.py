@@ -378,6 +378,10 @@ def test_resume_upload_form_declares_type_and_size(monkeypatch) -> None:
     assert "accept='application/pdf,.pdf'" in html
     assert f"data-max-bytes='{5 * 1024 * 1024}'" in html
     assert "(PDF only, up to 5 MB)" in html
+    # The conventional hidden field scanners read, before the file input.
+    declared = f"name='MAX_FILE_SIZE' value='{5 * 1024 * 1024}'"
+    assert declared in html
+    assert html.index(declared) < html.index("type='file'")
     script = (
         Path(__file__).resolve().parents[1] / "static" / "admin.js"
     ).read_text(encoding="utf-8")

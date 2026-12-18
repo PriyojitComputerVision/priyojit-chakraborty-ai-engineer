@@ -70,9 +70,10 @@ assistant questions that it answers with page-level citations.
   first page load resets the site's cookies (fresh chat session; the admin signs
   in again). There is deliberately no `Clear-Site-Data` header: Chrome, on
   Android especially, can stall the page load while it clears the cache, and
-  `no-cache` already makes browsers fetch the new files. Open tabs check
-  `/api/health` every 5 minutes and reload, or show a Refresh notice if a chat
-  or typing is in progress.
+  `no-cache` already makes browsers fetch the new files. A response that sets a
+  cookie also gets `private`, so Cloudflare or a proxy never stores it. Open
+  tabs check `/api/health` every 5 minutes and reload, or show a Refresh notice
+  if a chat or typing is in progress.
 - **Chat widget:** the assistant opens from a chat button at the bottom right
   (full screen on phones). The header and the widget show "n/10 calls used this
   session"; the widget also shows when the free calls refill (the day's site-wide
@@ -786,8 +787,9 @@ Open `/admin` and sign in with the credentials set in step 4. Login is locked af
 - **Readable on any screen:** long tables and lists scroll inside their card
   (touch-friendly, sticky table headers on wide screens), and answers are shown as
   formatted Markdown (headings, lists, bold, code, safe links) instead of raw `**`.
-- **Replace the resume:** upload a new PDF (max 5 MB; a larger body is refused
-  with 413 before it is read). Only files sent as
+- **Replace the resume:** upload a new PDF (max 5 MB; the form says so and the
+  browser refuses a larger file, and the server refuses a larger body with 413
+  before it is read). Only files sent as
   `application/pdf` with a `.pdf` name are accepted, and the content must still
   start with `%PDF-`, be unencrypted and contain text. The new PDF is swapped in
   atomically and saved to object storage straight away; if storage can't be
