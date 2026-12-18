@@ -4846,9 +4846,10 @@ function reportLinkClick(event) {
   if (!link) return;
   const target = linkTarget(link);
   if (!target) return;
-  const query = new URLSearchParams({ target, place: linkPlace(link) });
+  const url = new URL("/api/clicks", window.location.origin);
+  url.search = new URLSearchParams({ target, place: linkPlace(link) }).toString();
   // keepalive: the report still goes out when the link opens the mail app or leaves the page.
-  fetch(`/api/clicks?${query}`, { method: "POST", keepalive: true, credentials: "same-origin" }).catch(() => {});
+  fetch(url, { method: "POST", keepalive: true, credentials: "same-origin" }).catch(() => {});
 }
 
 document.addEventListener("click", reportLinkClick, true);

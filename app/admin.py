@@ -990,13 +990,16 @@ def _resume_section(settings: Settings, csrf: str) -> str:
         update_line = f"Last update finished {_format_time(state.finished_at)} ({state.chunks} chunks)."
     else:
         update_line = "No uploads in this run."
+    max_mb = round(settings.admin_max_upload_bytes / (1024 * 1024), 1)
     return (
         "<section class='card' id='resume' data-refresh><h2>Resume</h2>"
         f"<p>Current file: {escape(settings.resume_pdf_path.name)}</p>"
         f"<p>Index: {escape(index_line)}</p><p>Update: {update_line}</p>"
         "<form method='post' action='/admin/resume' enctype='multipart/form-data'>"
         f"<input type='hidden' name='csrf' value='{csrf}'>"
-        "<label>Upload a new resume PDF<input type='file' name='file' accept='application/pdf,.pdf' required></label>"
+        f"<label>Upload a new resume PDF (PDF only, up to {max_mb:g} MB)"
+        "<input type='file' name='file' accept='application/pdf,.pdf' "
+        f"data-max-bytes='{settings.admin_max_upload_bytes}' required></label>"
         "<button type='submit'>Replace resume and re-index</button></form>"
         "<p class='hint'>Visitors see a “new resume coming soon” page until re-indexing finishes "
         "(usually under a minute; the embedding model's daily free quota applies).</p></section>"

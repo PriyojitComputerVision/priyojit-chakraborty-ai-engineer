@@ -221,7 +221,8 @@ def test_admin_card_survives_a_database_error(monkeypatch: pytest.MonkeyPatch) -
 
 def test_page_reports_profile_link_clicks_from_website_and_chatbot() -> None:
     script = (ROOT / "static/app.js").read_text(encoding="utf-8")
-    assert 'fetch(`/api/clicks?${query}`, { method: "POST", keepalive: true' in script
+    assert 'new URL("/api/clicks", window.location.origin)' in script
+    assert 'fetch(url, { method: "POST", keepalive: true' in script
     assert 'link.closest(".message-content") ? "answer" : "chat"' in script
     assert '!link.closest(".footer-links")' in script  # the License link is not a profile visit
 

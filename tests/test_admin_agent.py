@@ -208,3 +208,20 @@ def test_session_token_rules_keep_their_order(admin_client: TestClient) -> None:
 
 def test_logout_without_the_csrf_token_is_refused(admin_client: TestClient) -> None:
     assert admin_client.post("/admin/logout", data={"csrf": "forged"}).status_code == 403
+
+
+def test_resume_upload_form_declares_type_and_size(monkeypatch) -> None:
+    """The upload field states its accepted type and the server's size limit."""
+    from app import index_sync
+
+    def unavailable(settings):
+        raise OSError("no database in this test")
+
+    monkeypatch.setattr(index_sync, "read_index_status", unavailable)
+    settings = Settings(_env_file=None, admin_max_upload_bytes=5 * 1024 * 1024)
+    html = admin_module._resume_section(settings, "token")
+    assert "accept='application/pdf,.pdf'" in html
+    assert f"data-max-bytes='{5 * 1024 * 1024}'" in html
+    assert "(PDF only, up to 5 MB)" in html
+    script = (Path(__file__).resolve().parents[1] / "static" / "admin.js").read_text(encoding="utf-8")
+    assert "input.dataset.maxBytes" in script and "setCustomValidity" in script
