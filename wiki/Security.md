@@ -61,7 +61,10 @@ Admin uploads are checked three ways before anything is replaced: the declared
 MIME type must be `application/pdf` (or `application/x-pdf`) and the name must end
 in `.pdf`; the bytes must start with the `%PDF-` signature (the declared type alone
 can be faked); and pypdf must open it unencrypted with real text. Uploads are
-limited to 5 MB and rate limited. Before any of that, a body over the limit
+limited to 5 MB and rate limited. The form says "PDF only, up to 5 MB" and the
+browser refuses a larger file before sending it (the limit comes from
+`ADMIN_MAX_UPLOAD_BYTES` through the form's `data-max-bytes`); the server checks
+stay the real guard. Before any of that, a body over the limit
 (from `Content-Length`; an upload without one gets 411) is refused with 413
 unread, since the form would otherwise be received in full before the sign-in
 and CSRF checks run. Every other POST is capped at 8 MB the same way.
@@ -198,7 +201,9 @@ logs.
   then never use plain http for the site; local http never gets it). No
   `server` header (uvicorn runs with `server_header=False`, so Render shows no
   `x-render-origin-server`). `server: cloudflare`, `cf-ray` and `rndr-id` are
-  added by Render and Cloudflare and reveal nothing about the app. The session
+  added by Render and Cloudflare, can't be removed on Render's free tier, and
+  reveal nothing about the app. A 405 answer's `Allow` header (for example
+  `Allow: POST`) is required by HTTP and stays. The session
   cookie is signed (tamper-proof), `httponly`, `SameSite=Lax` and `Secure`
   (https only; `SESSION_COOKIE_SECURE` defaults to true), not encrypted: it holds
   only a random session id and the session's question limit.
@@ -222,6 +227,14 @@ logs.
     accepts only the popup's token (a `SameSite=Strict` cookie on `/admin`),
     is rate-limited per browser, per address and overall, and a plain form post
     gets **Not allowed**.
+  - `POST /admin/logout` only clears the caller's own session, and it checks
+    the CSRF token.
+  - `GET /api/certificates/{id}/icon` serves approved certificates only, the
+    same ones `/api/certificates` lists publicly. Any other id gets a 404.
+
+  The pre-sign-in rules are declared on the routes themselves as dependencies
+  (`require_sign_in_popup`, `require_session_csrf` in `app/admin.py`), so a
+  reader or scanner sees each route's access rule next to it.
 - `GET /admin` without a valid sign-in shows **Not allowed** (403) and no
   sign-in form, so the admin area isn't advertised to anyone opening it
   directly. Unknown pages show **Page not found** (404), which says the visitor
@@ -229,10 +242,6 @@ logs.
   visitor back to the home page after `STOP_PAGE_REDIRECT_SECONDS`, through a
   meta refresh whose target is fixed to `/` (never taken from the request, so
   it can't become an open redirect), and keep their 404/403 status.
-  - `POST /admin/logout` only clears the caller's own session, and it checks
-    the CSRF token.
-  - `GET /api/certificates/{id}/icon` serves approved certificates only, the
-    same ones `/api/certificates` lists publicly. Any other id gets a 404.
 - `/docs` and the OpenAPI schema are disabled. The chat WebSocket checks the
   `Origin` header against `PUBLIC_BASE_URL` (plus `WEBSOCKET_ALLOWED_ORIGINS`) and
   closes anything else; a socket opened with no message is closed as a zombie.

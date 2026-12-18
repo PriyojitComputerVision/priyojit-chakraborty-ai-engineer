@@ -123,6 +123,7 @@ flowchart TD
 | `app/drift.py` | Embedding, data and model drift checks and verdict |
 | `static/app.js` | The page: chat over WebSocket, the cartoon agents, read-aloud, voice input (browser speech recognition, English only, Echo), zoom (Max, Mini) and font styles (Stella) |
 | `static/admin-agent.js` | The Admin agent and Bruno on the admin pages: sign-in door, welcome banner, one act per admin action |
+| `static/vendor/pdfjs/` | Mozilla's pdf.js (third-party, unchanged), which draws the resume in the viewer. Kept under `vendor/` so code scanners skip it |
 | `static/text-prefs.js` | Applies the visitor's saved font style and page size on the privacy, viewer and updating pages, before they draw |
 
 ## Data stores
