@@ -5,9 +5,9 @@ Microsoft and so on, found from its name, then its issuer (_BRAND_ICONS). Many
 certificates are hosted on badge platforms (Credly, credential.net, Oracle's
 badge viewer), so the link's own site would show the platform's icon instead;
 only a certificate from an unknown issuer falls back to its link's favicon.
-Icons are fetched by the server and served same-origin, because the page's CSP/COEP do
-not allow cross-origin images. Fetching is SSRF-safe: https only, public IPs
-only, small image responses only, and results are cached.
+Icons are fetched by the server and served same-origin, because the page's
+CSP/COEP do not allow cross-origin images. Fetching is SSRF-safe: https only,
+public IPs only, small image responses only, and results are cached.
 """
 
 import ipaddress
@@ -20,7 +20,13 @@ from urllib.parse import urljoin, urlsplit
 
 import psycopg
 import requests
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 from pypdf import PdfReader
 
 from app.guardrails import strip_invisible
@@ -31,22 +37,41 @@ from app.ttl_cache import TTLCache
 logger = logging.getLogger(__name__)
 
 MAX_ICON_BYTES = 100_000
-_ICON_CACHE: TTLCache[tuple[bytes, str]] = TTLCache(ttl_seconds=86_400, max_entries=48)
+_ICON_CACHE: TTLCache[tuple[bytes, str]] = TTLCache(
+    ttl_seconds=86_400, max_entries=48
+)
 
 _ISSUERS: tuple[tuple[str, str, str], ...] = (
-    # (keyword regex, issuer, issuer URL used for the icon until the admin edits it)
-    (r"\b(microsoft|azure|az-\d{3})\b", "Microsoft", "https://learn.microsoft.com/credentials/"),
+    # (keyword regex, issuer, issuer URL used for the icon until the admin
+    # edits it)
+    (
+        r"\b(microsoft|azure|az-\d{3})\b",
+        "Microsoft",
+        "https://learn.microsoft.com/credentials/",
+    ),
     (r"\b(claude|anthropic)\b", "Anthropic", "https://www.anthropic.com/"),
     (r"\bopenai\b", "OpenAI", "https://openai.com/"),
-    (r"\b(gemini|google cloud|partner specialist)\b", "Google Cloud", "https://cloud.google.com/"),
+    (
+        r"\b(gemini|google cloud|partner specialist)\b",
+        "Google Cloud",
+        "https://cloud.google.com/",
+    ),
     (r"\bgoogle\b", "Google", "https://www.google.com/"),
     (r"\b(oracle|oci)\b", "Oracle", "https://www.oracle.com/"),
     (r"\bdatabricks\b", "Databricks", "https://www.databricks.com/"),
-    (r"\b(aws|amazon)\b", "Amazon Web Services", "https://aws.amazon.com/certification/"),
+    (
+        r"\b(aws|amazon)\b",
+        "Amazon Web Services",
+        "https://aws.amazon.com/certification/",
+    ),
     (r"\bnvidia\b", "NVIDIA", "https://www.nvidia.com/"),
     (r"\bspringer\b", "Springer", "https://link.springer.com/"),
     (r"\bieee\b", "IEEE", "https://ieeexplore.ieee.org/"),
-    (r"\b(coursera|deeplearning\.ai)\b", "Coursera", "https://www.coursera.org/"),
+    (
+        r"\b(coursera|deeplearning\.ai)\b",
+        "Coursera",
+        "https://www.coursera.org/",
+    ),
 )
 # (keyword regex, the site whose logo the certificate shows), tried on the
 # certificate's name first ("Gemini" wins over the issuer "Google Cloud"), then
@@ -66,7 +91,9 @@ _BRAND_ICONS: tuple[tuple[str, str], ...] = (
     (r"\b(coursera|deeplearning\.ai)\b", "www.coursera.org"),
     (r"\bgoogle\b", "www.google.com"),
 )
-_SECTION_START = re.compile(r"(?im)^\s*(publications\s*&\s*)?certifications?\b.*$")
+_SECTION_START = re.compile(
+    r"(?im)^\s*(publications\s*&\s*)?certifications?\b.*$"
+)
 _SECTION_END = re.compile(r"(?m)^\s*[A-Z][A-Z &/]{3,}\s*$")
 _BULLET = re.compile(r"^\s*[\u2022\u25cf\u25aa\u2023\u2043\-\*\ufffd]\s*")
 _DASHES = re.compile(r"\s*[\ufffd\u2013\u2014]\s*")
@@ -133,7 +160,7 @@ def extract_certificates(pdf_path: Path) -> list[ExtractedCertificate]:
         start = _SECTION_START.search(text)
         if not start:
             continue
-        body = text[start.end():]
+        body = text[start.end() :]
         end = _SECTION_END.search(body)
         if end:
             body = body[: end.start()]
@@ -152,7 +179,9 @@ def extract_certificates(pdf_path: Path) -> list[ExtractedCertificate]:
                     name=raw,
                     issuer=issuer,
                     url=url,
-                    kind="publication" if re.search(r"(?i)publication|journal|conference", raw) else "certification",
+                    kind="publication"
+                    if re.search(r"(?i)publication|journal|conference", raw)
+                    else "certification",
                     source_page=page_number,
                     confidence=0.9 if issuer else 0.5,
                 )
@@ -189,12 +218,16 @@ def ensure_certificates_table(database_url: str) -> None:
 def store_extracted_certificates(
     settings: Settings, items: list[ExtractedCertificate]
 ) -> int:
-    """Insert newly extracted certificates as *pending*; skip names already known."""
+    """Insert newly extracted certificates as *pending*; skip names already
+    known.
+    """
     added = 0
     with psycopg.connect(settings.database_url) as connection:
         existing = {
             str(row[0]).casefold()
-            for row in guarded_execute(connection, "SELECT name FROM certificates").fetchall()
+            for row in guarded_execute(
+                connection, "SELECT name FROM certificates"
+            ).fetchall()
         }
         for order, item in enumerate(items):
             if item.name.casefold() in existing:
@@ -203,10 +236,18 @@ def store_extracted_certificates(
                 connection,
                 """
                 INSERT INTO certificates
-                    (name, issuer, url, kind, status, source, confidence, sort_order)
+                    (name, issuer, url, kind, status, source, confidence,
+                    sort_order)
                 VALUES (%s, %s, %s, %s, 'pending', 'pdf_extraction', %s, %s)
                 """,
-                (item.name, item.issuer or "", item.url or "", item.kind, item.confidence, order),
+                (
+                    item.name,
+                    item.issuer or "",
+                    item.url or "",
+                    item.kind,
+                    item.confidence,
+                    order,
+                ),
             )
             added += 1
     return added
@@ -219,10 +260,14 @@ def sync_extracted_certificates(settings: Settings) -> int:
     if not settings.resume_pdf_path.is_file():
         logger.warning("Resume PDF missing; skipping certificate extraction.")
         return 0
-    return store_extracted_certificates(settings, extract_certificates(settings.resume_pdf_path))
+    return store_extracted_certificates(
+        settings, extract_certificates(settings.resume_pdf_path)
+    )
 
 
-def list_certificates(settings: Settings, status: str | None = "approved") -> list[Certificate]:
+def list_certificates(
+    settings: Settings, status: str | None = "approved"
+) -> list[Certificate]:
     query = "SELECT id, name, issuer, url, kind, status FROM certificates"
     params: tuple[str, ...] | None = None
     if status:
@@ -233,7 +278,12 @@ def list_certificates(settings: Settings, status: str | None = "approved") -> li
         rows = guarded_execute(connection, query, params).fetchall()
     return [
         Certificate.model_construct(
-            id=row[0], name=row[1], issuer=row[2], url=row[3], kind=row[4], status=row[5]
+            id=row[0],
+            name=row[1],
+            issuer=row[2],
+            url=row[3],
+            kind=row[4],
+            status=row[5],
         )
         for row in rows
     ]
@@ -245,31 +295,49 @@ def add_certificate(settings: Settings, certificate: CertificateIn) -> int:
         row = guarded_execute(
             connection,
             """
-            INSERT INTO certificates (name, issuer, url, kind, status, source, sort_order)
+            INSERT INTO certificates (name, issuer, url, kind, status,
+            source, sort_order)
             VALUES (%s, %s, %s, %s, 'approved', 'admin',
-                    (SELECT coalesce(max(sort_order), 0) + 1 FROM certificates))
+                    (SELECT coalesce(max(sort_order), 0) + 1 FROM
+                    certificates))
             RETURNING id
             """,
-            (certificate.name, certificate.issuer, certificate.url, certificate.kind),
+            (
+                certificate.name,
+                certificate.issuer,
+                certificate.url,
+                certificate.kind,
+            ),
         ).fetchone()
     return int(row[0])
 
 
-def approve_certificate(settings: Settings, certificate_id: int, reviewed: CertificateIn) -> None:
+def approve_certificate(
+    settings: Settings, certificate_id: int, reviewed: CertificateIn
+) -> None:
     with psycopg.connect(settings.database_url) as connection:
         guarded_execute(
             connection,
             """
             UPDATE certificates
-            SET name = %s, issuer = %s, url = %s, kind = %s, status = 'approved'
+            SET name = %s, issuer = %s, url = %s, kind = %s, status =
+            'approved'
             WHERE id = %s
             """,
-            (reviewed.name, reviewed.issuer, reviewed.url, reviewed.kind, certificate_id),
+            (
+                reviewed.name,
+                reviewed.issuer,
+                reviewed.url,
+                reviewed.kind,
+                certificate_id,
+            ),
         )
 
 
 def reject_certificate(settings: Settings, certificate_id: int) -> None:
-    """Hide a certificate. The row is kept as 'rejected' so re-extraction skips it."""
+    """Hide a certificate. The row is kept as 'rejected' so re-extraction skips
+    it.
+    """
     with psycopg.connect(settings.database_url) as connection:
         guarded_execute(
             connection,
@@ -285,23 +353,30 @@ def get_certificate_icon_source(
     with psycopg.connect(settings.database_url) as connection:
         row = guarded_execute(
             connection,
-            "SELECT url, name, issuer FROM certificates WHERE id = %s AND status = 'approved'",
+            "SELECT url, name, issuer FROM certificates WHERE id = %s AND "
+            "status = 'approved'",
             (certificate_id,),
         ).fetchone()
-    return (str(row[0] or ""), str(row[1] or ""), str(row[2] or "")) if row else None
+    return (
+        (str(row[0] or ""), str(row[1] or ""), str(row[2] or ""))
+        if row
+        else None
+    )
 
 
 def get_certificate_url(settings: Settings, certificate_id: int) -> str | None:
     with psycopg.connect(settings.database_url) as connection:
         row = guarded_execute(
             connection,
-            "SELECT url FROM certificates WHERE id = %s AND status = 'approved'",
+            "SELECT url FROM certificates WHERE id = %s AND status = "
+            "'approved'",
             (certificate_id,),
         ).fetchone()
     return str(row[0]) if row and row[0] else None
 
 
-# --- icons ---------------------------------------------------------------------
+# --- icons
+# ---------------------------------------------------------------------
 
 
 def _is_public_host(host: str) -> bool:
@@ -309,12 +384,18 @@ def _is_public_host(host: str) -> bool:
         addresses = {info[4][0] for info in socket.getaddrinfo(host, 443)}
     except (socket.gaierror, UnicodeError):
         return False
-    return bool(addresses) and all(ipaddress.ip_address(a).is_global for a in addresses)
+    return bool(addresses) and all(
+        ipaddress.ip_address(a).is_global for a in addresses
+    )
 
 
 def _safe_get(url: str) -> requests.Response | None:
     parts = urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or not _is_public_host(parts.hostname):
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or not _is_public_host(parts.hostname)
+    ):
         return None
     try:
         response = requests.get(
@@ -337,8 +418,12 @@ def _fetch_image(url: str, redirects: int = 3) -> tuple[bytes, str] | None:
         if response.is_redirect and response.headers.get("location"):
             url = urljoin(url, response.headers["location"])
             continue
-        content_type = response.headers.get("content-type", "").split(";")[0].strip()
-        if response.status_code != 200 or not content_type.startswith("image/"):
+        content_type = (
+            response.headers.get("content-type", "").split(";")[0].strip()
+        )
+        if response.status_code != 200 or not content_type.startswith(
+            "image/"
+        ):
             return None
         if content_type == "image/svg+xml":
             return None  # SVG can carry script; only raster icons are proxied
@@ -354,16 +439,18 @@ def _letter_icon(label: str) -> tuple[bytes, str]:
     if not letter.isalnum():
         letter = "?"
     svg = (
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
-        "<rect width='32' height='32' rx='6' fill='#2a3832'/>"
-        "<text x='16' y='21' font-family='sans-serif' font-size='16' font-weight='700' "
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect "
+        "width='32' height='32' rx='6' fill='#2a3832'/><text x='16' y='21' "
+        "font-family='sans-serif' font-size='16' font-weight='700' "
         f"text-anchor='middle' fill='#acbc82'>{letter}</text></svg>"
     )
     return svg.encode(), "image/svg+xml"
 
 
 def brand_icon_host(name: str, issuer: str = "") -> str | None:
-    """The site whose logo this certificate shows, from its name, then its issuer."""
+    """The site whose logo this certificate shows, from its name, then its
+    issuer.
+    """
     for text in (name, issuer):
         for pattern, host in _BRAND_ICONS:
             if re.search(pattern, text, re.IGNORECASE):
@@ -371,9 +458,11 @@ def brand_icon_host(name: str, issuer: str = "") -> str | None:
     return None
 
 
-def fetch_icon(url: str, label: str, brand_host: str | None = None) -> tuple[bytes, str]:
-    """Return (bytes, content type) for the brand's logo (``brand_host``) or else
-    the link's favicon, or a letter badge."""
+def fetch_icon(
+    url: str, label: str, brand_host: str | None = None
+) -> tuple[bytes, str]:
+    """Return (bytes, content type) for the brand's logo (``brand_host``) or
+    else the link's favicon, or a letter badge."""
     host = brand_host or urlsplit(url).hostname or ""
     cached = _ICON_CACHE.get(host)
     if cached is not None:
@@ -382,7 +471,8 @@ def fetch_icon(url: str, label: str, brand_host: str | None = None) -> tuple[byt
     if host:
         favicon = f"https://{host}/favicon.ico"
         sharp = f"https://www.google.com/s2/favicons?domain={host}&sz=64"
-        # Brand logos: Google's 64 px icon first (sharper than most favicon.ico).
+        # Brand logos: Google's 64 px icon first (sharper than most
+        # favicon.ico).
         for source in (sharp, favicon) if brand_host else (favicon, sharp):
             icon = _fetch_image(source)
             if icon is not None:

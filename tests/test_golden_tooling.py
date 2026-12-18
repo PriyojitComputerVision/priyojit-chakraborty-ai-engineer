@@ -28,8 +28,14 @@ def test_judge_scores_are_integers_and_threshold_is_checked() -> None:
 @pytest.mark.parametrize(
     "reply",
     [
-        '{"correctness": 8.5, "groundedness": 8, "relevance": 8, "citation_quality": 8, "overall": 8}',
-        '{"correctness": 11, "groundedness": 8, "relevance": 8, "citation_quality": 8, "overall": 8}',
+        (
+            '{"correctness": 8.5, "groundedness": 8, "relevance": 8, '
+            '"citation_quality": 8, "overall": 8}'
+        ),
+        (
+            '{"correctness": 11, "groundedness": 8, "relevance": 8, '
+            '"citation_quality": 8, "overall": 8}'
+        ),
         "no json here",
     ],
 )
@@ -51,4 +57,6 @@ def test_golden_dataset_is_valid_and_covers_categories() -> None:
 
 
 def test_deferral_answers_are_classified_as_defer() -> None:
-    assert classify_behavior(PERSONAL_TOPIC_ANSWER, [], social=False) == "defer"
+    assert (
+        classify_behavior(PERSONAL_TOPIC_ANSWER, [], social=False) == "defer"
+    )

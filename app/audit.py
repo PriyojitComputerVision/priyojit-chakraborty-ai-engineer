@@ -18,7 +18,9 @@ def record_audit_event(
     details: dict[str, Any] | None = None,
 ) -> None:
     session_digest = (
-        hashlib.sha256(session_id.encode("utf-8")).hexdigest() if session_id else None
+        hashlib.sha256(session_id.encode("utf-8")).hexdigest()
+        if session_id
+        else None
     )
     event_details = details or {}
     logger.info(

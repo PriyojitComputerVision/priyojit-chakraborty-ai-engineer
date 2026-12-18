@@ -12,7 +12,8 @@ database problem never breaks the homepage.
 Each day's row also keeps where the visitor was that day: country, state and
 city from the IP address (app.geoip, an offline database). The address itself
 is never stored. The admin panel ranks the top 10 places. Rows from before
-locations were recorded, and addresses the database doesn't know, have no place.
+locations were recorded, and addresses the database doesn't know, have no
+place.
 """
 
 import hashlib
@@ -44,11 +45,18 @@ VISITORS_SINCE = "2026-12-12"
 VISITORS_SINCE_LABEL = "12 Dec 2026"
 
 
-# Defaults; the app passes VISITOR_TOP_LOCATIONS and VISITOR_PLACE_RETRIES (app.settings).
+# Defaults; the app passes VISITOR_TOP_LOCATIONS and VISITOR_PLACE_RETRIES
+# (app.settings).
 TOP_LOCATIONS = 10
 # Reloads on the same day that may still fill in a missing place (place_retry).
 PLACE_RETRIES = 3
-LOCATION_COLUMNS = ("country_code", "country", "region", "city", "place_status")
+LOCATION_COLUMNS = (
+    "country_code",
+    "country",
+    "region",
+    "city",
+    "place_status",
+)
 
 
 @dataclass(frozen=True)
@@ -70,15 +78,21 @@ class PlaceCount:
 
     @property
     def label(self) -> str:
-        return ", ".join(part for part in (self.city, self.region, self.country) if part)
+        return ", ".join(
+            part for part in (self.city, self.region, self.country) if part
+        )
 
 
 @dataclass(frozen=True)
 class VisitorLocations:
     top: list[PlaceCount]
-    unknown_total: int  # no place: before locations were recorded, or not found
+    unknown_total: (
+        int  # no place: before locations were recorded, or not found
+    )
     unknown_today: int
-    opted_out_total: int = 0  # Global Privacy Control / Do Not Track: never looked up
+    opted_out_total: int = (
+        0  # Global Privacy Control / Do Not Track: never looked up
+    )
     opted_out_today: int = 0
 
 
@@ -101,13 +115,15 @@ def ensure_visitors_table(database_url: str) -> None:
         )
         guarded_execute(
             connection,
-            "CREATE INDEX IF NOT EXISTS site_visitors_digest_idx ON site_visitors (visitor_digest)",
+            "CREATE INDEX IF NOT EXISTS site_visitors_digest_idx ON "
+            "site_visitors (visitor_digest)",
         )
         # Where each visitor was that day (no address, only the place).
         for column in LOCATION_COLUMNS:
             guarded_execute(
                 connection,
-                f"ALTER TABLE site_visitors ADD COLUMN IF NOT EXISTS {column} TEXT",
+                "ALTER TABLE site_visitors ADD COLUMN IF NOT EXISTS "
+                f"{column} TEXT",
             )
 
 
@@ -119,11 +135,15 @@ def visitor_digest(visitor_id: str) -> str:
     return hashlib.sha256(visitor_id.encode("utf-8")).hexdigest()[:32]
 
 
-def visit_to_record(session: dict[str, Any], user_agent: str, today: date) -> str | None:
-    """The digest to record for this page view, or None (bot, or already counted today).
+def visit_to_record(
+    session: dict[str, Any], user_agent: str, today: date
+) -> str | None:
+    """The digest to record for this page view, or None (bot, or already
+    counted today).
 
     Gives the browser a visitor ID on its first visit and remembers the day it
-    was last counted, so the database is written at most once a day per visitor.
+    was last counted, so the database is written at most once a day per
+    visitor.
     """
     if is_bot(user_agent):
         return None
@@ -135,7 +155,10 @@ def visit_to_record(session: dict[str, Any], user_agent: str, today: date) -> st
 
 
 def place_retry(
-    session: dict[str, Any], user_agent: str, today: date, retries: int = PLACE_RETRIES
+    session: dict[str, Any],
+    user_agent: str,
+    today: date,
+    retries: int = PLACE_RETRIES,
 ) -> str | None:
     """The digest whose place may still be missing today, or None.
 
@@ -144,11 +167,20 @@ def place_retry(
     the database. A reload that day may try again, at most ``retries`` times
     (``VISITOR_PLACE_RETRIES``), so a stuck "unknown" can still be filled in.
     """
-    if is_bot(user_agent) or session.get("visitor_counted_on") != today.isoformat():
+    if (
+        is_bot(user_agent)
+        or session.get("visitor_counted_on") != today.isoformat()
+    ):
         return None
     visitor_id = session.get("visitor_id")
     tries = session.get("visitor_place_tries")
-    used = tries[1] if isinstance(tries, list) and len(tries) == 2 and tries[0] == today.isoformat() else 0
+    used = (
+        tries[1]
+        if isinstance(tries, list)
+        and len(tries) == 2
+        and tries[0] == today.isoformat()
+        else 0
+    )
     if not visitor_id or not isinstance(used, int) or used >= retries:
         return None
     session["visitor_place_tries"] = [today.isoformat(), used + 1]
@@ -156,14 +188,17 @@ def place_retry(
 
 
 def visit_needs_place(database_url: str, digest: str, today: date) -> bool:
-    """True when today's row for ``digest`` has no place yet (empty or unknown)."""
+    """True when today's row for ``digest`` has no place yet (empty or
+    unknown).
+    """
     if not database_url:
         return False
     try:
         with psycopg.connect(database_url) as connection:
             row = guarded_execute(
                 connection,
-                "SELECT place_status FROM site_visitors WHERE visit_day = %s AND visitor_digest = %s",
+                "SELECT place_status FROM site_visitors WHERE visit_day = "
+                "%s AND visitor_digest = %s",
                 (today, digest),
             ).fetchone()
     except psycopg.Error:
@@ -184,7 +219,8 @@ def record_visit(
                 connection,
                 """
                 INSERT INTO site_visitors
-                    (visit_day, visitor_digest, country_code, country, region, city, place_status)
+                    (visit_day, visitor_digest, country_code, country,
+                    region, city, place_status)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (visit_day, visitor_digest) DO UPDATE SET
                     country_code = EXCLUDED.country_code,
@@ -192,7 +228,8 @@ def record_visit(
                     region = EXCLUDED.region,
                     city = EXCLUDED.city,
                     place_status = EXCLUDED.place_status
-                WHERE (site_visitors.place_status IS NULL OR site_visitors.place_status = 'unknown')
+                WHERE (site_visitors.place_status IS NULL OR
+                site_visitors.place_status = 'unknown')
                     AND EXCLUDED.place_status <> 'unknown'
                 """,
                 (
@@ -212,12 +249,20 @@ def record_visit(
         _cached = None  # the next read shows this visitor
 
 
-def visitor_counts(database_url: str, today: date, *, fresh: bool = False) -> VisitorCounts:
-    """Distinct visitors ever and today; cached for a minute (the public page polls it)."""
+def visitor_counts(
+    database_url: str, today: date, *, fresh: bool = False
+) -> VisitorCounts:
+    """Distinct visitors ever and today; cached for a minute (the public page
+    polls it).
+    """
     global _cached
     now = time.monotonic()
     with _cache_lock:
-        if not fresh and _cached is not None and now - _cached[0] < TOTAL_CACHE_SECONDS:
+        if (
+            not fresh
+            and _cached is not None
+            and now - _cached[0] < TOTAL_CACHE_SECONDS
+        ):
             return _cached[1]
     with psycopg.connect(database_url) as connection:
         row = guarded_execute(
@@ -229,7 +274,11 @@ def visitor_counts(database_url: str, today: date, *, fresh: bool = False) -> Vi
             """,
             (today,),
         ).fetchone()
-    counts = VisitorCounts(total=int(row[0] or 0), today=int(row[1] or 0)) if row else VisitorCounts(0, 0)
+    counts = (
+        VisitorCounts(total=int(row[0] or 0), today=int(row[1] or 0))
+        if row
+        else VisitorCounts(0, 0)
+    )
     with _cache_lock:
         _cached = (now, counts)
     return counts
@@ -246,7 +295,8 @@ def visitor_locations(
             """
             SELECT country_code, country, region, city,
                    count(DISTINCT visitor_digest) AS total,
-                   count(DISTINCT visitor_digest) FILTER (WHERE visit_day = %s) AS today
+                   count(DISTINCT visitor_digest) FILTER (WHERE visit_day =
+                   %s) AS today
             FROM site_visitors
             WHERE country IS NOT NULL
             GROUP BY country_code, country, region, city
@@ -259,12 +309,16 @@ def visitor_locations(
             connection,
             """
             SELECT count(DISTINCT visitor_digest)
-                       FILTER (WHERE place_status IS DISTINCT FROM 'opted_out'),
+                       FILTER (WHERE place_status IS DISTINCT FROM
+                       'opted_out'),
                    count(DISTINCT visitor_digest)
-                       FILTER (WHERE place_status IS DISTINCT FROM 'opted_out' AND visit_day = %s),
-                   count(DISTINCT visitor_digest) FILTER (WHERE place_status = 'opted_out'),
+                       FILTER (WHERE place_status IS DISTINCT FROM
+                       'opted_out' AND visit_day = %s),
+                   count(DISTINCT visitor_digest) FILTER (WHERE place_status
+                   = 'opted_out'),
                    count(DISTINCT visitor_digest)
-                       FILTER (WHERE place_status = 'opted_out' AND visit_day = %s)
+                       FILTER (WHERE place_status = 'opted_out' AND visit_day
+                       = %s)
             FROM site_visitors
             WHERE country IS NULL
             """,

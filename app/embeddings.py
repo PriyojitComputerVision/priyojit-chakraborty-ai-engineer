@@ -12,9 +12,11 @@ from app.ttl_cache import TTLCache
 
 # Query vectors are deterministic per (model, text); caching them saves one
 # quota-limited embedding request for every repeated or re-searched question.
-# float32 arrays (~8 KB per 2048-d vector) instead of Python lists (~80 KB) keep
-# this cache tiny on a 512 MB host.
-_QUERY_VECTOR_CACHE: TTLCache[array] = TTLCache(ttl_seconds=86_400, max_entries=512)
+# float32 arrays (~8 KB per 2048-d vector) instead of Python lists (~80 KB)
+# keep this cache tiny on a 512 MB host.
+_QUERY_VECTOR_CACHE: TTLCache[array] = TTLCache(
+    ttl_seconds=86_400, max_entries=512
+)
 
 
 class EmbeddingConfigurationError(RuntimeError):
@@ -59,7 +61,9 @@ class OpenRouterEmbeddings:
                 "hosted embeddings."
             )
         if not 1 <= dimension <= 4000:
-            raise ValueError("Embedding dimensions must be between 1 and 4000.")
+            raise ValueError(
+                "Embedding dimensions must be between 1 and 4000."
+            )
         if max_retries < 0:
             raise ValueError("Embedding retries must be zero or greater.")
         self.model = model
@@ -78,7 +82,9 @@ class OpenRouterEmbeddings:
         inputs: str | list[str] = texts[0] if len(texts) == 1 else list(texts)
         return self._vectors(self._request_embeddings(inputs), len(texts))
 
-    def _post(self, api_key: str | None, inputs: str | list[str]) -> requests.Response:
+    def _post(
+        self, api_key: str | None, inputs: str | list[str]
+    ) -> requests.Response:
         return requests.post(
             url="https://openrouter.ai/api/v1/embeddings",
             headers={
@@ -102,16 +108,30 @@ class OpenRouterEmbeddings:
             and not _is_daily_quota_error(response)
         )
 
-    def _request_embeddings(self, inputs: str | list[str]) -> requests.Response:
-        """POST with retries; a key that hits its daily cap is skipped (each key
-        fails over at most once)."""
+    def _request_embeddings(
+        self, inputs: str | list[str]
+    ) -> requests.Response:
+        """POST with retries; a key that hits its daily cap is skipped (each
+        key fails over at most once)."""
         response = None
-        key_failovers = len(self.key_pool) - 1 if self.key_pool is not None else 0
+        key_failovers = (
+            len(self.key_pool) - 1 if self.key_pool is not None else 0
+        )
         attempt = 0
         while attempt <= self.max_retries:
-            first = attempt == 0 and key_failovers == len(self.key_pool or []) - 1
-            kind = "embedding" if first else ("retry" if attempt else "key_switch")
-            api_key = self.key_pool.acquire(kind) if self.key_pool is not None else self.api_key
+            first = (
+                attempt == 0 and key_failovers == len(self.key_pool or []) - 1
+            )
+            kind = (
+                "embedding"
+                if first
+                else ("retry" if attempt else "key_switch")
+            )
+            api_key = (
+                self.key_pool.acquire(kind)
+                if self.key_pool is not None
+                else self.api_key
+            )
             try:
                 response = self._post(api_key, inputs)
             except requests.RequestException:
@@ -121,8 +141,8 @@ class OpenRouterEmbeddings:
                 attempt += 1
                 continue
             if response.status_code == 429 and self.key_pool is not None:
-                # Per-day: the key is used up until 00:00 UTC; per-minute: it rests.
-                # Either way the next key is tried at once.
+                # Per-day: the key is used up until 00:00 UTC; per-minute: it
+                # rests. Either way the next key is tried at once.
                 self.key_pool.note_rate_limited(api_key, response.text)
                 if key_failovers > 0 and self.key_pool.usage().remaining > 0:
                     key_failovers -= 1
@@ -137,7 +157,9 @@ class OpenRouterEmbeddings:
             raise RuntimeError("Embedding request ended without a response.")
         return response
 
-    def _vectors(self, response: requests.Response, count: int) -> list[list[float]]:
+    def _vectors(
+        self, response: requests.Response, count: int
+    ) -> list[list[float]]:
         """The response's vectors in input order, validated and normalized."""
         payload: Any = response.json()
         try:
@@ -173,15 +195,21 @@ class OpenRouterEmbeddings:
             _QUERY_VECTOR_CACHE.set(key, array("f", vector))
         return vector
 
-
     def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         """Several queries in one request (cached ones are reused), for
         decomposed questions: one embedding call however many parts."""
-        keys = [(self.model, self.dimension, " ".join(text.split())) for text in texts]
+        keys = [
+            (self.model, self.dimension, " ".join(text.split()))
+            for text in texts
+        ]
         vectors: list[list[float] | None] = [None] * len(texts)
         missing: list[int] = []
         for index, key in enumerate(keys):
-            cached = _QUERY_VECTOR_CACHE.get(key) if self.cache_ttl_seconds > 0 else None
+            cached = (
+                _QUERY_VECTOR_CACHE.get(key)
+                if self.cache_ttl_seconds > 0
+                else None
+            )
             if cached is not None:
                 vectors[index] = list(cached)
             else:
@@ -201,7 +229,9 @@ def clear_query_vector_cache() -> None:
 
 
 def _is_daily_quota_error(response: requests.Response) -> bool:
-    """OpenRouter's free-tier daily cap resets at midnight UTC; retrying is futile."""
+    """OpenRouter's free-tier daily cap resets at midnight UTC; retrying is
+    futile.
+    """
     return response.status_code == 429 and "per-day" in response.text
 
 
@@ -212,8 +242,12 @@ def _normalize_vector(value: Any) -> list[float]:
         raise ValueError("The embedding service returned a malformed vector.")
     vector = [float(item) for item in value]
     if len(vector) > 4000:
-        raise ValueError("Embedding dimensions exceed the PostgreSQL halfvec index limit.")
+        raise ValueError(
+            "Embedding dimensions exceed the PostgreSQL halfvec index limit."
+        )
     magnitude = sqrt(sum(item * item for item in vector))
     if not isfinite(magnitude) or magnitude == 0:
-        raise ValueError("The embedding service returned a zero or non-finite vector.")
+        raise ValueError(
+            "The embedding service returned a zero or non-finite vector."
+        )
     return [item / magnitude for item in vector]

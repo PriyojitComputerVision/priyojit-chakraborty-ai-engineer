@@ -13,7 +13,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-_tally: ContextVar[dict[str, int] | None] = ContextVar("llm_call_tally", default=None)
+_tally: ContextVar[dict[str, int] | None] = ContextVar(
+    "llm_call_tally", default=None
+)
 _phase: ContextVar[str | None] = ContextVar("llm_call_phase", default=None)
 _lock = threading.Lock()
 
@@ -67,7 +69,7 @@ WAIT_KEY = "_waited_ms"  # time spent waiting for a free key; not a request
 
 
 def record_wait(seconds: float) -> None:
-    """Time this answer waited because every key was at its per-minute limit."""
+    """Time this answer waited because every key hit its per-minute limit."""
     tally = _tally.get()
     if tally is None:
         return
@@ -80,8 +82,8 @@ def total(tally: dict[str, int]) -> int:
 
 
 def describe(tally: dict[str, int]) -> str:
-    """For example "This answer used 4 free-model requests: 1 embedding, 2 model
-    calls, 1 retry on another key." (empty when nothing was sent)."""
+    """For example "This answer used 4 free-model requests: 1 embedding, 2
+    model calls, 1 retry on another key." (empty when nothing was sent)."""
     count = total(tally)
     if not count:
         return ""
@@ -95,7 +97,7 @@ def describe(tally: dict[str, int]) -> str:
     waited = round(tally.get(WAIT_KEY, 0) / 1000)
     if waited:
         text += (
-            f" It waited {waited}s for a free key, as each key allows only so many"
-            " requests a minute."
+            f" It waited {waited}s for a free key, as each key allows only "
+            "so many requests a minute."
         )
     return text

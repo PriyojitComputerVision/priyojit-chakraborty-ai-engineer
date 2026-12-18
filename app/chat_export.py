@@ -2,7 +2,8 @@
 the "AI can make mistakes" note in the footer, clickable links.
 
 Source citations ([S#], [P#]) are left out: their resume-viewer links expire
-when the resume is re-indexed, so a note points the reader to the resume itself.
+when the resume is re-indexed, so a note points the reader to the resume
+itself.
 
 The browser sends the transcript it shows; nothing is stored. Only https links
 and links on this site are kept as links; anything else stays plain text.
@@ -27,13 +28,16 @@ NAME = "Priyojit Chakraborty"
 TITLE = "Senior AI Engineer · EPAM Systems"
 LINKEDIN = "https://www.linkedin.com/in/priyojit-chakraborty-computer-vision/"
 GITHUB = "https://github.com/PriyojitComputerVision"
-DISCLAIMER = "AI can make mistakes, so do recheck the answers against the resume."
+DISCLAIMER = (
+    "AI can make mistakes, so do recheck the answers against the resume."
+)
 # Shown once, above the chat; the PDF and the copied answers say the same.
 SOURCES_NOTE = (
     "Source citations are not included, since their links will expire. "
     "For ease, please look at the resume for the details:"
 )
-RESUME_PATH = "/api/resume/download?from=chat-pdf"  # counted as "Saved chat PDF" (app.downloads)
+# Counted as "Saved chat PDF" (app.downloads).
+RESUME_PATH = "/api/resume/download?from=chat-pdf"
 
 MAX_MESSAGES = 80
 MAX_TEXT = 6000
@@ -60,10 +64,14 @@ class ExportMessage(BaseModel):
 
 class ChatExport(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    messages: list[ExportMessage] = Field(min_length=1, max_length=MAX_MESSAGES)
+    messages: list[ExportMessage] = Field(
+        min_length=1, max_length=MAX_MESSAGES
+    )
     # The browser's time zone (e.g. "Asia/Kolkata"), so dates are in the
     # reader's region. Missing or unknown zones fall back to UTC.
-    timezone: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_+\-/]*$")
+    timezone: str = Field(
+        default="", max_length=64, pattern=r"^[A-Za-z0-9_+\-/]*$"
+    )
 
     def local_time(self, now: datetime | None = None) -> datetime:
         """`now` on the reader's clock (daylight saving included), else UTC."""
@@ -79,7 +87,10 @@ class ChatExport(BaseModel):
         """For example "11 Dec 2026, 20:52 IST (UTC+05:30)"."""
         local = self.local_time(now)
         total = int((local.utcoffset() or timedelta()).total_seconds() // 60)
-        offset = f"UTC{'-' if total < 0 else '+'}{abs(total) // 60:02d}:{abs(total) % 60:02d}"
+        offset = (
+            f"UTC{'-' if total < 0 else '+'}{abs(total) // 60:02d}:"
+            f"{abs(total) % 60:02d}"
+        )
         abbreviation = local.tzname() or ""
         if total == 0 and abbreviation in ("UTC", ""):
             return f"{local:%d %b %Y, %H:%M} UTC"
@@ -89,12 +100,34 @@ class ChatExport(BaseModel):
 
 
 # Core PDF fonts are Latin-1: common typography is mapped, the rest dropped.
-_TYPOGRAPHY = str.maketrans({
-    "‘": "'", "’": "'", "‚": "'", "“": '"', "”": '"', "„": '"',
-    "–": "-", "—": "-", "‒": "-", "−": "-", "…": "...", "•": "-", "·": "-",
-    "→": "->", "←": "<-", "↗": "", "⇒": "=>", "✓": "", "✔": "", "★": "*",
-    " ": " ", " ": " ", " ": " ", "₹": "Rs ",
-})
+_TYPOGRAPHY = str.maketrans(
+    {
+        "‘": "'",
+        "’": "'",
+        "‚": "'",
+        "“": '"',
+        "”": '"',
+        "„": '"',
+        "–": "-",
+        "—": "-",
+        "‒": "-",
+        "−": "-",
+        "…": "...",
+        "•": "-",
+        "·": "-",
+        "→": "->",
+        "←": "<-",
+        "↗": "",
+        "⇒": "=>",
+        "✓": "",
+        "✔": "",
+        "★": "*",
+        " ": " ",
+        " ": " ",
+        " ": " ",
+        "₹": "Rs ",
+    }
+)
 
 
 def _latin1(text: str) -> str:
@@ -104,7 +137,9 @@ def _latin1(text: str) -> str:
 
 _MARKDOWN_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)")
 # Any citation the model writes: [S1], [S1, S2], [S1-S3], [S1; P2], [S 1].
-_CITATION = re.compile(r"\s*\[\s*[SP]\s*\d+(?:\s*(?:,|;|-|–|—|and|&)\s*(?:[SP]\s*)?\d+)*\s*\]")
+_CITATION = re.compile(
+    r"\s*\[\s*[SP]\s*\d+(?:\s*(?:,|;|-|–|—|and|&)\s*(?:[SP]\s*)?\d+)*\s*\]"
+)
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)$")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
@@ -117,7 +152,8 @@ _CONTACT = re.compile(
     # giving characters back could never help; it also rules out backtracking.
     r"(?<![\w.+-])(?P<email>[\w.+-]++@[\w-]++(?:\.[\w-]++)++)"
     r"|(?<![\w.])(?P<phone>\+?\d(?:[ -]?\d){9,14})(?!\d)"
-    r"|(?P<url>(?:https://|www\.)[^\s<>()\]]+|(?<![\w-])(?<![\w-]\.)(?:[\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)/[^\s<>()\]]*)",
+    r"|(?P<url>(?:https://|www\.)[^\s<>()\]]+|(?<![\w-])(?<![\w-]\.)(?:["
+    r"\w-]+\.)+(?:com|in|org|net|io|dev|ai|co)/[^\s<>()\]]*)",
     re.IGNORECASE,
 )
 
@@ -135,14 +171,20 @@ def _autolink(text: str) -> str:
         elif match.group("phone"):
             href = "tel:" + re.sub(r"[ -]", "", value)
         else:
-            href = value if value.lower().startswith("https://") else f"https://{value}"
+            href = (
+                value
+                if value.lower().startswith("https://")
+                else f"https://{value}"
+            )
         return f"[{value}]({href}){tail}"
 
     return _CONTACT.sub(link, text)
 
 
 def _is_mailto(url: str) -> bool:
-    """mailto:local@label.label[...]: checked by splitting, not one nested regex."""
+    """mailto:local@label.label[...]: checked by splitting, not one nested
+    regex.
+    """
     if len(url) > MAX_MAILTO_LENGTH or url[:7].lower() != "mailto:":
         return False
     local, at, domain = url[7:].partition("@")
@@ -156,7 +198,9 @@ def _is_mailto(url: str) -> bool:
 
 
 def _safe_link(url: str, base_url: str) -> str | None:
-    """Absolute https links, links on this site, and mailto:/tel: contacts only."""
+    """Absolute https links, links on this site, and mailto:/tel: contacts
+    only.
+    """
     if url.startswith("/") and not url.startswith("//"):
         return f"{base_url}{url}"
     if _is_mailto(url):
@@ -180,7 +224,7 @@ def strip_citations(text: str) -> str:
 
 
 def _line_markdown(line: str, base_url: str) -> str:
-    """One line of an answer as fpdf2 markdown: **bold** and [text](url) links."""
+    """An answer line as fpdf2 markdown: **bold** and [text](url) links."""
     pieces: list[str] = []
     position = 0
     for match in _MARKDOWN_LINK.finditer(line):
@@ -206,7 +250,9 @@ class _ChatPDF(FPDF):
 
     def header(self) -> None:
         if PHOTO.is_file():  # Priyojit's photo at the top right, like the site
-            self.image(str(PHOTO), x=self.w - self.r_margin - 18, y=9, w=18, h=18)
+            self.image(
+                str(PHOTO), x=self.w - self.r_margin - 18, y=9, w=18, h=18
+            )
         self.set_y(10)
         self.set_text_color(*INK)
         self.set_font("Helvetica", "B", 15)
@@ -226,24 +272,43 @@ class _ChatPDF(FPDF):
         self.ln(6)
         self.set_draw_color(*ACCENT)
         self.set_line_width(0.5)
-        self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
+        self.line(
+            self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y()
+        )
         self.set_y(34)
 
     def footer(self) -> None:
         self.set_y(-18)
         self.set_draw_color(210, 214, 211)
         self.set_line_width(0.2)
-        self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
+        self.line(
+            self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y()
+        )
         self.ln(1.5)
         self.set_font("Helvetica", "", 7.5)
         self.set_text_color(*MUTED)
-        self.cell(0, 4, _latin1(f"{NAME} · Resume assistant chat · exported {self.exported}"))
-        self.cell(0, 4, f"Page {self.page_no()} of {{nb}}", align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(
+            0,
+            4,
+            _latin1(
+                f"{NAME} · Resume assistant chat · exported {self.exported}"
+            ),
+        )
+        self.cell(
+            0,
+            4,
+            f"Page {self.page_no()} of {{nb}}",
+            align="R",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+        )
         self.set_font("Helvetica", "I", 7.5)
         self.cell(0, 4, DISCLAIMER, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
 
-def build_chat_pdf(export: ChatExport, base_url: str, now: datetime | None = None) -> bytes:
+def build_chat_pdf(
+    export: ChatExport, base_url: str, now: datetime | None = None
+) -> bytes:
     """Render the transcript; returns the PDF bytes."""
     base_url = base_url.rstrip("/")
     pdf = _ChatPDF(base_url, export.time_label(now))
@@ -265,7 +330,13 @@ def build_chat_pdf(export: ChatExport, base_url: str, now: datetime | None = Non
         is_user = message.role == "user"
         pdf.set_font("Helvetica", "B", 9)
         pdf.set_text_color(*(MUTED if is_user else ACCENT))
-        pdf.cell(0, 6, "You asked" if is_user else "Resume assistant", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(
+            0,
+            6,
+            "You asked" if is_user else "Resume assistant",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+        )
         pdf.set_text_color(*INK)
         for raw_line in _latin1(strip_citations(message.text)).splitlines():
             line = raw_line.rstrip()

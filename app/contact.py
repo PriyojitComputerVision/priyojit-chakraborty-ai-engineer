@@ -91,7 +91,9 @@ def store_contact_message(
     return int(row[0])
 
 
-def list_contact_messages(settings: Settings, limit: int = 50) -> list[dict[str, Any]]:
+def list_contact_messages(
+    settings: Settings, limit: int = 50
+) -> list[dict[str, Any]]:
     with psycopg.connect(settings.database_url) as connection:
         rows = guarded_execute(
             connection,
@@ -109,17 +111,25 @@ def smtp_configured(settings: Settings) -> bool:
     return bool(settings.smtp_host and settings.contact_notify_to)
 
 
-def _send_notification(settings: Settings, message_id: int, request: ContactRequest) -> None:
+def _send_notification(
+    settings: Settings, message_id: int, request: ContactRequest
+) -> None:
     email = EmailMessage()
     email["Subject"] = f"Portfolio enquiry from {request.name}"
-    email["From"] = settings.smtp_from or settings.smtp_username or settings.contact_notify_to
+    email["From"] = (
+        settings.smtp_from
+        or settings.smtp_username
+        or settings.contact_notify_to
+    )
     email["To"] = settings.contact_notify_to
     email["Reply-To"] = request.email
     email.set_content(
         f"Name: {request.name}\nEmail: {request.email}\n\n{request.message}\n"
     )
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+        with smtplib.SMTP(
+            settings.smtp_host, settings.smtp_port, timeout=20
+        ) as smtp:
             smtp.starttls()
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
@@ -131,10 +141,15 @@ def _send_notification(settings: Settings, message_id: int, request: ContactRequ
                 (message_id,),
             )
     except (OSError, smtplib.SMTPException, psycopg.Error):
-        logger.exception("Contact message %s stored but email notification failed.", message_id)
+        logger.exception(
+            "Contact message %s stored but email notification failed.",
+            message_id,
+        )
 
 
-def notify_owner_async(settings: Settings, message_id: int, request: ContactRequest) -> None:
+def notify_owner_async(
+    settings: Settings, message_id: int, request: ContactRequest
+) -> None:
     if not smtp_configured(settings):
         return
     threading.Thread(

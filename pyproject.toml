@@ -47,7 +47,12 @@ testpaths = ["tests"]
 # Any warning fails the run, so deprecations are fixed when they appear.
 filterwarnings = ["error"]
 
+[tool.ruff]
+# PEP 8's maximum line length; `ruff format` wraps code to it.
+line-length = 79
+
 [tool.ruff.lint]
-# Ruff's defaults (pyflakes and the core pycodestyle errors) plus the pycodestyle
-# warnings: trailing whitespace, blank lines with spaces, a missing final newline.
-extend-select = ["W"]
+# Ruff's defaults (pyflakes and the core pycodestyle errors) plus the PEP 8
+# line length (E501) and the pycodestyle warnings: trailing whitespace, blank
+# lines with spaces, a missing final newline.
+extend-select = ["E501", "W"]

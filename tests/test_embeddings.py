@@ -64,7 +64,9 @@ def test_embedding_request_rejects_wrong_dimension(
     monkeypatch.setattr(
         embedding_module.requests,
         "post",
-        lambda **_kwargs: FakeResponse([{"index": 0, "embedding": [1.0, 0.0]}]),
+        lambda **_kwargs: FakeResponse(
+            [{"index": 0, "embedding": [1.0, 0.0]}]
+        ),
     )
     client = OpenRouterEmbeddings(
         api_key="test-key",

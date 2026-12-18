@@ -17,7 +17,9 @@ def _chunks(*pages: int) -> list[dict]:
 
 
 def test_vector_db_metrics_at_5() -> None:
-    metrics = retrieval_metrics_at_k(_chunks(1, 2, 2, 1, 3), relevant_pages={2}, k=5)
+    metrics = retrieval_metrics_at_k(
+        _chunks(1, 2, 2, 1, 3), relevant_pages={2}, k=5
+    )
     assert metrics["precision_at_5"] == pytest.approx(2 / 5)
     assert metrics["recall_at_5"] == 1.0
     assert metrics["reciprocal_rank"] == 0.5
@@ -25,7 +27,9 @@ def test_vector_db_metrics_at_5() -> None:
 
 
 def test_precision_uses_returned_chunks_when_index_is_smaller_than_k() -> None:
-    metrics = retrieval_metrics_at_k(_chunks(2, 2, 1), relevant_pages={1, 2}, k=5)
+    metrics = retrieval_metrics_at_k(
+        _chunks(2, 2, 1), relevant_pages={1, 2}, k=5
+    )
     assert metrics["precision_at_5"] == 1.0
     assert metrics["returned"] == 3
 
@@ -46,7 +50,9 @@ def _check(name: str, status: str) -> DriftCheck:
 
 
 def test_drift_verdict_no_drift() -> None:
-    verdict = diagnose_drift([_check("embedding_model", "ok"), _check("model_quality", "ok")])
+    verdict = diagnose_drift(
+        [_check("embedding_model", "ok"), _check("model_quality", "ok")]
+    )
     assert verdict.verdict == ["no_drift"]
     assert verdict.label == "NO DRIFT"
 
@@ -103,7 +109,8 @@ def test_overloaded_server_returns_429_with_retry_after(monkeypatch) -> None:
     monkeypatch.setattr(main_module, "overloaded", lambda settings: True)
     client = TestClient(main_module.app)
     response = client.post(
-        "/api/contact", json={"name": "A", "email": "a@example.com", "message": "hello there"}
+        "/api/contact",
+        json={"name": "A", "email": "a@example.com", "message": "hello there"},
     )
     assert response.status_code == 429
     assert response.headers["Retry-After"] == str(
@@ -163,7 +170,10 @@ def test_check_drift_json_stdout_is_pure_json(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         check_drift,
         "data_drift_checks",
-        lambda settings, days: [_check("embedding_model", "alert"), _check("index_freshness", "ok")],
+        lambda settings, days: [
+            _check("embedding_model", "alert"),
+            _check("index_freshness", "ok"),
+        ],
     )
     monkeypatch.setattr(sys, "argv", ["check_drift", "--json"])
     logging.getLogger("scripts.check_drift").setLevel(logging.INFO)
@@ -181,7 +191,12 @@ def test_check_drift_json_stdout_is_pure_json(monkeypatch, capsys) -> None:
 def test_daily_reset_times_are_in_ist() -> None:
     from datetime import UTC, date, datetime
 
-    from app.usage import format_ist, ist_today, next_provider_reset, next_site_reset
+    from app.usage import (
+        format_ist,
+        ist_today,
+        next_provider_reset,
+        next_site_reset,
+    )
 
     # 20:00 UTC on 10 Dec is already 01:30 AM IST on 11 Dec.
     now = datetime(2026, 12, 10, 20, 0, tzinfo=UTC)
@@ -192,9 +207,14 @@ def test_daily_reset_times_are_in_ist() -> None:
 
 def test_drift_exit_codes_identify_drift_types() -> None:
     assert diagnose_drift([_check("model_quality", "ok")]).exit_code == 0
-    both = diagnose_drift([_check("embedding_model", "alert"), _check("model_quality", "alert")])
+    both = diagnose_drift(
+        [_check("embedding_model", "alert"), _check("model_quality", "alert")]
+    )
     assert both.exit_code == 20
     everything = diagnose_drift(
-        [_check(name, "alert") for name in ("embedding_model", "index_freshness", "model_quality")]
+        [
+            _check(name, "alert")
+            for name in ("embedding_model", "index_freshness", "model_quality")
+        ]
     )
     assert everything.exit_code == 28

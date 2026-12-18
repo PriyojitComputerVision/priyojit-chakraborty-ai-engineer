@@ -13,14 +13,18 @@ LOOKBEHIND = re.compile(r"\(\?<[=!]")
 
 
 def front_end_sources() -> list[Path]:
-    return sorted((ROOT / "static").glob("*.js")) + sorted((ROOT / "templates").glob("*.html"))
+    return sorted((ROOT / "static").glob("*.js")) + sorted(
+        (ROOT / "templates").glob("*.html")
+    )
 
 
 def test_front_end_has_no_regex_lookbehind() -> None:
     offenders = [
         f"{path.relative_to(ROOT)}:{number}"
         for path in front_end_sources()
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for number, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), 1
+        )
         if LOOKBEHIND.search(line)
     ]
     assert not offenders, f"Regex lookbehind breaks Safari < 16.4: {offenders}"

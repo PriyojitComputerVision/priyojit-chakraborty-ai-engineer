@@ -22,18 +22,28 @@ from app.usage import key_pool
 logger = logging.getLogger(__name__)
 
 
-def read_resume_chunks(pdf_path: Path) -> list[tuple[str, dict[str, int | str]]]:
+def read_resume_chunks(
+    pdf_path: Path,
+) -> list[tuple[str, dict[str, int | str]]]:
     if not pdf_path.is_file():
         raise FileNotFoundError(f"Resume PDF was not found: {pdf_path}")
 
     reader = PdfReader(str(pdf_path))
     pdf_info = reader.metadata
     document_metadata = {
-        "title": _metadata_text(getattr(pdf_info, "title", None), pdf_path.stem),
+        "title": _metadata_text(
+            getattr(pdf_info, "title", None), pdf_path.stem
+        ),
         "author": _metadata_text(getattr(pdf_info, "author", None), "Unknown"),
-        "subject": _metadata_text(getattr(pdf_info, "subject", None), "Resume"),
-        "creator": _metadata_text(getattr(pdf_info, "creator", None), "Unknown"),
-        "producer": _metadata_text(getattr(pdf_info, "producer", None), "Unknown"),
+        "subject": _metadata_text(
+            getattr(pdf_info, "subject", None), "Resume"
+        ),
+        "creator": _metadata_text(
+            getattr(pdf_info, "creator", None), "Unknown"
+        ),
+        "producer": _metadata_text(
+            getattr(pdf_info, "producer", None), "Unknown"
+        ),
         "source": pdf_path.name,
         "document_sha256": hashlib.sha256(pdf_path.read_bytes()).hexdigest(),
         "page_count": len(reader.pages),
@@ -54,7 +64,9 @@ def read_resume_chunks(pdf_path: Path) -> list[tuple[str, dict[str, int | str]]]
             if document.page_content.strip():
                 # Data-poisoning guardrail: instruction-like or hidden text in
                 # the PDF is neutralised before it is embedded and indexed.
-                content, findings = sanitize_retrieved_text(document.page_content)
+                content, findings = sanitize_retrieved_text(
+                    document.page_content
+                )
                 metadata = dict(document.metadata)
                 metadata["chunk_index"] = len(chunks)
                 if findings:
@@ -78,8 +90,8 @@ def _metadata_text(value: object, fallback: str) -> str:
 def _upload_pdf_best_effort(settings: Settings) -> bool:
     """Upload to S3 without letting storage problems block indexing.
 
-    The PDF is also served by the app when S3 is unavailable, so a bad AWS key or
-    bucket must not leave the retrieval index empty (which makes every chat
+    The PDF is also served by the app when S3 is unavailable, so a bad AWS key
+    or bucket must not leave the retrieval index empty (which makes every chat
     question look out of scope).
     """
     try:
@@ -90,7 +102,9 @@ def _upload_pdf_best_effort(settings: Settings) -> bool:
         BotoCoreError,
         ClientError,
     ) as error:
-        logger.warning("Skipping S3 upload; continuing with indexing: %s", error)
+        logger.warning(
+            "Skipping S3 upload; continuing with indexing: %s", error
+        )
         return False
     return True
 
@@ -121,17 +135,21 @@ def ingest_resume(settings: Settings, upload: bool = True) -> int:
             for (content, metadata), vector in zip(batch, vectors, strict=True)
         )
 
-    # Schema changes and TRUNCATE pass the AST SQL guard only inside an explicit
-    # maintenance session; request handlers never open one.
+    # Schema changes and TRUNCATE pass the AST SQL guard only inside an
+    # explicit maintenance session; request handlers never open one.
     with maintenance_session():
-        initialize_database(settings.database_url, settings.embedding_dimension)
+        initialize_database(
+            settings.database_url, settings.embedding_dimension
+        )
         return replace_resume_chunks(settings, embedded_chunks)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Index the resume PDF.")
     parser.add_argument(
-        "--skip-upload", action="store_true", help="Do not upload the PDF to S3."
+        "--skip-upload",
+        action="store_true",
+        help="Do not upload the PDF to S3.",
     )
     arguments = parser.parse_args()
     configure_logging()

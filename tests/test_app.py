@@ -43,14 +43,21 @@ def test_homepage_and_resume_download_redirect_to_s3(
     assert "Domains worked on" in homepage.text
     assert "Construction &amp; infrastructure" in homepage.text
     assert homepage.text.count("data-mobile-disclosure") == 2
-    assert '<strong class="timeline-company">EPAM Systems</strong>' in homepage.text
-    assert '<strong class="timeline-company">Accenture</strong>' in homepage.text
+    assert (
+        '<strong class="timeline-company">EPAM Systems</strong>'
+        in homepage.text
+    )
+    assert (
+        '<strong class="timeline-company">Accenture</strong>' in homepage.text
+    )
     assert (
         '<strong class="timeline-company">Tata Consultancy Services</strong>'
         in homepage.text
     )
     assert resume.status_code == 307
-    assert resume.headers["location"] == "https://example.test/presigned-resume"
+    assert (
+        resume.headers["location"] == "https://example.test/presigned-resume"
+    )
     assert homepage.headers["cross-origin-embedder-policy"] == "require-corp"
     assert homepage.headers["cross-origin-resource-policy"] == "same-origin"
     assert homepage.headers["cross-origin-opener-policy"] == "same-origin"
@@ -69,7 +76,10 @@ def test_citation_redirect_is_fixed_to_resume_object_and_page(
     response = client.get("/api/resume/page/2?key=another-object")
 
     assert response.status_code == 307
-    assert response.headers["location"] == "https://example.test/signed-pdf#page=2"
+    assert (
+        response.headers["location"]
+        == "https://example.test/signed-pdf#page=2"
+    )
 
 
 def test_citation_page_outside_resume_returns_404(client: TestClient) -> None:
@@ -98,7 +108,10 @@ def test_small_talk_is_answered_without_model_credentials(
     ("question", "resume_related"),
     [
         ("Which projects has Priyojit led recently?", True),
-        ("Which agent frameworks and cloud platforms does he work with?", True),
+        (
+            "Which agent frameworks and cloud platforms does he work with?",
+            True,
+        ),
         ("Hi, which projects has Priyojit led recently?", True),
         ("Tell me about Priyojit Chakraborty", False),
     ],
@@ -137,7 +150,9 @@ def test_resume_questions_use_vector_retrieval(
             self, query: str, query_vector: list[float]
         ) -> list[dict[str, object]]:
             searched_questions.append(query)
-            return [{"content": "Relevant resume passage", "metadata": {"page": 1}}]
+            return [
+                {"content": "Relevant resume passage", "metadata": {"page": 1}}
+            ]
 
         def is_resume_related(self, _results: object) -> bool:
             return resume_related
@@ -154,8 +169,12 @@ def test_resume_questions_use_vector_retrieval(
 
     monkeypatch.setattr(main_module, "HybridRetriever", FakeRetriever)
     monkeypatch.setattr(main_module, "SemanticAnswerCache", FakeCache)
-    monkeypatch.setattr(main_module, "model_budget_available", lambda *_args: True)
-    monkeypatch.setattr(main_module, "_get_resume_agent", lambda *_args: object())
+    monkeypatch.setattr(
+        main_module, "model_budget_available", lambda *_args: True
+    )
+    monkeypatch.setattr(
+        main_module, "_get_resume_agent", lambda *_args: object()
+    )
     monkeypatch.setattr(
         main_module,
         "_agent_answer",
@@ -189,7 +208,9 @@ def test_chat_summarizes_prior_conversation_without_vector_search(
     state = SimpleNamespace(
         values={
             "messages": [
-                SimpleNamespace(type="human", content="What projects has he built?"),
+                SimpleNamespace(
+                    type="human", content="What projects has he built?"
+                ),
                 SimpleNamespace(
                     type="tool",
                     content="[S1] [Resume page 2] Project planning assistant",
@@ -212,7 +233,9 @@ def test_chat_summarizes_prior_conversation_without_vector_search(
     monkeypatch.setattr(
         main_module,
         "OpenRouterEmbeddings",
-        lambda **_kwargs: pytest.fail("A summary should not query embeddings."),
+        lambda **_kwargs: pytest.fail(
+            "A summary should not query embeddings."
+        ),
     )
 
     response = client.post(
@@ -240,8 +263,12 @@ def test_websocket_summarizes_prior_conversation(
     state = SimpleNamespace(
         values={
             "messages": [
-                SimpleNamespace(type="human", content="What skills does he use?"),
-                SimpleNamespace(type="tool", content="[S1] [Resume page 1] LangChain"),
+                SimpleNamespace(
+                    type="human", content="What skills does he use?"
+                ),
+                SimpleNamespace(
+                    type="tool", content="[S1] [Resume page 1] LangChain"
+                ),
                 SimpleNamespace(
                     type="ai",
                     content="He uses LangChain [S1].",
@@ -252,7 +279,9 @@ def test_websocket_summarizes_prior_conversation(
     )
 
     class FakeAgent:
-        async def aget_state(self, config: dict[str, object]) -> SimpleNamespace:
+        async def aget_state(
+            self, config: dict[str, object]
+        ) -> SimpleNamespace:
             assert config["configurable"]["thread_id"]
             return state
 
@@ -260,7 +289,9 @@ def test_websocket_summarizes_prior_conversation(
     monkeypatch.setattr(
         main_module,
         "OpenRouterEmbeddings",
-        lambda **_kwargs: pytest.fail("A summary should not query embeddings."),
+        lambda **_kwargs: pytest.fail(
+            "A summary should not query embeddings."
+        ),
     )
     client.get("/api/session")
 
@@ -275,7 +306,9 @@ def test_websocket_summarizes_prior_conversation(
             if response["type"] == "token":
                 tokens.append(response["text"])
             response = websocket.receive_json()
-        assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
+        assert (
+            "".join(tokens).strip() == response["answer"].strip()
+        )  # streamed first
 
     assert response["type"] == "complete"
     assert response["cache_type"] == "summary"
@@ -283,7 +316,9 @@ def test_websocket_summarizes_prior_conversation(
     assert response["sources"][0]["page"] == 1
 
 
-def test_faq_endpoint_includes_questions_from_the_profile(client: TestClient) -> None:
+def test_faq_endpoint_includes_questions_from_the_profile(
+    client: TestClient,
+) -> None:
     response = client.get("/api/faqs")
 
     assert response.status_code == 200
@@ -347,7 +382,11 @@ def test_model_details_are_not_exposed(client: TestClient) -> None:
     assert client.get("/api/models").status_code == 404
     homepage = client.get("/").text
     script = client.get("/static/app.js").text
-    for detail in (settings.openrouter_model, settings.embedding_model, "/api/models"):
+    for detail in (
+        settings.openrouter_model,
+        settings.embedding_model,
+        "/api/models",
+    ):
         assert detail not in homepage
         assert detail not in script
     assert "chat-models" not in homepage
@@ -357,15 +396,22 @@ def test_citation_source_validation_rejects_non_local_resume_urls() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        CitationSource(id="S1", page=1, url="https://attacker.example/file.pdf")
+        CitationSource(
+            id="S1", page=1, url="https://attacker.example/file.pdf"
+        )
 
 
-def test_websocket_rejects_cross_origin_connections(client: TestClient) -> None:
+def test_websocket_rejects_cross_origin_connections(
+    client: TestClient,
+) -> None:
     from starlette.websockets import WebSocketDisconnect
 
-    with pytest.raises(WebSocketDisconnect), client.websocket_connect(
-        "/api/chat/stream",
-        headers={"origin": "https://attacker.example"},
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(
+            "/api/chat/stream",
+            headers={"origin": "https://attacker.example"},
+        ),
     ):
         pass
 
@@ -385,7 +431,9 @@ def test_websocket_responds_to_greeting_and_updates_session_quota(
             if response["type"] == "token":
                 tokens.append(response["text"])
             response = websocket.receive_json()
-        assert "".join(tokens).strip() == response["answer"].strip()  # streamed first
+        assert (
+            "".join(tokens).strip() == response["answer"].strip()
+        )  # streamed first
 
     assert response["type"] == "complete"
     assert response["cached"] is True
@@ -414,8 +462,13 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
         openrouter_api_key_2="test-key-2",
     )
     monkeypatch.setattr(main_module, "get_settings", lambda: settings)
-    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(main_module, "model_budget_available", lambda *_args: True)
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *_args, **_kwargs: None
+    )
+    monkeypatch.setattr(
+        main_module, "model_budget_available", lambda *_args: True
+    )
+
     class FakeEmbeddings:
         def embed_query(self, _query: str) -> list[float]:
             return [1.0] * 2048
@@ -467,7 +520,12 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
             )
             yield (
                 "messages",
-                (SimpleNamespace(type="AIMessageChunk", content="Python [S1]"), {}),
+                (
+                    SimpleNamespace(
+                        type="AIMessageChunk", content="Python [S1]"
+                    ),
+                    {},
+                ),
             )
 
         async def aget_state(self, _config: object) -> SimpleNamespace:
@@ -492,7 +550,9 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
 
     monkeypatch.setattr(main_module, "HybridRetriever", FakeRetriever)
     monkeypatch.setattr(main_module, "SemanticAnswerCache", FakeCache)
-    monkeypatch.setattr(main_module, "_get_resume_agent", lambda *_args: FakeAgent())
+    monkeypatch.setattr(
+        main_module, "_get_resume_agent", lambda *_args: FakeAgent()
+    )
     client.get("/api/session")
 
     with client.websocket_connect(
@@ -520,7 +580,9 @@ def test_websocket_streams_agent_tokens_and_validated_citations(
     assert searched_questions == [question]
 
 
-def test_session_quota_is_ten_questions_and_is_displayed(client: TestClient) -> None:
+def test_session_quota_is_ten_questions_and_is_displayed(
+    client: TestClient,
+) -> None:
     for remaining in range(9, -1, -1):
         response = client.post(
             "/api/chat",
@@ -543,7 +605,12 @@ def test_session_quota_is_ten_questions_and_is_displayed(client: TestClient) -> 
     }
     assert body["chatbot_available"] is True
     # The day's call count is admin-only: never in the public session status.
-    assert not {"daily_limit", "daily_used", "daily_remaining", "daily_keys"} & set(body)
+    assert not {
+        "daily_limit",
+        "daily_used",
+        "daily_remaining",
+        "daily_keys",
+    } & set(body)
     assert over_quota.status_code == 429
 
 
@@ -572,7 +639,9 @@ def test_unlisted_origin_is_not_allowed_by_cors(client: TestClient) -> None:
 
 def _fail_if_model_used(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("FAQ answers must not reach the model or the daily quota")
+        raise AssertionError(
+            "FAQ answers must not reach the model or the daily quota"
+        )
 
     monkeypatch.setattr(main_module, "_get_resume_agent", boom)
     monkeypatch.setattr(main_module, "model_budget_available", boom)
@@ -594,7 +663,9 @@ def test_suggested_questions_use_stored_answers_without_the_model(
     expected: str,
 ) -> None:
     _fail_if_model_used(monkeypatch)
-    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *_args, **_kwargs: None
+    )
 
     response = client.post("/api/chat", json={"question": question})
 
@@ -605,7 +676,10 @@ def test_suggested_questions_use_stored_answers_without_the_model(
     assert expected in body["answer"]
     assert "[S1]" in body["answer"]
     assert body["sources"]
-    assert all(source["url"] == f"/api/resume/page/{source['page']}" for source in body["sources"])
+    assert all(
+        source["url"] == f"/api/resume/page/{source['page']}"
+        for source in body["sources"]
+    )
     assert body["calls_remaining"] == 10
     assert client.get("/api/session").json()["remaining"] == 10
     assert [step["stage"] for step in body["steps"]] == ["cache"]
@@ -617,14 +691,18 @@ def test_websocket_answers_suggested_questions_from_stored_answers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fail_if_model_used(monkeypatch)
-    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *_args, **_kwargs: None
+    )
     client.get("/api/session")
 
     with client.websocket_connect(
         "/api/chat/stream",
         headers={"origin": "http://testserver"},
     ) as websocket:
-        websocket.send_json({"question": "Can you summarize Priyojit's resume?"})
+        websocket.send_json(
+            {"question": "Can you summarize Priyojit's resume?"}
+        )
         events = []
         while not events or events[-1]["type"] not in {"complete", "error"}:
             events.append(websocket.receive_json())
@@ -641,7 +719,10 @@ def test_homepage_shows_admin_login_links(client: TestClient) -> None:
     homepage = client.get("/").text
 
     assert 'aria-label="Admin login"' in homepage
-    assert '<a href="/admin" rel="nofollow" data-admin-login aria-haspopup="dialog">Admin login</a>' in homepage
+    assert (
+        '<a href="/admin" rel="nofollow" data-admin-login '
+        'aria-haspopup="dialog">Admin login</a>' in homepage
+    )
     assert 'id="admin-login-dialog"' in homepage
 
 
@@ -649,9 +730,15 @@ def test_homepage_shows_admin_login_links(client: TestClient) -> None:
     ("question", "expected"),
     [
         ("What is his notice period?", "60 days"),
-        ("Is he a fit for a Forward Deployed Engineer role?", "Forward Deployed Engineer"),
+        (
+            "Is he a fit for a Forward Deployed Engineer role?",
+            "Forward Deployed Engineer",
+        ),
         ("Which domains has he worked in?", "Financial services"),
-        ("Does he have web penetration testing experience?", "Web penetration testing"),
+        (
+            "Does he have web penetration testing experience?",
+            "Web penetration testing",
+        ),
         ("Has he used Microsoft AI Foundry?", "Microsoft Foundry"),
     ],
 )
@@ -662,7 +749,9 @@ def test_profile_notes_are_answered_without_citations_or_the_model(
     expected: str,
 ) -> None:
     _fail_if_model_used(monkeypatch)
-    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *_args, **_kwargs: None
+    )
 
     body = client.post("/api/chat", json={"question": question}).json()
 
@@ -674,19 +763,28 @@ def test_profile_notes_are_answered_without_citations_or_the_model(
     assert body["calls_remaining"] == 10
 
 
-def test_salary_questions_point_visitors_to_priyojit(client: TestClient) -> None:
-    body = client.post("/api/chat", json={"question": "What is his expected salary?"}).json()
+def test_salary_questions_point_visitors_to_priyojit(
+    client: TestClient,
+) -> None:
+    body = client.post(
+        "/api/chat", json={"question": "What is his expected salary?"}
+    ).json()
 
     assert body["cache_type"] == "deferral"
     assert "connect with him directly" in body["answer"]
-    assert "linkedin.com/in/priyojit-chakraborty-computer-vision" in body["answer"]
+    assert (
+        "linkedin.com/in/priyojit-chakraborty-computer-vision"
+        in body["answer"]
+    )
 
 
 def test_websocket_streams_stored_answers_word_by_word(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(main_module, "_audit_request", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main_module, "_audit_request", lambda *_args, **_kwargs: None
+    )
     client.get("/api/session")
 
     with client.websocket_connect(
@@ -706,8 +804,12 @@ def test_websocket_streams_stored_answers_word_by_word(
     assert "".join(tokens) == events[-1]["answer"]
 
 
-@pytest.mark.parametrize("question", ["give me his contact details", "summarize his experience"])
-def test_relevance_gate_passes_contact_and_summary_requests(question: str) -> None:
+@pytest.mark.parametrize(
+    "question", ["give me his contact details", "summarize his experience"]
+)
+def test_relevance_gate_passes_contact_and_summary_requests(
+    question: str,
+) -> None:
     class NoMatchRetriever:
         def search(self, *_args: object, **_kwargs: object) -> list:
             return []
@@ -715,5 +817,7 @@ def test_relevance_gate_passes_contact_and_summary_requests(question: str) -> No
         def is_resume_related(self, _results: object) -> bool:
             return False  # no similarity or keyword match at all
 
-    decision = main_module.assess_relevance(NoMatchRetriever(), question, [0.0], None)
+    decision = main_module.assess_relevance(
+        NoMatchRetriever(), question, [0.0], None
+    )
     assert decision.related

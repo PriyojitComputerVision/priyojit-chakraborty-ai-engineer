@@ -72,7 +72,9 @@ def record_chat_turn(
     sources: list[dict[str, Any]] | None,
     max_conversations: int,
 ) -> None:
-    """Store one turn and prune to the newest ``max_conversations`` conversations."""
+    """Store one turn and prune to the newest ``max_conversations``
+    conversations.
+    """
     if not database_url or max_conversations <= 0:
         return
     try:
@@ -106,16 +108,21 @@ def record_chat_turn(
                 (max_conversations,),
             )
     except psycopg.Error:
-        logger.exception("Could not store the chat transcript; the chat was not affected.")
+        logger.exception(
+            "Could not store the chat transcript; the chat was not affected."
+        )
 
 
-def list_chat_conversations(database_url: str, max_conversations: int) -> list[dict[str, Any]]:
-    """Newest conversations first; turns inside each conversation oldest first."""
+def list_chat_conversations(
+    database_url: str, max_conversations: int
+) -> list[dict[str, Any]]:
+    """Newest conversations first; each one's turns oldest first."""
     with psycopg.connect(database_url) as connection:
         rows = guarded_execute(
             connection,
             """
-            SELECT t.session_digest, t.created_at, t.question, t.answer, t.outcome,
+            SELECT t.session_digest, t.created_at, t.question, t.answer,
+            t.outcome,
                    t.source_pages
             FROM chat_transcripts AS t
             JOIN (
@@ -132,7 +139,8 @@ def list_chat_conversations(database_url: str, max_conversations: int) -> list[d
     conversations: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for digest, created_at, question, answer, outcome, pages in rows:
         conversation = conversations.setdefault(
-            digest, {"session": digest[:10], "started_at": created_at, "turns": []}
+            digest,
+            {"session": digest[:10], "started_at": created_at, "turns": []},
         )
         conversation["turns"].append(
             {

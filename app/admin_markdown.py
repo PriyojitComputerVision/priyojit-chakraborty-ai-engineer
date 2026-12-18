@@ -22,7 +22,9 @@ from html import escape
 _HEADING = re.compile(r"^#{1,6}\s+(.*)$")
 _BULLET = re.compile(r"^\s*[-*•]\s+(.*)$")
 _NUMBERED = re.compile(r"^\s*\d{1,3}[.)]\s+(.*)$")
-_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(((?:https?://|/(?!/))[^\s()<>\"']{1,500})\)")
+_LINK = re.compile(
+    r"\[([^\]\n]{1,200})\]\(((?:https?://|/(?!/))[^\s()<>\"']{1,500})\)"
+)
 _BOLD = re.compile(r"\*\*([^*\s][^*\n]*)\*\*")
 _ITALIC = re.compile(r"\*([^*\s][^*\n]*)\*")
 _CODE = re.compile(r"`([^`\n]{1,300})`")
@@ -48,7 +50,10 @@ def _inline_no_code(text: str) -> str:
         out.append(_emphasis(escape(text[position : match.start()])))
         label = _emphasis(escape(match.group(1)))
         url = escape(match.group(2), quote=True)
-        out.append(f"<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">{label}</a>")
+        out.append(
+            f'<a href="{url}" target="_blank" rel="noopener '
+            f'noreferrer">{label}</a>'
+        )
         position = match.end()
     out.append(_emphasis(escape(text[position:])))
     return "".join(out)
@@ -60,7 +65,7 @@ def _emphasis(escaped: str) -> str:
 
 
 def markdown_html(text: str) -> str:
-    """Render ``text`` (an assistant answer) as safe HTML for the admin panel."""
+    """Render an assistant answer (``text``) as safe admin-panel HTML."""
     blocks: list[str] = []
     paragraph: list[str] = []
     items: list[str] = []
@@ -68,13 +73,21 @@ def markdown_html(text: str) -> str:
 
     def flush_paragraph() -> None:
         if paragraph:
-            blocks.append("<p>" + "<br>".join(_inline(line) for line in paragraph) + "</p>")
+            blocks.append(
+                "<p>"
+                + "<br>".join(_inline(line) for line in paragraph)
+                + "</p>"
+            )
             paragraph.clear()
 
     def flush_list() -> None:
         nonlocal list_tag
         if items:
-            blocks.append(f"<{list_tag}>" + "".join(f"<li>{item}</li>" for item in items) + f"</{list_tag}>")
+            blocks.append(
+                f"<{list_tag}>"
+                + "".join(f"<li>{item}</li>" for item in items)
+                + f"</{list_tag}>"
+            )
             items.clear()
         list_tag = ""
 
@@ -87,7 +100,10 @@ def markdown_html(text: str) -> str:
         if heading := _HEADING.match(stripped):
             flush_paragraph()
             flush_list()
-            blocks.append(f"<p class='md-h'><strong>{_inline(heading.group(1))}</strong></p>")
+            blocks.append(
+                f"<p class='md-h'><strong>{_inline(heading.group(1))}"
+                "</strong></p>"
+            )
             continue
         bullet = _BULLET.match(line)
         item = bullet or _NUMBERED.match(line)

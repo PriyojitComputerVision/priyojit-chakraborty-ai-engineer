@@ -6,14 +6,15 @@ count. With three keys that is 150 requests a day, capped further by
 OPENROUTER_DAILY_MAX_CALLS. The key pool (app.key_pool) counts every request as
 it is sent and reconciles with OpenRouter's figures, so the count on the admin
 panel (admin-only) moves with real usage, not just with questions asked. The
-counts are stored in PostgreSQL per UTC day (app.usage_store), so deployments don't reset them, and
-the next day starts from zero at 00:00 UTC.
+counts are stored in PostgreSQL per UTC day (app.usage_store), so deployments
+don't reset them, and the next day starts from zero at 00:00 UTC.
 
 Two signals shut the chatbot down until OpenRouter's reset at 00:00 UTC
 (5:30 AM IST): the pool has no requests left, or OpenRouter answers with its
 daily-limit 429 on every key.
 
-Visitors see the reset time in their own time zone (from the browser) and in IST.
+Visitors see the reset time in their own time zone (from the browser) and in
+IST.
 """
 
 import threading
@@ -29,7 +30,8 @@ from app.settings import Settings
 # tz database, which Windows lacks without the tzdata package).
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 DAILY_LIMIT_MESSAGE = (
-    "Today's LLM limit for this assistant has been exceeded, so the chatbot is "
+    "Today's LLM limit for this assistant has been exceeded, so the chatbot "
+    "is "
     "paused until {reset}. Please contact Priyojit directly for any details."
 )
 
@@ -161,7 +163,11 @@ def daily_usage(settings: Settings) -> DailyUsage:
 
 
 def is_daily_limit_error(error: BaseException) -> bool:
-    """True for OpenRouter's 429, from either requests (embeddings) or openai (chat)."""
+    """True for OpenRouter's 429, from either requests (embeddings) or openai
+    (chat).
+    """
     response = getattr(error, "response", None)
-    status_code = getattr(response, "status_code", None) or getattr(error, "status_code", None)
+    status_code = getattr(response, "status_code", None) or getattr(
+        error, "status_code", None
+    )
     return status_code == 429

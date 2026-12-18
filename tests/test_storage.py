@@ -55,7 +55,9 @@ def test_download_url_is_short_lived_and_object_specific(
     monkeypatch.setattr(storage.boto3, "client", lambda *_args, **_kwargs: s3)
 
     url = storage.create_resume_download_url(
-        Settings(s3_bucket="resume-bucket", s3_object_key="resumes/candidate.pdf")
+        Settings(
+            s3_bucket="resume-bucket", s3_object_key="resumes/candidate.pdf"
+        )
     )
 
     assert url == "https://example.test/signed"
@@ -94,7 +96,9 @@ def test_s3_client_uses_the_configured_bucket_region(
     assert config.s3 == {"addressing_style": "virtual"}
 
 
-def test_s3_compatible_endpoint_uses_path_style(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_s3_compatible_endpoint_uses_path_style(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Neon storage / MinIO / R2: custom endpoint, SigV4, path-style URLs."""
     captured: dict[str, Any] = {}
 
@@ -127,9 +131,9 @@ def test_citation_url_displays_the_pdf_inline_on_a_valid_page(
 
     assert url == "https://example.test/signed"
     assert s3.download_args is not None
-    assert s3.download_args[1]["Params"]["ResponseContentDisposition"].startswith(
-        "inline;"
-    )
+    assert s3.download_args[1]["Params"][
+        "ResponseContentDisposition"
+    ].startswith("inline;")
 
 
 def test_citation_page_is_validated_against_the_stored_pdf() -> None:
@@ -153,7 +157,9 @@ def test_s3_health_check_reports_rejected_credentials(
                 {"Error": {"Code": "InvalidAccessKeyId"}}, "HeadObject"
             )
 
-    monkeypatch.setattr(storage.boto3, "client", lambda *_a, **_k: RejectingS3())
+    monkeypatch.setattr(
+        storage.boto3, "client", lambda *_a, **_k: RejectingS3()
+    )
     storage.reset_s3_health_cache()
     settings = Settings(s3_bucket="resume", resume_pdf_delivery="auto")
 
@@ -166,10 +172,16 @@ def test_s3_health_check_reports_rejected_credentials(
 
 
 def test_delivery_mode_overrides_the_health_check() -> None:
-    assert storage.s3_delivery_available(Settings(resume_pdf_delivery="local")) is False
-    assert storage.s3_delivery_available(
-        Settings(s3_bucket="x", resume_pdf_delivery="s3")
-    ) is True
+    assert (
+        storage.s3_delivery_available(Settings(resume_pdf_delivery="local"))
+        is False
+    )
+    assert (
+        storage.s3_delivery_available(
+            Settings(s3_bucket="x", resume_pdf_delivery="s3")
+        )
+        is True
+    )
 
 
 class _RestoreS3:
@@ -192,7 +204,9 @@ class _RestoreS3:
 
 
 def _restore_settings(path: Path) -> Settings:
-    return Settings(s3_bucket="resume", resume_pdf_path=path, resume_pdf_delivery="auto")
+    return Settings(
+        s3_bucket="resume", resume_pdf_path=path, resume_pdf_delivery="auto"
+    )
 
 
 def test_restore_downloads_a_newer_admin_upload(monkeypatch, tmp_path) -> None:
@@ -205,7 +219,9 @@ def test_restore_downloads_a_newer_admin_upload(monkeypatch, tmp_path) -> None:
     new = b"%PDF-new resume"
     fake = _RestoreS3(new, hashlib.sha256(new).hexdigest(), modified=2_000)
     monkeypatch.setattr(storage, "_client", lambda settings: fake)
-    assert storage.restore_resume_from_storage(_restore_settings(local)) is True
+    assert (
+        storage.restore_resume_from_storage(_restore_settings(local)) is True
+    )
     assert local.read_bytes() == new
 
 
@@ -217,23 +233,33 @@ def test_restore_keeps_a_newer_git_deployed_pdf(monkeypatch, tmp_path) -> None:
     os.utime(local, (5_000, 5_000))
     fake = _RestoreS3(b"%PDF-older-upload", "different", modified=2_000)
     monkeypatch.setattr(storage, "_client", lambda settings: fake)
-    assert storage.restore_resume_from_storage(_restore_settings(local)) is False
+    assert (
+        storage.restore_resume_from_storage(_restore_settings(local)) is False
+    )
     assert fake.downloads == 0
 
 
-def test_restore_skips_identical_and_rejects_non_pdf(monkeypatch, tmp_path) -> None:
+def test_restore_skips_identical_and_rejects_non_pdf(
+    monkeypatch, tmp_path
+) -> None:
     import hashlib
     import os
 
     local = tmp_path / "resume.pdf"
     local.write_bytes(b"%PDF-same")
     os.utime(local, (1_000, 1_000))
-    same = _RestoreS3(b"%PDF-same", hashlib.sha256(b"%PDF-same").hexdigest(), 9_000)
+    same = _RestoreS3(
+        b"%PDF-same", hashlib.sha256(b"%PDF-same").hexdigest(), 9_000
+    )
     monkeypatch.setattr(storage, "_client", lambda settings: same)
-    assert storage.restore_resume_from_storage(_restore_settings(local)) is False
+    assert (
+        storage.restore_resume_from_storage(_restore_settings(local)) is False
+    )
     assert same.downloads == 0
 
     junk = _RestoreS3(b"<html>not a pdf</html>", "other", 9_000)
     monkeypatch.setattr(storage, "_client", lambda settings: junk)
-    assert storage.restore_resume_from_storage(_restore_settings(local)) is False
+    assert (
+        storage.restore_resume_from_storage(_restore_settings(local)) is False
+    )
     assert local.read_bytes() == b"%PDF-same"

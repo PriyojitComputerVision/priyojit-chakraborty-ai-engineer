@@ -14,7 +14,7 @@ DAY = date(2026, 12, 11)
 
 
 class MemoryStore(UsageStore):
-    """The table's semantics without PostgreSQL: additive counts with a floor."""
+    """The table's semantics without PostgreSQL: additive, floored counts."""
 
     def __init__(self) -> None:
         super().__init__("postgresql://unused")
@@ -25,7 +25,11 @@ class MemoryStore(UsageStore):
     def load(self, day: date) -> dict[str, int]:
         if self.fail:
             raise psycopg.OperationalError("down")
-        return {digest: used for (row_day, digest), used in self.rows.items() if row_day == day}
+        return {
+            digest: used
+            for (row_day, digest), used in self.rows.items()
+            if row_day == day
+        }
 
     def add(self, pending: list[PendingUsage]) -> dict[tuple[date, str], int]:
         if self.fail:
@@ -33,9 +37,16 @@ class MemoryStore(UsageStore):
         self.writes += 1
         for item in pending:
             current = self.rows.get((item.day, item.digest))
-            new = max(item.delta, item.floor) if current is None else max(current + item.delta, item.floor)
+            new = (
+                max(item.delta, item.floor)
+                if current is None
+                else max(current + item.delta, item.floor)
+            )
             self.rows[(item.day, item.digest)] = new
-        return {(item.day, item.digest): self.rows[(item.day, item.digest)] for item in pending}
+        return {
+            (item.day, item.digest): self.rows[(item.day, item.digest)]
+            for item in pending
+        }
 
 
 @pytest.fixture
@@ -48,7 +59,13 @@ def today(monkeypatch: pytest.MonkeyPatch) -> list[date]:
 def _pool(store: UsageStore) -> KeyPool:
     # Background writes wait long enough that the test's own flush() decides
     # when counts are written (no race with the writer thread).
-    pool = KeyPool(["key-a", "key-b"], 50, fetch_status=None, store=store, flush_delay_seconds=30)
+    pool = KeyPool(
+        ["key-a", "key-b"],
+        50,
+        fetch_status=None,
+        store=store,
+        flush_delay_seconds=30,
+    )
     pool.load_persisted()
     return pool
 
@@ -63,7 +80,9 @@ def test_counts_survive_a_restart(today: list[date]) -> None:
     for _ in range(7):
         first.acquire()
     first.flush()
-    restarted = _pool(store)  # a new deployment: a fresh process, same database
+    restarted = _pool(
+        store
+    )  # a new deployment: a fresh process, same database
     assert _used(restarted) == 7
     restarted.acquire()
     restarted.flush()
@@ -81,19 +100,31 @@ def test_a_new_utc_day_starts_from_zero(today: list[date]) -> None:
     assert _used(_pool(store)) == 0
     pool.acquire()
     pool.flush()
-    assert store.rows[(date(2026, 12, 12), key_digest("key-a"))] + store.rows.get(
-        (date(2026, 12, 12), key_digest("key-b")), 0
-    ) == 1
-    assert sum(v for (d, _), v in store.rows.items() if d == DAY) == 5  # yesterday kept
+    assert (
+        store.rows[(date(2026, 12, 12), key_digest("key-a"))]
+        + store.rows.get((date(2026, 12, 12), key_digest("key-b")), 0)
+        == 1
+    )
+    assert (
+        sum(v for (d, _), v in store.rows.items() if d == DAY) == 5
+    )  # yesterday kept
 
 
-def test_requests_counted_before_the_first_load_are_not_lost(today: list[date]) -> None:
+def test_requests_counted_before_the_first_load_are_not_lost(
+    today: list[date],
+) -> None:
     store = MemoryStore()
     old = _pool(store)
     for _ in range(4):
         old.acquire()
     old.flush()
-    new = KeyPool(["key-a", "key-b"], 50, fetch_status=None, store=store, flush_delay_seconds=30)
+    new = KeyPool(
+        ["key-a", "key-b"],
+        50,
+        fetch_status=None,
+        store=store,
+        flush_delay_seconds=30,
+    )
     new.acquire()  # a request before the stored counts were read
     new.load_persisted()
     assert _used(new) == 5
@@ -149,7 +180,9 @@ def test_only_key_digests_are_stored(today: list[date]) -> None:
 
 def test_writes_are_batched_in_the_background(today: list[date]) -> None:
     store = MemoryStore()
-    pool = KeyPool(["key-a"], 50, fetch_status=None, store=store, flush_delay_seconds=0.2)
+    pool = KeyPool(
+        ["key-a"], 50, fetch_status=None, store=store, flush_delay_seconds=0.2
+    )
     for _ in range(3):
         pool.acquire()
     import time
@@ -162,7 +195,9 @@ def test_writes_are_batched_in_the_background(today: list[date]) -> None:
     assert store.writes == 1
 
 
-def test_enable_persistence_attaches_to_new_and_existing_pools(today: list[date]) -> None:
+def test_enable_persistence_attaches_to_new_and_existing_pools(
+    today: list[date],
+) -> None:
     store = MemoryStore()
     store.rows[(DAY, key_digest("key-x"))] = 9
     existing = key_pool.get_key_pool(["key-x"], 50, sync=False)
@@ -194,12 +229,19 @@ class FakeConnection:
         return (6,)
 
 
-def test_store_sql_passes_the_sql_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_store_sql_passes_the_sql_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     log: list[str] = []
-    monkeypatch.setattr(usage_store.psycopg, "connect", lambda _url: FakeConnection(log))
+    monkeypatch.setattr(
+        usage_store.psycopg, "connect", lambda _url: FakeConnection(log)
+    )
     store = UsageStore("postgresql://example")
     store.ensure_table()
     assert store.load(DAY) == {"abc": 4}
     assert store.add([PendingUsage(DAY, "abc", 2, 0, 50)]) == {(DAY, "abc"): 6}
-    assert any(sql.startswith("CREATE TABLE IF NOT EXISTS openrouter_key_usage") for sql in log)
+    assert any(
+        sql.startswith("CREATE TABLE IF NOT EXISTS openrouter_key_usage")
+        for sql in log
+    )
     assert any("ON CONFLICT (usage_day, key_digest)" in sql for sql in log)

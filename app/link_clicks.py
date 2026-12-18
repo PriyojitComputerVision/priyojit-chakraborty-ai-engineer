@@ -1,23 +1,26 @@
-"""Resume PDF downloads and clicks on Priyojit's profile links, counted in PostgreSQL.
+"""Resume PDF downloads and clicks on Priyojit's profile links, counted in
+PostgreSQL.
 
 For the admin panel only. Two kinds of event share one table:
 
-* **Resume downloads.** Every link to the PDF goes through /api/resume/download,
-  so every download is counted, whichever URL it came from: the site's own
-  buttons carry a short ?from= tag (header, hero, chat, ...), and an untagged
-  request is put down to the site that sent it (for example linkedin.com), this
-  site, or a direct link (typed, bookmarked, or opened from an app or a PDF).
+* **Resume downloads.** Every link to the PDF goes through
+  /api/resume/download, so every download is counted, whichever URL it came
+  from: the site's own buttons carry a short ?from= tag (header, hero, chat,
+  ...), and an untagged request is put down to the site that sent it (for
+  example linkedin.com), this site, or a direct link (typed, bookmarked, or
+  opened from an app or a PDF).
 * **Profile and project link clicks.** The page reports a click on a LinkedIn,
   GitHub, email or phone link, or on pentest-agent's PyPI page or pepy.tech
-  downloads badge (POST /api/clicks) with where it was, on the website or in the
-  chatbot (a link in an answer or in the chat window). Counted once per browser,
-  link, place (website or chatbot) and day, so clicking again does not inflate it.
+  downloads badge (POST /api/clicks) with where it was, on the website or in
+  the chatbot (a link in an answer or in the chat window). Counted once per
+  browser, link, place (website or chatbot) and day, so clicking again does not
+  inflate it.
 
 The admin panel shows both kinds split into website and chatbot.
 
 Only the link, a place label and the time are stored: no IP address, no visitor
-ID, no email or phone number. Known bots and crawlers are not counted. Recording
-is best effort: a database problem never stops a download or a click.
+ID, no email or phone number. Known bots and crawlers are not counted.
+Recording is best effort: a database problem never stops a download or a click.
 """
 
 import logging
@@ -68,7 +71,8 @@ CLICK_PLACES = {
     "footer": "Footer",
     "page": "Elsewhere on the page",
 }
-# Places and download sources that are inside the chatbot; everything else is the website.
+# Places and download sources that are inside the chatbot; everything else is
+# the website.
 CHATBOT_LABELS = frozenset(
     {
         CLICK_PLACES["answer"],
@@ -123,12 +127,17 @@ def ensure_link_clicks_table(database_url: str) -> None:
         )
         guarded_execute(
             connection,
-            "CREATE INDEX IF NOT EXISTS link_clicks_target_day_idx ON link_clicks (target, click_day)",
+            "CREATE INDEX IF NOT EXISTS link_clicks_target_day_idx ON "
+            "link_clicks (target, click_day)",
         )
 
 
-def download_source(tag: str | None, referer: str | None, own_host: str) -> str:
-    """The label a download is counted under (never raw request text, except a vetted host)."""
+def download_source(
+    tag: str | None, referer: str | None, own_host: str
+) -> str:
+    """The label a download is counted under (never raw request text, except a
+    vetted host).
+    """
     if tag in DOWNLOAD_SOURCES:
         return DOWNLOAD_SOURCES[tag]
     if not referer:
@@ -147,7 +156,9 @@ def download_source(tag: str | None, referer: str | None, own_host: str) -> str:
     return host if HOST.fullmatch(host) else DIRECT
 
 
-def download_to_record(tag: str | None, referer: str | None, own_host: str, user_agent: str) -> str | None:
+def download_to_record(
+    tag: str | None, referer: str | None, own_host: str, user_agent: str
+) -> str | None:
     """The source to record for a resume download, or None for a bot."""
     if is_bot(user_agent):
         return None
@@ -155,19 +166,27 @@ def download_to_record(tag: str | None, referer: str | None, own_host: str, user
 
 
 def click_to_record(
-    session: dict[str, Any], target: str, place: str, user_agent: str, today: date
+    session: dict[str, Any],
+    target: str,
+    place: str,
+    user_agent: str,
+    today: date,
 ) -> tuple[str, str] | None:
     """(target, place label) to record for a profile link click, or None.
 
-    None for an unknown link, a bot, or a link this browser already clicked today
-    in the same part of the site (the website and the chatbot are counted apart).
+    None for an unknown link, a bot, or a link this browser already clicked
+    today in the same part of the site (the website and the chatbot are counted
+    apart).
     """
     if target not in TARGETS or is_bot(user_agent):
         return None
     label = CLICK_PLACES.get(place, CLICK_PLACES["page"])
     key = f"{target}:{'chatbot' if in_chatbot(label) else 'website'}"
     clicked = session.get("links_clicked")
-    if not isinstance(clicked, dict) or clicked.get("day") != today.isoformat():
+    if (
+        not isinstance(clicked, dict)
+        or clicked.get("day") != today.isoformat()
+    ):
         clicked = {"day": today.isoformat(), "links": []}
     if key in clicked["links"]:
         return None
@@ -176,14 +195,17 @@ def click_to_record(
     return target, label
 
 
-def record_link_event(database_url: str, target: str, source: str, today: date) -> None:
+def record_link_event(
+    database_url: str, target: str, source: str, today: date
+) -> None:
     if not database_url:
         return
     try:
         with psycopg.connect(database_url) as connection:
             guarded_execute(
                 connection,
-                "INSERT INTO link_clicks (click_day, target, source) VALUES (%s, %s, %s)",
+                "INSERT INTO link_clicks (click_day, target, source) VALUES "
+                "(%s, %s, %s)",
                 (today, target, source),
             )
     except psycopg.Error:
@@ -195,8 +217,8 @@ def record_download(database_url: str, source: str, today: date) -> None:
 
 
 def link_counts(database_url: str, today: date) -> dict[str, LinkCounts]:
-    """Per link (resume_pdf, linkedin, ...): all time, today, the busiest sources,
-    and how many of them were in the chatbot."""
+    """Per link (resume_pdf, linkedin, ...): all time, today, the busiest
+    sources, and how many of them were in the chatbot."""
     with psycopg.connect(database_url) as connection:
         totals = guarded_execute(
             connection,
@@ -209,8 +231,10 @@ def link_counts(database_url: str, today: date) -> dict[str, LinkCounts]:
         sources = guarded_execute(
             connection,
             """
-            SELECT target, source, count(*) AS n, count(*) FILTER (WHERE click_day = %s)
-            FROM link_clicks GROUP BY target, source ORDER BY target, n DESC, source
+            SELECT target, source, count(*) AS n, count(*) FILTER (WHERE
+            click_day = %s)
+            FROM link_clicks GROUP BY target, source ORDER BY target, n DESC,
+            source
             """,
             (today,),
         ).fetchall()
