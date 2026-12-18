@@ -49,7 +49,8 @@ the database under Neon's free 0.5 GB (see [Admin panel](Admin-Panel)).
 ## Visitor locations
 
 Start-up imports the DB-IP city data into the database by itself when none is
-loaded or it is over 35 days old (about 85 MB to download, a few minutes, about
+loaded or it is older than `GEOIP_REFRESH_AFTER_DAYS` (35; the other location
+settings are in `.env.example`) (about 85 MB to download, a few minutes, about
 0.1 GB in Postgres). With the shared Neon database it is usually already there.
 To import by hand, for example into a local Docker database:
 

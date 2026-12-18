@@ -183,12 +183,71 @@ def test_download_falls_back_to_last_month(tmp_path: Path, monkeypatch: pytest.M
             return httpx.Response(404)  # this month's file isn't out yet
         return httpx.Response(200, content=b"csv-bytes")
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(geoip_module.httpx, "stream", client.stream)
-    path, month = geoip_module.download(tmp_path, date(2026, 12, 2))
+    path, month = geoip_module.download(
+        tmp_path, date(2026, 12, 2), transport=httpx.MockTransport(handler)
+    )
     assert month == "2026-11" and path.read_bytes() == b"csv-bytes"
     assert not (tmp_path / "dbip-city-lite-2026-12.csv.gz").exists()  # failed file removed
-    assert geoip_module.DOWNLOAD_URL.startswith("https://")
+    assert geoip_module.DOWNLOAD_URL.startswith("https://download.db-ip.com/")
+
+
+def _download_with(tmp_path: Path, handler: object, max_bytes: int = 1_000) -> object:
+    import httpx
+
+    return geoip_module.download(
+        tmp_path, date(2026, 12, 2), max_bytes=max_bytes, transport=httpx.MockTransport(handler)
+    )
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://download.db-ip.com/free/x.csv.gz",  # downgraded to plain http
+        "https://evil.example/x.csv.gz",  # another host
+        "https://download.db-ip.com.evil.example/x.csv.gz",  # look-alike host
+    ],
+)
+def test_download_refuses_redirects_off_the_allowed_https_host(tmp_path: Path, location: str) -> None:
+    import httpx
+
+    fetched: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        fetched.append(str(request.url))
+        if request.url.host == "download.db-ip.com" and request.url.scheme == "https":
+            return httpx.Response(302, headers={"location": location})
+        return httpx.Response(200, content=b"attacker data")
+
+    with pytest.raises(RuntimeError, match="Could not download"):
+        _download_with(tmp_path, handler)
+    assert all(url.startswith("https://download.db-ip.com/") for url in fetched)  # never left
+    assert list(tmp_path.iterdir()) == []  # nothing kept
+
+
+def test_download_follows_a_redirect_on_the_same_host(tmp_path: Path) -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/free/"):
+            return httpx.Response(302, headers={"location": "https://download.db-ip.com/mirror/f.gz"})
+        return httpx.Response(200, content=b"ok")
+
+    path, _month = _download_with(tmp_path, handler)
+    assert path.read_bytes() == b"ok"
+
+
+@pytest.mark.parametrize("declare_length", [True, False])
+def test_download_stops_past_the_size_limit(tmp_path: Path, declare_length: bool) -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if declare_length:
+            return httpx.Response(200, content=b"x" * 5_000)  # Content-Length: 5000
+        return httpx.Response(200, stream=httpx.ByteStream(b"x" * 5_000), headers={})
+
+    with pytest.raises(RuntimeError, match="Could not download"):
+        _download_with(tmp_path, handler, max_bytes=1_000)
+    assert list(tmp_path.iterdir()) == []  # the partial file is removed
 
 
 def test_geo_and_location_sql_passes_the_guard() -> None:
@@ -260,7 +319,7 @@ def test_admin_shows_the_top_10_places_with_todays_date(monkeypatch: pytest.Monk
     monkeypatch.setattr(
         admin_module,
         "visitor_locations",
-        lambda url, day: visitors_module.VisitorLocations(places, 3, 1, opted_out_total=2, opted_out_today=1),
+        lambda url, day, limit=10: visitors_module.VisitorLocations(places, 3, 1, opted_out_total=2, opted_out_today=1),
     )
     monkeypatch.setattr(admin_module, "ist_today", lambda: DAY)
     payload = admin_module._locations_payload(Settings())
@@ -330,7 +389,7 @@ def test_refresh_prunes_old_logs_compacts_and_records_it(monkeypatch: pytest.Mon
     done = refresh_module.refresh_if_full("db", 400_000_000, 30)
     assert done is not None and done.rows_deleted == 900 and done.size_after == 120_000_000
     assert compacted == [["audit_events"]]  # only tables that lost rows
-    assert recorded == [(410_000_000, 120_000_000, 30, 900, "audit_events 900")]
+    assert recorded == [(410_000_000, 120_000_000, 30, 900, "audit_events 900", "automatic")]
 
 
 def test_refresh_never_prunes_counts_contacts_or_location_data() -> None:
@@ -359,7 +418,7 @@ def test_admin_notes_the_latest_refresh(monkeypatch: pytest.MonkeyPatch) -> None
     )
     note = admin_module._db_refresh_note(Settings())
     assert "Database size: 0.12 GB" in note and "at 0.40 GB" in note
-    assert "Database refreshed on 18 Dec 2026, 09:00 AM IST" in note
+    assert "Database refreshed automatically on 18 Dec 2026, 09:00 AM IST" in note
     assert "it had reached 0.41 GB and is now 0.12 GB" in note
     assert "Removed 900 rows older than 30 days (audit_events 900)" in note
 
@@ -396,7 +455,8 @@ def test_reports_download_needs_admin_and_is_a_workbook(monkeypatch: pytest.Monk
     response = client.get("/admin/reports.xlsx")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.headers["content-type"].startswith(admin_module.XLSX_TYPE)
-    assert "attachment" in response.headers["content-disposition"]
+    assert response.headers["content-disposition"].startswith('attachment; filename="report_20')
+    assert response.headers["content-disposition"].endswith('_IST.xlsx"')
     sheet = load_workbook(io.BytesIO(response.content))["Answer feedback"]
     assert sheet["A2"].value == "'=1+1" and sheet["A2"].data_type == "s"
 
@@ -411,3 +471,203 @@ def test_dashboard_links_the_excel_download(monkeypatch: pytest.MonkeyPatch) -> 
     })
     html = admin_module._stats_section(Settings(), _admin())
     assert "href='/admin/reports.xlsx'" in html and "Download all reports (Excel)" in html
+
+
+# --- filling in a place that was missing ------------------------------------------------
+
+
+def test_a_reload_may_retry_a_missing_place_a_few_times() -> None:
+    session: dict = {}
+    first = visitors_module.visit_to_record(session, BROWSER, DAY)
+    assert first and visitors_module.place_retry({}, BROWSER, DAY) is None  # not counted yet
+    tries = [visitors_module.place_retry(session, BROWSER, DAY) for _ in range(5)]
+    assert tries == [first] * visitors_module.PLACE_RETRIES + [None] * (5 - visitors_module.PLACE_RETRIES)
+    assert visitors_module.place_retry(session, "Googlebot/2.1", DAY) is None
+    assert visitors_module.place_retry(session, BROWSER, date(2026, 12, 19)) is None  # a new day counts afresh
+
+
+def test_only_an_empty_or_unknown_place_is_filled_in() -> None:
+    sql = next(c for c in visitors_module.record_visit.__code__.co_consts if "INSERT" in str(c))
+    insert = " ".join(sql.split())
+    assert "DO UPDATE SET" in insert
+    assert "WHERE (site_visitors.place_status IS NULL OR site_visitors.place_status = 'unknown')" in insert
+    assert "AND EXCLUDED.place_status <> 'unknown'" in insert  # a found place or an opt-out, never "unknown"
+    check_sql(insert, "request")
+    check_sql(
+        "SELECT place_status FROM site_visitors WHERE visit_day = %s AND visitor_digest = %s", "request"
+    )
+
+
+def test_a_reload_fills_in_a_missing_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = _Recorder()
+    kolkata = geoip_module.Location("IN", "India", "West Bengal", "Kolkata", "found")
+    needs: list[bool] = [True]
+    monkeypatch.setattr(main_module, "record_visit", recorder)
+    monkeypatch.setattr(main_module, "locate", lambda address, url: kolkata)
+    monkeypatch.setattr(main_module, "visit_needs_place", lambda url, digest, day: needs[0])
+    client = TestClient(main_module.app)
+    client.get("/api/session", headers={"User-Agent": BROWSER})  # counted
+    client.get("/api/session", headers={"User-Agent": BROWSER})  # place still missing: filled
+    needs[0] = False
+    client.get("/api/session", headers={"User-Agent": BROWSER})  # place known: nothing written
+    assert recorder.places == [kolkata, kolkata]
+
+
+# --- admin refresh buttons, grants, settings and the report file name -------------------
+
+
+def _stale_admin() -> Principal:
+    admin = _admin()
+    return Principal(
+        subject=admin.subject,
+        roles=admin.roles,
+        attributes={**admin.attributes, "login_at": str(time.time() - 9 * 3600)},
+    )
+
+
+def test_each_new_admin_action_has_its_own_rbac_abac_grant() -> None:
+    from app.access_control import ADMIN_POLICIES, VISITOR, is_authorized
+    from app.admin import ADMIN_RESOURCE
+
+    for action in ("admin:refresh_database", "admin:refresh_ip_data", "admin:export_reports"):
+        assert action in ADMIN_POLICIES
+        assert is_authorized(_admin(), action, ADMIN_RESOURCE)  # admin role, fresh login
+        assert not is_authorized(_stale_admin(), action, ADMIN_RESOURCE)  # ABAC: login too old
+        assert not is_authorized(VISITOR, action, ADMIN_RESOURCE)  # RBAC: not an admin
+    assert "admin:view_llm_usage" in admin_module.REPORT_GRANTS
+    assert "admin:read_feedback" in admin_module.REPORT_GRANTS
+
+
+def test_maintenance_block_shows_status_and_buttons(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin_module, "database_size", lambda url: 120_000_000)
+    monkeypatch.setattr(admin_module, "last_refresh", lambda url: None)
+    monkeypatch.setattr(
+        admin_module,
+        "import_ip_status",
+        lambda url: ("2026-12", datetime(2026, 12, 18, 6, 0, tzinfo=UTC), 7_007_885, 196_516),
+    )
+    html = admin_module._maintenance_section(Settings(), _admin(), "token")
+    assert "<div id='maintenance' data-refresh>" in html  # refreshed live by /admin/live
+    assert "IP location data: 2026-12 (7,007,885 ranges, 196,516 places)" in html
+    assert "action='/admin/db-refresh' data-confirm=" in html
+    assert "action='/admin/ip-data-refresh' data-confirm=" in html
+    assert html.count("name='csrf' value='token'") == 2
+    no_buttons = admin_module._maintenance_section(Settings(), _stale_admin(), "token")
+    assert "<form" not in no_buttons and "Database size" in no_buttons
+
+
+def test_running_jobs_disable_their_buttons(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin_module, "database_size", lambda url: 1)
+    monkeypatch.setattr(admin_module, "last_refresh", lambda url: None)
+    monkeypatch.setattr(admin_module, "import_ip_status", lambda url: None)
+    monkeypatch.setattr(admin_module, "refresh_running", lambda: True)
+    monkeypatch.setattr(admin_module, "ip_import_running", lambda: True)
+    html = admin_module._maintenance_section(Settings(), _admin(), "t")
+    assert "Refreshing the database now" in html and "Importing now" in html
+    assert html.count(" disabled>") == 2
+
+
+def test_live_refresh_includes_the_maintenance_block(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin_module, "_maintenance_section", lambda s, p, c: "<div id='maintenance'></div>")
+    for name in ("_resume_section", "_certificates_section"):
+        monkeypatch.setattr(admin_module, name, lambda s, c: "")
+    monkeypatch.setattr(admin_module, "_messages_section", lambda s, p: "")
+    monkeypatch.setattr(admin_module, "_feedback_section", lambda s: "")
+    monkeypatch.setattr(admin_module, "_tracing_section", lambda: "")
+    assert "maintenance" in admin_module.live_sections(Settings(), _admin(), "t")
+
+
+@pytest.mark.parametrize(
+    ("path", "starter"),
+    [("/admin/db-refresh", "start_admin_refresh"), ("/admin/ip-data-refresh", "start_admin_ip_import")],
+)
+def test_refresh_buttons_need_csrf_and_their_grant(
+    monkeypatch: pytest.MonkeyPatch, path: str, starter: str
+) -> None:
+    started: list[object] = []
+    monkeypatch.setattr(admin_module, "_admin_enabled", lambda settings: True)
+    monkeypatch.setattr(admin_module, starter, lambda *args: started.append(args) or True)
+    client = TestClient(main_module.app, follow_redirects=False)
+    assert client.post(path, data={"csrf": "forged"}).status_code == 403  # no CSRF token
+    monkeypatch.setattr(admin_module, "_check_csrf", lambda request, token: None)
+    monkeypatch.setattr(admin_module, "admin_principal", lambda request: _stale_admin())
+    assert client.post(path, data={"csrf": "x"}).status_code == 403  # ABAC: stale login
+    monkeypatch.setattr(admin_module, "admin_principal", lambda request: _admin())
+    response = client.post(path, data={"csrf": "x"})
+    assert response.status_code == 303 and response.headers["location"] == "/admin#stats"
+    assert len(started) == 1
+
+
+def test_report_file_is_named_by_ist_date_and_time() -> None:
+    made = datetime(2026, 12, 18, 11, 35, 9, tzinfo=UTC)  # 17:05:09 IST
+    assert admin_module.report_filename(made) == "report_2026-12-18_17-05-09_IST.xlsx"
+
+
+def test_admin_refresh_and_size_watch_never_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(refresh_module, "database_size", lambda url: pytest.fail("ran during a refresh"))
+    assert refresh_module._refresh_lock.acquire(blocking=False)
+    try:
+        assert refresh_module.refresh_running()
+        assert refresh_module.refresh_if_full("db", 1, 30) is None
+        assert refresh_module.start_admin_refresh("db", 30) is False
+    finally:
+        refresh_module._refresh_lock.release()
+
+
+def test_ip_import_runs_once_at_a_time_and_reports_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(url: str, **kwargs: object) -> bool:
+        raise RuntimeError("download failed for https://example.invalid/x")
+
+    monkeypatch.setattr(geoip_module, "refresh", failing)
+    assert geoip_module._guarded_refresh(Settings(), force=True) is False
+    error = geoip_module.last_import_error()
+    assert error == "The IP location import failed (RuntimeError)."  # no URL or address
+    assert geoip_module._import_lock.acquire(blocking=False)
+    try:
+        assert geoip_module.start_admin_import(Settings()) is False
+        assert geoip_module._guarded_refresh(Settings(), force=False) is False
+    finally:
+        geoip_module._import_lock.release()
+
+
+def test_location_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VISITOR_TOP_LOCATIONS", "5")
+    monkeypatch.setenv("VISITOR_PLACE_RETRIES", "1")
+    monkeypatch.setenv("GEOIP_REFRESH_AFTER_DAYS", "40")
+    monkeypatch.setenv("GEOIP_CHECK_HOURS", "12")
+    monkeypatch.setenv("DB_REFRESH_CHECK_HOURS", "3")
+    settings = Settings()
+    assert (settings.visitor_top_locations, settings.visitor_place_retries) == (5, 1)
+    assert (settings.geoip_refresh_after_days, settings.geoip_check_hours) == (40, 12)
+    assert settings.db_refresh_check_hours == 3
+    assert Settings().geoip_download_url == geoip_module.DOWNLOAD_URL  # same default
+    session: dict = {}
+    visitors_module.visit_to_record(session, BROWSER, DAY)
+    assert visitors_module.place_retry(session, BROWSER, DAY, 1)
+    assert visitors_module.place_retry(session, BROWSER, DAY, 1) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz",  # not https
+        "https://download.db-ip.com/free/dbip-city-lite.csv.gz",  # no {month}
+        "https://download.db-ip.com/{month}/{other}.csv.gz",  # unknown placeholder
+        "file:///etc/{month}",
+        "https://evil.example/dbip-city-lite-{month}.csv.gz",  # not the allowed host
+        "https://download.db-ip.com.evil.example/{month}.csv.gz",  # look-alike host
+        "https://user@download.db-ip.com/{month}.csv.gz",  # credentials in the URL
+        "https://download.db-ip.com:8443/{month}.csv.gz",  # another port
+    ],
+)
+def test_geoip_download_url_must_be_https_with_month(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("GEOIP_DOWNLOAD_URL", url)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_admin_js_confirms_maintenance_buttons() -> None:
+    source = (Path(__file__).resolve().parents[1] / "static" / "admin.js").read_text(encoding="utf-8")
+    assert "form.dataset.confirm" in source and "window.confirm(question)" in source

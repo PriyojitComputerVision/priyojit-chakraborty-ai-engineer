@@ -6,6 +6,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# The only hosts the IP location data may be downloaded from, redirects included
+# (app.geoip). Kept in code on purpose: it checks GEOIP_DOWNLOAD_URL, so a typo
+# or a changed setting can't point the server somewhere else.
+GEOIP_ALLOWED_HOSTS = frozenset({"download.db-ip.com"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -58,6 +63,19 @@ class Settings(BaseSettings):
     # plan stops at 0.5 GB) log rows older than the kept days are deleted.
     db_refresh_at_bytes: int = Field(default=400_000_000, gt=0)
     db_refresh_keep_days: int = Field(default=30, gt=0)
+    # How often the size is checked (hours).
+    db_refresh_check_hours: int = Field(default=6, ge=1, le=168)
+    # Visitor locations (app.geoip, app.visitors): the DB-IP monthly file, checked
+    # every few hours and reloaded when the loaded month is this many days old.
+    geoip_download_url: str = "https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz"
+    # Stop a download past this size (the real file is about 85 MB).
+    geoip_download_max_bytes: int = Field(default=200_000_000, ge=10_000_000, le=1_000_000_000)
+    geoip_refresh_after_days: int = Field(default=35, ge=1, le=365)
+    geoip_check_hours: int = Field(default=24, ge=1, le=168)
+    # The admin panel's "top N" places, and how many same-day reloads may still
+    # fill in a place that was missing.
+    visitor_top_locations: int = Field(default=10, ge=1, le=100)
+    visitor_place_retries: int = Field(default=3, ge=0, le=20)
     embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dimension: int = Field(default=2048, ge=2048, le=2048)
     embedding_max_retries: int = Field(default=2, ge=0, le=5)
@@ -161,6 +179,27 @@ class Settings(BaseSettings):
             if key and key not in keys:
                 keys.append(key)
         return keys
+
+    @field_validator("geoip_download_url")
+    @classmethod
+    def _validate_geoip_url(cls, url: str) -> str:
+        """https on an allowed host only (GEOIP_ALLOWED_HOSTS), with a ``{month}``
+        placeholder (YYYY-MM) and nothing else to fill."""
+        from urllib.parse import urlsplit
+
+        url = url.strip()
+        parts = urlsplit(url)
+        if parts.scheme != "https" or "{month}" not in url:
+            raise ValueError("GEOIP_DOWNLOAD_URL must be an https URL containing {month}.")
+        if parts.hostname not in GEOIP_ALLOWED_HOSTS or parts.username or parts.port not in (None, 443):
+            raise ValueError(
+                f"GEOIP_DOWNLOAD_URL must be on {', '.join(sorted(GEOIP_ALLOWED_HOSTS))} (port 443)."
+            )
+        try:
+            url.format(month="2026-01")
+        except (KeyError, IndexError, ValueError) as error:
+            raise ValueError("GEOIP_DOWNLOAD_URL may only use the {month} placeholder.") from error
+        return url
 
     @field_validator("cors_allowed_origins", "websocket_allowed_origins")
     @classmethod

@@ -553,15 +553,22 @@ admin panel shows the total and today's figure.
 **Visitor locations (admin only).** Each visit row also holds a place (city,
 state, country), looked up from the IP address in DB-IP's free "IP to City Lite"
 data (CC BY 4.0), which the app imports into Neon (`geo_places`, `geo_ip_blocks`;
-refreshed monthly, `python -m app.geoip import` by hand). The IP address is never
-stored. Global Privacy Control or Do Not Track means no lookup ("opted out").
-The admin panel lists the top 10 places, today and all time.
+checked every `GEOIP_CHECK_HOURS` and reloaded when older than
+`GEOIP_REFRESH_AFTER_DAYS`; **Reload IP location data** on the admin panel, or
+`python -m app.geoip import`, reloads it now). The IP address is never stored.
+Global Privacy Control or Do Not Track means no lookup ("opted out"). The admin
+panel lists the top `VISITOR_TOP_LOCATIONS` (10) places, today and all time. A
+place missed on the first visit of the day (data not loaded yet) is filled in on
+a later reload that day (up to `VISITOR_PLACE_RETRIES` times).
 
 **Database refresh.** When Neon reaches `DB_REFRESH_AT_BYTES` (0.4 GB, under the
-free 0.5 GB), logs older than `DB_REFRESH_KEEP_DAYS` (30) are pruned (audit,
-chats, semantic cache, feedback, daily usage) and the admin panel notes it.
-Counts, places, contacts and the index are kept. **Download all reports (Excel)**
-on the admin panel (`/admin/reports.xlsx`) exports every report in one workbook.
+free 0.5 GB; checked every `DB_REFRESH_CHECK_HOURS`), logs older than
+`DB_REFRESH_KEEP_DAYS` (30) are pruned (audit, chats, semantic cache, feedback,
+daily usage) and the admin panel notes it; **Refresh database now** does the
+same on demand. Counts, places, contacts and the index are kept. **Download all
+reports (Excel)** (`/admin/reports.xlsx`) exports every report in one workbook,
+`report_YYYY-MM-DD_HH-MM-SS_IST.xlsx`. Each of these admin actions has its own
+RBAC + ABAC grant.
 
 **Resume downloads and profile link clicks (admin only).** Table `link_clicks`
 (day, link, place label, time; no IP address, visitor ID, email or phone

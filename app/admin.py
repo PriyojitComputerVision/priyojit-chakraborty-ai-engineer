@@ -6,6 +6,8 @@
 * ``POST /admin/resume``  upload a new resume PDF: validated, swapped in
   atomically, and re-indexed in the background. While that runs, the public
   site shows the "new resume coming soon" page.
+* ``POST /admin/db-refresh``       prune old log rows and compact now (confirm first)
+* ``POST /admin/ip-data-refresh``  reload the IP location data now, in the background
 * ``GET  /admin/status``  JSON status for the update job
 
 Every admin action is checked with admin-level RBAC/ABAC
@@ -58,11 +60,23 @@ from app.certificates import (
 )
 from app.chat_log import list_chat_conversations
 from app.contact import list_contact_messages
+from app.db_refresh import (
+    BY_ADMIN,
+    database_size,
+    gigabytes,
+    last_refresh,
+    last_refresh_error,
+    refresh_running,
+    start_admin_refresh,
+)
 from app.db_refresh import KEPT as KEPT_ON_REFRESH
-from app.db_refresh import database_size, gigabytes, last_refresh
 from app.feedback import list_feedback
 from app.geoip import ATTRIBUTION as GEOIP_ATTRIBUTION
 from app.geoip import ATTRIBUTION_URL as GEOIP_ATTRIBUTION_URL
+from app.geoip import import_running as ip_import_running
+from app.geoip import import_status as import_ip_status
+from app.geoip import last_import_error as last_ip_import_error
+from app.geoip import start_admin_import as start_admin_ip_import
 from app.langsmith_view import tracing_overview
 from app.link_clicks import RESUME, TARGETS, link_counts
 from app.reports_export import build_workbook as build_reports_workbook
@@ -641,11 +655,15 @@ def call_level(used: int, limit: int, available: bool = True) -> str:
 
 
 def _locations_payload(settings: Settings) -> dict[str, Any]:
-    """Top 10 visitor places (city, state, country), with today's (IST) count."""
+    """Top visitor places (VISITOR_TOP_LOCATIONS; city, state, country), with today's (IST) count."""
     today = ist_today()
-    base: dict[str, Any] = {"date": f"{today.day} {today:%b %Y}", "source": GEOIP_ATTRIBUTION}
+    base: dict[str, Any] = {
+        "date": f"{today.day} {today:%b %Y}",
+        "source": GEOIP_ATTRIBUTION,
+        "limit": settings.visitor_top_locations,
+    }
     try:
-        found = visitor_locations(settings.database_url, today)
+        found = visitor_locations(settings.database_url, today, settings.visitor_top_locations)
     except psycopg.Error:
         return {
             **base,
@@ -777,7 +795,7 @@ def _unplaced_text(locations: dict[str, Any]) -> str:
 
 
 def _locations_html(locations: dict[str, Any]) -> str:
-    """Top 10 visitor places with today's and all-time counts."""
+    """Top visitor places with today's and all-time counts."""
     if locations["status"] != "ok":
         body = "<span class='error' data-stat='locations-rows'>Visitor locations unavailable (database error).</span>"
     else:
@@ -792,7 +810,7 @@ def _locations_html(locations: dict[str, Any]) -> str:
     return (
         "<div class='stat stat-wide' id='stat-locations'><span class='stat-head'>"
         "<span class='tally-mark' aria-hidden='true'>📍</span>"
-        "<span class='stat-label'>Top 10 visitor locations</span></span>"
+        f"<span class='stat-label'>Top {int(locations.get('limit', 10))} visitor locations</span></span>"
         f"{body}"
         "<span class='hint'>City, state and country from the visitor's IP address, looked up "
         "offline; the address itself is never stored. The city is often the internet "
@@ -874,10 +892,15 @@ def _db_refresh_note(settings: Settings) -> str:
         f"Database size: {escape(gigabytes(size))}; old log rows are cleared automatically "
         f"at {escape(limit)} (Neon's free plan stops at 0.5 GB)."
     )
+    if refresh_running():
+        note += " <strong>🧹 Refreshing the database now…</strong>"
+    elif last_refresh_error():
+        note += f" <strong>{escape(last_refresh_error() or '')}</strong>"
     if latest is not None:
         when = latest.refreshed_at.astimezone(IST)
+        how = "by the admin" if latest.triggered_by == BY_ADMIN else "automatically"
         note += (
-            f" <strong>🧹 Database refreshed on {when.day} {when:%b %Y, %I:%M %p} IST</strong>: "
+            f" <strong>🧹 Database refreshed {how} on {when.day} {when:%b %Y, %I:%M %p} IST</strong>: "
             f"it had reached {escape(gigabytes(latest.size_before))} and is now "
             f"{escape(gigabytes(latest.size_after))}. Removed {latest.rows_deleted:,} rows older "
             f"than {latest.kept_days} days ({escape(latest.detail)}). {escape(KEPT_ON_REFRESH)}"
@@ -885,14 +908,73 @@ def _db_refresh_note(settings: Settings) -> str:
     return f"<p class='hint' id='db-refresh'>{note}</p>"
 
 
-def _stats_section(settings: Settings, principal: Principal) -> str:
+def _ip_data_note(settings: Settings) -> str:
+    """Which month of IP location data is loaded, and whether an import is running."""
+    try:
+        loaded = import_ip_status(settings.database_url)
+    except psycopg.Error:
+        loaded = None
+    if loaded is None:
+        note = "IP location data: not loaded yet."
+    else:
+        month, imported_at, ranges, places = loaded
+        when = imported_at.astimezone(IST)
+        note = (
+            f"IP location data: {escape(month)} ({ranges:,} ranges, {places:,} places), imported "
+            f"{when.day} {when:%b %Y, %I:%M %p} IST; checked daily and reloaded when over "
+            f"{settings.geoip_refresh_after_days} days old."
+        )
+    if ip_import_running():
+        note += " <strong>⟳ Importing now (a few minutes)…</strong>"
+    elif last_ip_import_error():
+        note += f" <strong>{escape(last_ip_import_error() or '')}</strong>"
+    return f"<p class='hint' id='ip-data'>{note}</p>"
+
+
+def _maintenance_section(settings: Settings, principal: Principal, csrf: str) -> str:
+    """Database size and IP data status, each with its button when its own admin
+    grant (RBAC + ABAC) allows it; refreshes live (data-refresh)."""
+    buttons = ""
+    if is_authorized(principal, "admin:refresh_database", ADMIN_RESOURCE):
+        busy = " disabled" if refresh_running() else ""
+        buttons += (
+            "<form method='post' action='/admin/db-refresh' data-confirm="
+            f"'Delete log rows older than {settings.db_refresh_keep_days} days and compact the database now?'>"
+            f"<input type='hidden' name='csrf' value='{csrf}'>"
+            f"<button type='submit' class='quiet'{busy}>🧹 Refresh database now</button></form>"
+        )
+    if is_authorized(principal, "admin:refresh_ip_data", ADMIN_RESOURCE):
+        busy = " disabled" if ip_import_running() else ""
+        buttons += (
+            "<form method='post' action='/admin/ip-data-refresh' data-confirm="
+            "'Download and reload the IP location data now? It takes a few minutes.'>"
+            f"<input type='hidden' name='csrf' value='{csrf}'>"
+            f"<button type='submit' class='quiet'{busy}>⟳ Reload IP location data</button></form>"
+        )
+    actions = f"<div class='maintenance-actions'>{buttons}</div>" if buttons else ""
+    return (
+        "<div id='maintenance' data-refresh>"
+        f"{_db_refresh_note(settings)}{_ip_data_note(settings)}{actions}</div>"
+    )
+
+
+def _can_export_reports(principal: Principal) -> bool:
+    return all(is_authorized(principal, action, ADMIN_RESOURCE) for action in REPORT_GRANTS)
+
+
+def _stats_section(settings: Settings, principal: Principal, csrf: str = "") -> str:
     payload = stats_payload(settings, principal)
+    export = (
+        "<p><a class='button' href='/admin/reports.xlsx' download>"
+        "<span aria-hidden='true'>⬇</span> Download all reports (Excel)</a></p>"
+        if _can_export_reports(principal)
+        else ""
+    )
     return (
         "<section class='card' id='stats'>"
         "<h2>Today at a glance <span class='live' id='stats-live' title='Refreshes on its own' hidden><span class='refresh-icon' aria-hidden='true'>⟳</span> auto-refresh</span></h2>"
-        "<p><a class='button' href='/admin/reports.xlsx' download>"
-        "<span aria-hidden='true'>⬇</span> Download all reports (Excel)</a></p>"
-        f"{_db_refresh_note(settings)}"
+        f"{export}"
+        f"{_maintenance_section(settings, principal, csrf)}"
         f"<div class='stats' id='stats-body' data-src='/admin/stats'>{_stats_html(payload)}</div>"
         "<p class='hint legend'><span class='light green'></span> under 50% of the day's limit "
         "<span class='light yellow'></span> 50–80% <span class='light red'></span> over 80% or paused. "
@@ -1075,6 +1157,9 @@ def live_sections(settings: Settings, principal: Principal, csrf: str) -> dict[s
         sections["feedback"] = _feedback_section(settings)
     if is_authorized(principal, "admin:view_tracing", ADMIN_RESOURCE):
         sections["tracing"] = _tracing_section()
+    if is_authorized(principal, "admin:view_dashboard", ADMIN_RESOURCE):
+        # The notes need the dashboard grant; each button checks its own.
+        sections["maintenance"] = _maintenance_section(settings, principal, csrf)
     if is_authorized(principal, "admin:manage_certificates", ADMIN_RESOURCE):
         sections["certificates"] = (
             f"<div id='certificates' data-refresh>{_certificates_section(settings, csrf)}</div>"
@@ -1092,7 +1177,7 @@ def _dashboard(request: Request, settings: Settings, principal: Principal) -> HT
         "<header><h1>Resume admin</h1>"
         f"<form method='post' action='/admin/logout'><input type='hidden' name='csrf' value='{csrf}'>"
         f"<button type='submit' class='quiet'>Sign out {escape(principal.subject)}</button></form></header>"
-        f"{_stats_section(settings, principal)}"
+        f"{_stats_section(settings, principal, csrf)}"
         + _office(
             "desk",
             [("manager", AGENT_WELCOME if welcome else AGENT_BACK)],
@@ -1268,6 +1353,34 @@ async def admin_upload_resume(
     return RedirectResponse("/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
+@router.post("/admin/db-refresh", include_in_schema=False)
+def admin_db_refresh(
+    request: Request, settings: SettingsDep, csrf: Annotated[str, Form(max_length=64)]
+) -> RedirectResponse:
+    """Prune and compact the database now (the same refresh as at the size limit)."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    _check_csrf(request, csrf)
+    _require_admin(request, "admin:refresh_database")
+    if start_admin_refresh(settings.database_url, settings.db_refresh_keep_days):
+        logger.info("Database refresh started by the admin.")
+    return RedirectResponse("/admin#stats", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/admin/ip-data-refresh", include_in_schema=False)
+def admin_ip_data_refresh(
+    request: Request, settings: SettingsDep, csrf: Annotated[str, Form(max_length=64)]
+) -> RedirectResponse:
+    """Download and reload the IP location data now, in the background."""
+    if not _admin_enabled(settings):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    _check_csrf(request, csrf)
+    _require_admin(request, "admin:refresh_ip_data")
+    if start_admin_ip_import(settings):
+        logger.info("IP location import started by the admin.")
+    return RedirectResponse("/admin#stats", status_code=status.HTTP_303_SEE_OTHER)
+
+
 @router.get("/admin/status", include_in_schema=False)
 def admin_status(request: Request) -> dict[str, Any]:
     _require_admin(request, "admin:view_dashboard")
@@ -1320,15 +1433,33 @@ def admin_stats(request: Request, settings: SettingsDep) -> JSONResponse:
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+def report_filename(made_at: datetime) -> str:
+    """``report_<date>_<time>_IST.xlsx`` in IST, e.g. report_2026-12-18_17-05-09_IST.xlsx
+    (hyphens in the time: a colon is not allowed in Windows file names)."""
+    return f"report_{made_at.astimezone(IST):%Y-%m-%d_%H-%M-%S}_IST.xlsx"
+
+
+REPORT_GRANTS = (
+    "admin:export_reports",
+    "admin:view_dashboard",
+    "admin:view_llm_usage",
+    "admin:read_feedback",
+)
+
+
 @router.get("/admin/reports.xlsx", include_in_schema=False)
 def admin_reports_workbook(request: Request, settings: SettingsDep) -> Response:
-    """Every report in one Excel workbook (app.reports_export)."""
+    """Every report in one Excel workbook (app.reports_export).
+
+    RBAC + ABAC: its own grant, plus the grants of the dashboard parts it holds
+    (LLM call counts, answer feedback), so it never shows more than the dashboard."""
     if not _admin_enabled(settings):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    _require_admin(request, "admin:view_dashboard")
-    today = ist_today()
+    for action in REPORT_GRANTS:
+        _require_admin(request, action)
+    now = datetime.now(IST)  # the file is named by the IST date and time it was made
     try:
-        body = build_reports_workbook(settings.database_url, today)
+        body = build_reports_workbook(settings.database_url, now.date())
     except psycopg.Error as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1338,7 +1469,7 @@ def admin_reports_workbook(request: Request, settings: SettingsDep) -> Response:
         content=body,
         media_type=XLSX_TYPE,
         headers={
-            "Content-Disposition": f'attachment; filename="resume-site-reports-{today.isoformat()}.xlsx"',
+            "Content-Disposition": f'attachment; filename="{report_filename(now)}"',
             "Cache-Control": "no-store",
         },
     )

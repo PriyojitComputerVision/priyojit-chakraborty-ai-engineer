@@ -32,6 +32,9 @@
 | Many visitors listed as "opted out" | Their browsers send Global Privacy Control or Do Not Track (Brave, some Firefox and DuckDuckGo setups) | Expected: no lookup is done for them, by design |
 | Admin shows "🧹 Database refreshed on …" | The database reached `DB_REFRESH_AT_BYTES` (0.4 GB), so logs older than `DB_REFRESH_KEEP_DAYS` were pruned | Nothing to do. If it repeats often, lower `DB_REFRESH_KEEP_DAYS` or the log limits (`CHAT_LOG_MAX_CONVERSATIONS`, `FEEDBACK_MAX_ROWS`) |
 | Database size stays near the limit after a refresh | Most of the space is data that is never pruned (resume index, IP location data ≈ 0.1 GB, visit counts) | Check sizes in Neon → Tables; the refresh only prunes logs |
+| My visit stays "unknown" for today | It was counted before the IP data loaded | Reload the page once the admin panel shows the IP data month: a reload fills it in (up to `VISITOR_PLACE_RETRIES` times a day) |
+| **Refresh database now** or **Reload IP location data** is greyed out | That job is already running (the automatic check or an earlier press) | Wait; the status line updates on its own |
+| No refresh buttons or Excel link on the panel | The admin login is over 8 hours old, so its grants (`admin:refresh_database`, `admin:refresh_ip_data`, `admin:export_reports`) no longer apply | Sign out and in again |
 | **Download all reports (Excel)** answers 503 | The database was unreachable | Try again once `/api/health` shows the database up |
 | LangSmith shows no traces | `LANGSMITH_API_KEY` missing or wrong on Render, or `LANGSMITH_PROJECT` set beside `LANGSMITH_AGENT_ID`/`LANGSMITH_AGENT_ENVIRONMENT` (LangSmith then traces nothing: `EnvAddressError … neither outranks the other` in the log; the app now drops the project) | Check `/api/health`: `tracing_client` should be `on`, `tracing_destination` `agent resume / production` and `tracing_upload_errors` 0; tracing` should be `on` and `tracing_project` `resume-production`. `off` means the startup check failed (the log says why, e.g. HTTP 401: wrong key); `not configured` means no key |
 | Admin tracing card says "LangSmith answered HTTP 410", or tracing went `off` with HTTP 410 in the log | LangSmith retired (or is briefly switching off, a "brownout") an API endpoint the app calls | The app uses the v2 endpoints (`/api/v2/sessions`, `/api/v2/runs/query`). If a 410 still appears, LangSmith → Settings → Deprecated API Usage lists the endpoint and key still calling old ones; restart the service to turn tracing back on |
@@ -71,10 +74,13 @@ rather than in a file, so the Docker image needs nothing extra:
   row and does a binary search inside it.
 - `geo_import`: the month loaded and when.
 
-At start-up the app imports the data if none is loaded or it is more than 35
-days old: it downloads this month's file (or last month's), loads it in one
-transaction, and deletes the download. Old data stays in use until the new import
-commits. To import by hand:
+At start-up, and then every `GEOIP_CHECK_HOURS` (24), the app imports the data
+if none is loaded or it is older than `GEOIP_REFRESH_AFTER_DAYS` (35): it
+downloads this month's file (or last month's) from `GEOIP_DOWNLOAD_URL`, loads it
+in one transaction, and deletes the download. Old data stays in use until the new
+import commits. The admin panel shows the month loaded and has a **Reload IP
+location data** button (one import at a time). A visit counted before the data
+loaded gets its place on a later reload that day. To import by hand:
 
 ```powershell
 uv run python -m app.geoip import

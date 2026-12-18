@@ -33,6 +33,15 @@ RBAC/ABAC applies only where it matters:
   `admin:view_tracing`,
   `admin:read_messages`, `admin:manage_certificates`, ...). Answer ratings need
   `admin:read_feedback`.
+- **Database upkeep and the report export:** one grant per action, each
+  admin role + maintenance purpose + a fresh (under 8 hours) authenticated
+  login: `admin:refresh_database` (Refresh database now),
+  `admin:refresh_ip_data` (Reload IP location data) and `admin:export_reports`
+  (the Excel download, which also needs `admin:view_dashboard`,
+  `admin:view_llm_usage` and `admin:read_feedback`, the grants of the data it
+  holds). A button or link shows only when its grant allows it, and the route
+  checks again. The two buttons are same-origin POST forms with the admin
+  CSRF token and a confirm step.
 - **Thumbs up / down** is open to every visitor (no policy), but a vote names
   only an `answer_id` the server issued for that session's answer (6 hours), it
   is same-origin only, and the stored question and answer come from the server,
@@ -141,12 +150,29 @@ logs.
   Only the city, state and country are stored, with that day's visit row.
 - Global Privacy Control (`Sec-GPC: 1`) and Do Not Track (`DNT: 1`) are
   honoured: no lookup, and the visit is recorded as "opted out".
+- The monthly data download (`GEOIP_DOWNLOAD_URL`) is locked down:
+  - The setting must be https on `download.db-ip.com` (the allowlist,
+    `GEOIP_ALLOWED_HOSTS`, is in code on purpose, not in `.env`), on port 443,
+    with no credentials and only the `{month}` placeholder; otherwise the app
+    refuses to start.
+  - Every request, redirects included (at most 3), is checked again: a redirect
+    to plain http or another host (look-alikes such as
+    `download.db-ip.com.evil.example` included) stops the download.
+  - The file may not exceed `GEOIP_DOWNLOAD_MAX_BYTES` (200 MB; the real file
+    is about 85 MB), checked against `Content-Length` and while streaming, so a
+    wrong server can't fill the disk. A failed or partial file is deleted, and
+    the import runs in one transaction, so the old data stays in use.
+  - DB-IP publishes no checksum or signature for the free file, so https to
+    the one allowed host is the integrity check. Bad data could only change
+    place names on the admin panel, which are escaped, inserted as text, and
+    neutralised in the Excel export.
 - The geo tables (`geo_places`, `geo_ip_blocks`, `geo_import`) and
   `db_refreshes` are in the SQL guard's allowlist but not request-writable:
   only the maintenance import and refresh can change them. The refresh's
   `VACUUM FULL` statements are exact strings in the maintenance allowlist, for
   the six prunable tables only.
-- The Excel report (`/admin/reports.xlsx`) needs `admin:view_dashboard`, is
+- The Excel report (`/admin/reports.xlsx`) needs `admin:export_reports` and the
+  grants of the data it holds (see Admin level above), is
   sent with `Cache-Control: no-store`, leaves out the question as typed and the
   session hash, and stores any cell starting with `=`, `+`, `-`, `@`, a tab or a
   carriage return as text with a leading `'` (no formula injection).

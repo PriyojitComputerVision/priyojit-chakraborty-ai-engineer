@@ -11,7 +11,7 @@ Never pruned: visitor and link counts (they hold the all-time totals), contact
 messages (their own retention), certificates, the resume index and the IP
 location data (replaced monthly by app.geoip).
 
-Startup maintenance checks once, then every ``CHECK_INTERVAL_SECONDS``.
+Startup maintenance checks once, then every ``DB_REFRESH_CHECK_HOURS``.
 """
 
 import logging
@@ -26,7 +26,6 @@ from app.sql_guard import guarded_execute, maintenance_session
 
 logger = logging.getLogger(__name__)
 
-CHECK_INTERVAL_SECONDS = 6 * 3600
 # (table, time column): the oldest rows go first, the newest days are kept.
 PRUNABLE: tuple[tuple[str, str], ...] = (
     ("audit_events", "occurred_at"),
@@ -46,6 +45,8 @@ PRUNE_STATEMENTS: dict[str, str] = {
     "openrouter_key_usage": "DELETE FROM openrouter_key_usage WHERE usage_day < now() - %s * interval '1 day'",
     "daily_call_usage": "DELETE FROM daily_call_usage WHERE usage_date < now() - %s * interval '1 day'",
 }
+AUTOMATIC = "automatic"
+BY_ADMIN = "admin"
 KEPT = "Visitor and link counts, contact messages, certificates, the resume index and the IP location data were kept."
 
 
@@ -57,6 +58,21 @@ class Refresh:
     kept_days: int
     rows_deleted: int
     detail: str
+    triggered_by: str = AUTOMATIC
+
+
+# One refresh at a time: the size watch and the admin's button share it.
+_refresh_lock = threading.Lock()
+_last_error: str | None = None
+
+
+def refresh_running() -> bool:
+    return _refresh_lock.locked()
+
+
+def last_refresh_error() -> str | None:
+    """Why the latest refresh failed, in plain words, or None."""
+    return _last_error
 
 
 def ensure_refresh_table(database_url: str) -> None:
@@ -74,6 +90,10 @@ def ensure_refresh_table(database_url: str) -> None:
                 detail TEXT NOT NULL
             )
             """,
+        )
+        guarded_execute(
+            connection,
+            "ALTER TABLE db_refreshes ADD COLUMN IF NOT EXISTS triggered_by TEXT NOT NULL DEFAULT 'automatic'",
         )
 
 
@@ -108,9 +128,45 @@ def _compact(database_url: str, tables: list[str]) -> None:
 
 def refresh_if_full(database_url: str, limit_bytes: int, keep_days: int) -> Refresh | None:
     """Prune and compact once the database reaches ``limit_bytes``; the refresh made."""
-    before = database_size(database_url)
-    if before < limit_bytes:
-        return None
+    if not _refresh_lock.acquire(blocking=False):
+        return None  # the admin's refresh is running
+    try:
+        before = database_size(database_url)
+        if before < limit_bytes:
+            return None
+        return _refresh(database_url, keep_days, before, AUTOMATIC)
+    finally:
+        _refresh_lock.release()
+
+
+def _admin_refresh(database_url: str, keep_days: int) -> None:
+    global _last_error
+    try:
+        _refresh(database_url, keep_days, database_size(database_url), BY_ADMIN)
+        _last_error = None
+    except psycopg.Error as error:
+        _last_error = f"The database refresh failed ({type(error).__name__})."
+        logger.warning("Admin database refresh failed.", exc_info=True)
+    finally:
+        _refresh_lock.release()
+
+
+def start_admin_refresh(database_url: str, keep_days: int) -> bool:
+    """Prune and compact now, whatever the size, in the background.
+    False if a refresh is already running."""
+    if not _refresh_lock.acquire(blocking=False):
+        return False
+    try:
+        threading.Thread(
+            target=_admin_refresh, args=(database_url, keep_days), daemon=True, name="db-admin-refresh"
+        ).start()
+    except RuntimeError:
+        _refresh_lock.release()
+        raise
+    return True
+
+
+def _refresh(database_url: str, keep_days: int, before: int, triggered_by: str) -> Refresh:
     deleted = _prune(database_url, keep_days)
     _compact(database_url, [table for table, count in deleted.items() if count])
     after = database_size(database_url)
@@ -120,17 +176,18 @@ def refresh_if_full(database_url: str, limit_bytes: int, keep_days: int) -> Refr
         row = guarded_execute(
             connection,
             """
-            INSERT INTO db_refreshes (size_before, size_after, kept_days, rows_deleted, detail)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO db_refreshes
+                (size_before, size_after, kept_days, rows_deleted, detail, triggered_by)
+            VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING refreshed_at
             """,
-            (before, after, keep_days, total, detail or "nothing old enough to delete"),
+            (before, after, keep_days, total, detail or "nothing old enough to delete", triggered_by),
         ).fetchone()
     logger.warning(
-        "Database refreshed at %s: now %s, %d rows older than %d days deleted.",
-        gigabytes(before), gigabytes(after), total, keep_days,
+        "Database refreshed (%s) at %s: now %s, %d rows older than %d days deleted.",
+        triggered_by, gigabytes(before), gigabytes(after), total, keep_days,
     )
-    return Refresh(row[0], before, after, keep_days, total, detail)
+    return Refresh(row[0], before, after, keep_days, total, detail, triggered_by)
 
 
 def last_refresh(database_url: str) -> Refresh | None:
@@ -138,15 +195,17 @@ def last_refresh(database_url: str) -> Refresh | None:
         row = guarded_execute(
             connection,
             """
-            SELECT refreshed_at, size_before, size_after, kept_days, rows_deleted, detail
+            SELECT refreshed_at, size_before, size_after, kept_days, rows_deleted, detail, triggered_by
             FROM db_refreshes ORDER BY refreshed_at DESC LIMIT 1
             """,
         ).fetchone()
-    return Refresh(row[0], int(row[1]), int(row[2]), int(row[3]), int(row[4]), str(row[5])) if row else None
+    if not row:
+        return None
+    return Refresh(row[0], int(row[1]), int(row[2]), int(row[3]), int(row[4]), str(row[5]), str(row[6]))
 
 
 def start_size_watch(settings: Any) -> threading.Thread:
-    """Check now, then every CHECK_INTERVAL_SECONDS, in a daemon thread."""
+    """Check now, then every DB_REFRESH_CHECK_HOURS, in a daemon thread."""
     stop = threading.Event()
 
     def watch() -> None:
@@ -159,7 +218,7 @@ def start_size_watch(settings: Any) -> threading.Thread:
                 )
             except psycopg.Error:
                 logger.warning("Database size check failed.", exc_info=True)
-            if stop.wait(CHECK_INTERVAL_SECONDS):
+            if stop.wait(settings.db_refresh_check_hours * 3600):
                 return
 
     thread = threading.Thread(target=watch, daemon=True, name="db-size-watch")

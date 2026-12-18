@@ -49,8 +49,11 @@ only enter the secrets.
    Paste values without surrounding quotes. `SESSION_SECRET` is generated
    automatically. The Blueprint also sets `DB_REFRESH_AT_BYTES=400000000`
    (prune old logs when the database reaches 0.4 GB) and
-   `DB_REFRESH_KEEP_DAYS=30`. Visitor locations need no setting: the DB-IP data
-   is imported into Neon by the app after start-up.
+   `DB_REFRESH_KEEP_DAYS=30` and `DB_REFRESH_CHECK_HOURS=6`, and the visitor
+   location settings: `GEOIP_DOWNLOAD_URL` (https, with `{month}`),
+   `GEOIP_REFRESH_AFTER_DAYS=35`, `GEOIP_CHECK_HOURS=24`,
+   `VISITOR_TOP_LOCATIONS=10` and `VISITOR_PLACE_RETRIES=3`. None is secret; the
+   app imports the DB-IP data into Neon by itself after start-up.
 4. Click **Apply** (or **Deploy Blueprint**). The first build takes about 3–6
    minutes. Watch it under the service's **Events** and **Logs**.
 
