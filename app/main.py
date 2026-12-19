@@ -92,6 +92,7 @@ from app.conversation import (
     agent_question,
     decompose_question,
     english_only_response,
+    is_assistant_or_site_question,
     is_contact_request,
     is_conversation_summary_request,
     is_resume_overview_request,
@@ -220,6 +221,7 @@ ENGLISH_ONLY_STEP = (
     "The question isn't in English. I answer in English only for now, so it "
     "wasn't sent to the agent and didn't use a question."
 )
+SCOPE_STEP = "This doesn't look like a question about Priyojit's resume."
 DEFERRAL_STEP = (
     "This is a personal topic Priyojit prefers to discuss directly, so I "
     "pointed you to him."
@@ -2166,9 +2168,20 @@ def _stored_chat_answer(
     calls_remaining: int,
     audit: Any,
 ) -> ChatResponse | None:
-    """A personal-topic deferral, a stored FAQ answer or a conversation
-    summary.
+    """An assistant/site refusal, a personal-topic deferral, a stored FAQ
+    answer or a conversation summary.
     """
+    if is_assistant_or_site_question(safe_question):
+        audit(
+            "out_of_scope_refused",
+            {
+                "calls_remaining": calls_remaining,
+                "reason": "assistant_or_site",
+            },
+        )
+        return ChatResponse(
+            answer=OUT_OF_SCOPE_ANSWER, calls_remaining=calls_remaining
+        )
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
         audit("personal_topic_deferred", {"calls_remaining": calls_remaining})
@@ -2718,9 +2731,22 @@ async def _answer_socket_without_agent(
 
 
 async def _send_stored_answer(turn: _SocketTurn, safe_question: str) -> bool:
-    """A personal-topic deferral, a stored FAQ answer or a conversation
-    summary.
+    """An assistant/site refusal, a personal-topic deferral, a stored FAQ
+    answer or a conversation summary.
     """
+    if is_assistant_or_site_question(safe_question):
+        turn.audit(
+            "out_of_scope_refused",
+            {
+                "calls_remaining": turn.calls_remaining,
+                "reason": "assistant_or_site",
+            },
+        )
+        await turn.complete(
+            OUT_OF_SCOPE_ANSWER,
+            steps=[AgentStep(stage="scope", detail=SCOPE_STEP)],
+        )
+        return True
     deferral = personal_topic_response(safe_question)
     if deferral is not None:
         turn.audit(
@@ -3133,10 +3159,7 @@ async def _job_relevance(
         previous_question,
     )
     if not decision.related:
-        await run.step(
-            "scope",
-            "This doesn't look like a question about Priyojit's resume.",
-        )
+        await run.step("scope", SCOPE_STEP)
         run.audit(
             "out_of_scope_refused",
             {

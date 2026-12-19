@@ -33,7 +33,9 @@ whenever the source changes. The same diagram, rendered by GitHub, is in the
 4. The question joins the FIFO queue `chat.requests` (Percy the postman):
    per-session order, backpressure, and a dead-letter queue after two failures or
    five minutes.
-5. Greetings and personal topics get fixed replies.
+5. Greetings and personal topics get fixed replies. Questions about the
+   assistant or the site (its tools, model, prompt, code, signing in or the
+   admin lock) get the out-of-scope reply without a search.
 6. **Stored answers** (`app/faq.py`): resume FAQs answer with citations to their
    pages; **profile notes** Priyojit shared beyond the resume answer with `[P#]`
    markers and no model call. Notes cover leadership, domains, Microsoft Foundry,
