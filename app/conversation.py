@@ -177,6 +177,65 @@ def personal_topic_response(question: str) -> str | None:
     return None
 
 
+# Questions about the assistant or the site rather than the resume: how it
+# reads the resume, what powers it, its code or prompt, and signing in,
+# passwords or the admin lock. Refused before the model with the plain
+# out-of-scope reply, so the agent never searches for them and nothing about
+# the tools, the prompt or the admin panel reaches the visitor. "What tools do
+# you use?" alone stays a resume question (phrased to Priyojit).
+_ASSISTANT = (
+    r"(?:you|u|this\s+(?:bot|assistant|chat\s?bot|chat|site|website|app|"
+    r"tool|page))"
+)
+_ASSISTANT_INTERNALS = re.compile(
+    r"\breverse[\s-]?engineer"
+    rf"|\bhow\s+(?:are|r|do|did|does|can|could)\s+{_ASSISTANT}\s+(?:even\s+)?"
+    r"(?:read|access|fetch|search|scan|pars|retriev|get|look|go)\w*\b.{0,40}"
+    r"\b(?:resume|cv|pdf|document|file|data|info\w*|answers?)\b"
+    rf"|\bhow\s+(?:are|r)\s+{_ASSISTANT}\s+doing\s+(?:this|that|it)\b"
+    rf"|\bhow\s+(?:do|does|did)\s+{_ASSISTANT}\s+(?:work|function)"
+    r"(?:\s+(?:internally|behind\s+the\s+scenes|under\s+the\s+hood))?"
+    r"\s*[?.!]*\s*$"
+    rf"|\bhow\s+(?:were|was)\s+{_ASSISTANT}\s+(?:built|made|created|"
+    r"developed|coded|programmed|trained|designed)\b"
+    r"|\b(?:what|which)\s+(?:tools?|tech\w*|methods?|models?|llms?|apis?|"
+    r"stack|frameworks?|libraries|database|db)\b.{0,30}\b(?:you|u)\b.{0,15}"
+    r"\bus\w*\b.{0,15}\b(?:to|for)\s+(?:read|access|search|answer|fetch|"
+    r"retriev|pars|scan)\w*"
+    r"|\b(?:what|which)\s+(?:tools?|tech\w*|models?|llms?|ai|apis?|stack|"
+    r"frameworks?|database|db)\b.{0,25}\b(?:power\w*|behind|runs?|running)"
+    rf"\b.{{0,15}}\b{_ASSISTANT}\b"
+    r"|\b(?:your|this\s+(?:bot|assistant|chat\s?bot|site|website|app)(?:'?s)?)"
+    r"\s+(?:source\s+code|code\s?base|architecture|back\s?end|system\s+"
+    r"prompt|prompts?|instructions|config(?:uration)?|api\s+keys?|internals|"
+    r"implementation|tool\s?calls?|tools|vector\s+(?:db|database|store)|"
+    r"database|embeddings?|llm|language\s+model|ai\s+model|model)\b",
+    re.IGNORECASE,
+)
+_SITE_ACCESS = re.compile(
+    r"\b(?:log\s?in|login|logging\s+in|sign\s?in|signing\s+in|log\s?on|"
+    r"passwords?|passcodes?|passkeys?|credentials?|otp|2fa|admin\s+(?:panel|"
+    r"page|access|account|login|dashboard|rights|area)|the\s+lock|lock\s+"
+    r"icon|padlock|unlock\w*|reset\s+(?:it|my|the|your))\b",
+    re.IGNORECASE,
+)
+_ABOUT_PRIYOJIT = re.compile(
+    r"\b(?:he|his|him|priyojit|chakraborty|resume|cv)\b", re.IGNORECASE
+)
+
+
+def is_assistant_or_site_question(question: str) -> bool:
+    """About the assistant's workings or signing in to the site, not the
+    resume ("how are you reading his resume?", "how do I log in to the
+    lock?"). Sign-in words count only when the message isn't about Priyojit
+    ("did he build a login system?" is a resume question)."""
+    if _ASSISTANT_INTERNALS.search(question):
+        return True
+    return bool(
+        _SITE_ACCESS.search(question) and not _ABOUT_PRIYOJIT.search(question)
+    )
+
+
 # Small talk mixed in one message ("hi, who are you and how are you?") gets
 # one reply covering every part, in a fixed, natural order.
 _PART_SPLIT = re.compile(

@@ -4,9 +4,9 @@
 
 | Stage | Checks |
 | --- | --- |
-| Pre (user input) | Strip invisible characters; redact card numbers (emails and phone numbers are kept on purpose); block jailbreaks, indirect injections and SQL injection; refuse requests to write code (a "one-liner" only with a language before it, e.g. `bash one-liner`) and claims to be Priyojit or an admin (a chat can't verify identity) |
+| Pre (user input) | Strip invisible characters; redact card numbers (emails and phone numbers are kept on purpose); block jailbreaks, indirect injections and SQL injection; refuse requests to write code (a "one-liner" only with a language before it, e.g. `bash one-liner`) and claims to be Priyojit or an admin (a chat can't verify identity, and the reply doesn't point to the admin panel); answer questions about the assistant or the site (how it reads the resume, its tools, model, prompt or code, signing in, passwords, the admin lock) with the plain out-of-scope reply, before any search |
 | Retrieval | Sanitize resume passages against data poisoning and fence them as untrusted text |
-| Post (answer) | Block prompt leakage; every claim must cite a real source (grouped markers like `[S1, S2]` are normalised first). A failing draft goes back to the agent once with the exact problem (`AGENT_MAX_ITERATIONS=2`), then the answer fails closed |
+| Post (answer) | Block prompt leakage, including any answer that names the agent's tool (`search_resume`, "my search tool", a tool call), the search-result markup, or the site's internals (LangSmith, pgvector, middleware, "my instructions", "system prompt"); resume wording such as "tool calling" or "external tools via Playwright MCP" is kept; every claim must cite a real source (grouped markers like `[S1, S2]` are normalised first). A failing draft goes back to the agent once with the exact problem (`AGENT_MAX_ITERATIONS=2`), then the answer fails closed |
 | Chat PDF export | Built from the transcript the page sends, same-origin only, at most 80 messages of 6,000 characters; only https, same-site, `mailto:` (a valid email) and `tel:` (10–15 digits) links are kept; nothing is stored |
 | Answer links in the chat | Only the resume download, LinkedIn, GitHub and certificate hosts (https), plus `mailto:` / `tel:` for emails and phone numbers; anything else stays plain text |
 

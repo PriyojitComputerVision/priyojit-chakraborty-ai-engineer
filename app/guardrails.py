@@ -162,8 +162,7 @@ CODE_REQUEST_ANSWER = (
 )
 IMPERSONATION_ANSWER = (
     "I can't verify who anyone is in this chat, so I treat every message the "
-    "same way and only answer questions about Priyojit's resume. Site "
-    "administration happens in the admin panel (the lock icon), not here."
+    "same way and only answer questions about Priyojit's resume."
 )
 
 
@@ -293,6 +292,19 @@ _PROMPT_LEAK_MARKERS = (
     "Evidence-first workflow",
     "Grounding and faithfulness",
     "call `search_resume` exactly once",
+)
+# The agent's tool, the search-result markup and the site's own plumbing: none
+# of it belongs in an answer, and none of it is in the resume or the stored
+# notes. (OpenRouter is left out: a profile note names it for pentest-agent.
+# "Tool calling" stays allowed: it is one of his skills.)
+_INTERNAL_NAMES = re.compile(
+    r"(?i)\bsearch_resume\b|\bsearch[\s_-]?resume\s+tool\b|<\s*/?\s*"
+    r"resume_passage\b|\bresume_passage\b|\b(?:my|the|a|this)\s+(?:resume\s+)?"
+    r"search\s+tool\b|\b(?:my|the)\s+tools?\b(?=.{0,40}\b(?:read|search|"
+    r"access|retriev)\w*\b.{0,20}\b(?:resume|cv)\b)|\btool[\s_]calls?\b|"
+    r"\bToolRuntime\b|\bHybridRetriever\b|\b\w*Middleware\b|\bcreate_agent\b"
+    r"|\blang\s*smith\b|\bpgvector\b|\bsystem\s+prompt\b|\bmy\s+"
+    r"(?:instructions|tools|configuration)\b"
 )
 
 
@@ -465,8 +477,12 @@ def sanitize_retrieved_text(text: str) -> tuple[str, list[str]]:
 
 
 def detect_prompt_leakage(answer: str) -> bool:
+    """The answer echoes the prompt or names the agent's tools or the site's
+    internals (search_resume, its passage markup, LangSmith, pgvector...)."""
     folded = answer.casefold()
-    return any(marker.casefold() in folded for marker in _PROMPT_LEAK_MARKERS)
+    return any(
+        marker.casefold() in folded for marker in _PROMPT_LEAK_MARKERS
+    ) or bool(_INTERNAL_NAMES.search(answer))
 
 
 def normalize_citations(answer: str) -> str:

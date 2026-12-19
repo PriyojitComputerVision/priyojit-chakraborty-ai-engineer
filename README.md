@@ -532,7 +532,12 @@ that to 1,000.
    "Priyojit is the right person to answer this, not me…", pointing to the contact
    form and LinkedIn. Notice period questions get a stored answer (60 days,
    negotiable). Identity questions and small talk get fixed replies; a greeting in
-   front of a real question is answered and stripped off.
+   front of a real question is answered and stripped off. Questions about the
+   assistant or the site itself (how it reads the resume, which tools or model
+   it uses, its prompt or code, signing in, passwords, the admin lock) get the
+   plain out-of-scope reply before any search, so nothing about the tools or the
+   admin panel reaches the visitor (`is_assistant_or_site_question` in
+   `app/conversation.py`).
    Refused questions are given back to the session allowance.
 
    **Decomposition.** A message with several questions is split (at most 4) and

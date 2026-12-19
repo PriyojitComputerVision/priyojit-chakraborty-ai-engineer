@@ -345,8 +345,10 @@ def test_session_token_rules_keep_their_order(
     assert (
         admin_client.get("/admin/session").status_code == 403
     )  # not same-origin
+    # Admin off explicitly: a bare Settings() reads .env, where a local admin
+    # sign-in would make this 200.
     main_module.app.dependency_overrides[admin_module._settings] = lambda: (
-        Settings()
+        Settings(_env_file=None, admin_username="", admin_password_hash="")
     )
     assert (
         admin_client.get("/admin/session", headers=POPUP).status_code == 404
