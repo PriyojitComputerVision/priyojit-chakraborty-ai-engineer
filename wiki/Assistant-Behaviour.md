@@ -13,7 +13,7 @@
 | Beyond the resume (Forward Deployed Engineer, side projects, integration layers…) | Stored answer with details Priyojit shared, labelled as not from the resume |
 | Tech lead, team management, agile, sprint planning, RFP/RFQ process | Stored answer: 1.5 years as a tech lead managing teams of 7+, labelled as not from the resume |
 | Domains, industries, finance, red teaming, cyber security, pen testing, also misspelled ("finansial", "constrution") or asked as an industry ("oil and gas", "procurement") | Stored answer listing the nine domains shown on the home page; finance and the security domains are labelled as not from the resume. A question about one project ("the SDLC accelerator") still goes to the agent for a cited answer |
-| pentest-agent / ScopeGuard, his PyPI or open-source package, OWASP ASVS, a security scanner agent, the coding agent for penetration testing | Stored answer on pentest-agent: a LangGraph web security scanner agent on PyPI, findings mapped to OWASP ASVS 5.0 (chosen because it brings several frameworks together), and a coding agent for pen testing in progress, slow because it runs on freemium LLMs; labelled as not from the resume. General "pen testing" or "OWASP" questions still get the domains answer |
+| pentest-agent / ScopeGuard, his PyPI or open-source package, OWASP ASVS, a security scanner agent, its downloads, the coding agent for penetration testing | Stored answer on pentest-agent: a LangGraph web security scanner agent on PyPI with 11k downloads, findings mapped to OWASP ASVS 5.0 (chosen because it brings several frameworks together), and a coding agent for pen testing in progress, slow because it runs on freemium LLMs; labelled as not from the resume. General "pen testing" or "OWASP" questions still get the domains answer |
 | Microsoft Foundry / Azure AI Foundry | Stored answer: working knowledge of Microsoft Foundry, labelled as not from the resume |
 | Transformers, quantization, rankers, freezing layers (LoRA bias none / all / lora_only), LoRA scaling, SFT, PPO, RLHF | Stored answer on his in-depth understanding of model internals and post-training, labelled as not from the resume |
 | vLLM, SGLang, LoRA, QLoRA, KV caching, choosing GPUs, A100s on Kubernetes GPU clusters, MLOps | Stored answer on LLM serving, fine-tuning and MLOps, labelled as not from the resume |
@@ -66,7 +66,8 @@ and personal details never make it into the summary.
 - **Copy and PDF:** each answer has a Copy button (HTML and plain text, so the
   formatting survives a paste); the header's ⤓ button or "Save chat as PDF" saves
   `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf` with Priyojit's photo, name,
-  title and links in the header and the date in the reader's zone (browser sends
+  title and links in the header, "End of chat" and a short "About Priyojit"
+  after the last answer, and the date in the reader's zone (browser sends
   e.g. `Asia/Kolkata` → "IST (UTC+05:30)"; unknown or missing → UTC), page
   numbers and disclaimer in the footer. Citations are left out, since their links
   expire; a note asks the reader to look at the resume and links to it. Copied

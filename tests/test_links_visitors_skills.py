@@ -571,7 +571,7 @@ def test_golden_dataset_covers_the_notes() -> None:
     items = [
         item for item in load_dataset() if item.expected_behavior == "note"
     ]
-    assert len(items) == 18  # 14, and 4 on pentest-agent
+    assert len(items) == 19  # 14, and 5 on pentest-agent
     for item in items:
         note = find_faq(item.question)
         assert note in (*NOTES, PENTEST_AGENT_FAQ), item.id
