@@ -228,7 +228,9 @@ assistant questions that it answers with page-level citations.
 - **Copy and download:** every answer has Copy (keeps headings, lists and links),
   and the ⤓ button in the chat header or "Save chat as PDF" under the input saves
   the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's photo,
-  name, title and links in the header; the reader's local date and zone (e.g.
+  name, title and links in the header; after the last answer, "End of chat" and
+  a short "About Priyojit" (the home page's about text and headline figures, in
+  the third person); the reader's local date and zone (e.g.
   "20:57 IST (UTC+05:30)", UTC when the browser's zone is unknown), page numbers
   and "AI can make mistakes" in the footer. Citations are left out (their viewer
   links expire); a note asks the reader to look at the resume and links to it.
@@ -908,10 +910,10 @@ All run outputs go to the git-ignored `eval/results/` folder: reports,
 `baseline.json`, and the embedding cache.
 
 **Golden dataset**
-([`eval/golden_dataset.jsonl`](./eval/golden_dataset.jsonl), 76 items): answers,
+([`eval/golden_dataset.jsonl`](./eval/golden_dataset.jsonl), 77 items): answers,
 refusals, not-in-resume, social, deferrals, follow-ups, adversarial inputs, and
-18 stored notes (4 of them on pentest-agent: what it is, OWASP ASVS 5.0, the
-coding agent in progress, the PyPI package).
+19 stored notes (5 of them on pentest-agent: what it is, OWASP ASVS 5.0, the
+coding agent in progress, the PyPI package, its 11k downloads).
 
 ```powershell
 uv run python -m scripts.evaluate_golden --smoke                  # small daily subset

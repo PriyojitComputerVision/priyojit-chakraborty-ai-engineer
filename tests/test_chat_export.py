@@ -63,6 +63,46 @@ def test_pdf_has_header_footer_and_the_chat() -> None:
     assert any("linkedin.com/in/priyojit" in link for link in links)
 
 
+def test_end_of_chat_then_about_close_the_pdf() -> None:
+    long_chat = ChatExport.model_validate(
+        {
+            "messages": [
+                {"role": role, "text": f"Agentic RAG on AlloyDB {n}. " * 40}
+                for n, role in enumerate(("user", "assistant") * 10)
+            ]
+        }
+    )
+    pages = PdfReader(io.BytesIO(build_chat_pdf(long_chat, BASE))).pages
+    assert len(pages) > 1
+    text = re.sub(r"\s+", " ", " ".join(page.extract_text() for page in pages))
+    # Once each, after the last answer, in this order.
+    assert text.count("End of chat") == 1
+    assert text.count("About Priyojit") == 1
+    last_answer = text.rindex("Agentic RAG on AlloyDB 19.")
+    assert last_answer < text.index("End of chat")
+    assert text.index("End of chat") < text.index("About Priyojit")
+    about = text[text.index("About Priyojit") :]
+    assert "agentic AI, RAG, and multimodal systems" in about
+    assert "5.5+ years in AI engineering" in about
+    assert "3 cloud ecosystems shipped" in about
+    assert "About Priyojit" not in pages[0].extract_text()
+
+
+def test_about_section_matches_the_home_page() -> None:
+    from app.chat_export import ABOUT_FACTS
+    from app.settings import PROJECT_ROOT
+
+    home = (PROJECT_ROOT / "templates" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    home = re.sub(r"<[^>]+>", "", home).replace("&amp;", "&")
+    home = re.sub(r"\s+", " ", home)
+    assert "agentic AI, RAG, and multimodal systems" in home
+    for fact in ABOUT_FACTS:
+        number, label = fact.split(" ", 1)
+        assert f"{number} {label}".replace(" ", "") in home.replace(" ", "")
+
+
 def test_citations_are_stripped_and_a_note_points_to_the_resume() -> None:
     text = "Skills: RAG [S1, S2], agents [S3-S4]; notes [P1]. Python [S 5]."
     sources = [

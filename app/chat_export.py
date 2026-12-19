@@ -1,5 +1,6 @@
 """Chat transcript as a PDF: Priyojit's details in the header, page numbers and
-the "AI can make mistakes" note in the footer, clickable links.
+the "AI can make mistakes" note in the footer, clickable links, and after the
+last answer "End of chat" and a short "About Priyojit".
 
 Source citations ([S#], [P#]) are left out: their resume-viewer links expire
 when the resume is re-indexed, so a note points the reader to the resume
@@ -35,6 +36,23 @@ DISCLAIMER = (
 SOURCES_NOTE = (
     "Source citations are not included, since their links will expire. "
     "For ease, please look at the resume for the details:"
+)
+END_OF_CHAT = "End of chat"
+# Closes the PDF, after "End of chat": the home page's "A little about me" and
+# its headline figures (templates/index.html, #about), in the third person
+# like the assistant's answers. Keep the two in step.
+ABOUT_HEADING = "About Priyojit"
+ABOUT = (
+    "Priyojit works across agentic AI, RAG, and multimodal systems, bringing "
+    "together thoughtful architecture, practical engineering, and measurable "
+    "outcomes. He enjoys leading teams through the messy, meaningful middle "
+    "between a promising demo and a dependable product."
+)
+ABOUT_FACTS = (
+    "5.5+ years in AI engineering",
+    "50% faster planning & SDLC workflows",
+    "7 engineers led on an AI platform",
+    "3 cloud ecosystems shipped",
 )
 # Counted as "Saved chat PDF" (app.downloads).
 RESUME_PATH = "/api/resume/download?from=chat-pdf"
@@ -306,10 +324,48 @@ class _ChatPDF(FPDF):
         self.cell(0, 4, DISCLAIMER, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
 
+def _end_of_chat(pdf: FPDF, width: float) -> None:
+    """A rule and "End of chat" after the last answer."""
+    pdf.set_draw_color(210, 214, 211)
+    pdf.set_line_width(0.2)
+    pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + width, pdf.get_y())
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.set_text_color(*MUTED)
+    pdf.cell(
+        width, 5, END_OF_CHAT, align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT
+    )
+    pdf.ln(5)
+
+
+def _about_section(pdf: FPDF, width: float) -> None:
+    """Who Priyojit is, once, after the end of the chat."""
+    if pdf.will_page_break(40):  # keep the heading with its text
+        pdf.add_page()
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.set_text_color(*ACCENT)
+    pdf.cell(0, 6, ABOUT_HEADING, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(
+        width, 5.2, _latin1(ABOUT), new_x=XPos.LMARGIN, new_y=YPos.NEXT
+    )
+    pdf.ln(1)
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.set_text_color(*MUTED)
+    pdf.multi_cell(
+        width,
+        4.6,
+        _latin1("  ·  ".join(ABOUT_FACTS)),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+
+
 def build_chat_pdf(
     export: ChatExport, base_url: str, now: datetime | None = None
 ) -> bytes:
-    """Render the transcript; returns the PDF bytes."""
+    """Render the about section and the transcript; returns the PDF bytes."""
     base_url = base_url.rstrip("/")
     pdf = _ChatPDF(base_url, export.time_label(now))
     pdf.alias_nb_pages()
@@ -361,4 +417,6 @@ def build_chat_pdf(
                 new_y=YPos.NEXT,
             )
         pdf.ln(4)
+    _end_of_chat(pdf, width)
+    _about_section(pdf, width)
     return bytes(pdf.output())

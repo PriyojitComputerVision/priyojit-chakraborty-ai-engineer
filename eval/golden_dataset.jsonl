@@ -74,3 +74,4 @@
 {"id": "note-16", "category": "profile_note", "question": "Which security framework does his pentest agent map findings to, and why that one?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["ASVS 5.0", "frameworks"]}
 {"id": "note-17", "category": "profile_note", "question": "Is he building a coding agent for penetration testing?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["coding agent", "freemium"]}
 {"id": "note-18", "category": "profile_note", "question": "Does he have an open source Python package on PyPI?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["pip install pentest-agent"], "must_not_include": ["has no open source"]}
+{"id": "note-19", "category": "profile_note", "question": "How many downloads does his scanner agent have on PyPI?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["pentest-agent", "11k downloads"]}

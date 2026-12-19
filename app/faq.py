@@ -139,7 +139,8 @@ DOMAINS_FAQ = FAQItem(
         "- **Web penetration testing:** testing web applications for "
         "vulnerabilities such as injection, broken access control and "
         "misconfiguration; he also built **pentest-agent**, an open-source "
-        "scanner agent on PyPI that maps findings to OWASP ASVS 5.0.\n\n"
+        "scanner agent on PyPI (11k downloads) that maps findings to OWASP "
+        "ASVS 5.0.\n\n"
         "*Shared by Priyojit; finance, red teaming, cyber security and web "
         "penetration testing go beyond what the resume covers.*"
     ),
@@ -196,7 +197,8 @@ PENTEST_AGENT_FAQ = FAQItem(
         "**pentest-agent** (ScopeGuard) is Priyojit's open-source Python "
         "package on PyPI (`pip install pentest-agent`, Apache-2.0): an "
         "autonomous, guard-railed web security scanner agent, for use only "
-        "against targets you own or are authorized to test.\n\n"
+        "against targets you own or are authorized to test. It has **11k "
+        "downloads** on PyPI.\n\n"
         "- **How it works:** a LangGraph pipeline (recon, authentication, "
         "code check, probe planning, probes, report) with Groq or OpenRouter "
         "as the LLM. Scanning is pure Python (DAST and SAST) in a "
@@ -224,6 +226,9 @@ PENTEST_AGENT_FAQ = FAQItem(
         "has he published a python package",
         "which security framework does pentest agent use",
         "does he know owasp asvs",
+        "how many downloads does pentest agent have",
+        "how many downloads does his scanner agent have",
+        "how popular is his pypi package",
     ),
     pattern=(
         r"\b(pen ?test(ing)? agent|scope ?guard|scanner ?agent|"
