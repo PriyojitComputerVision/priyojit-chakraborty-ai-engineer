@@ -24,7 +24,7 @@ from app.resilience import (
     is_daily_limit,
     retrying,
 )
-from app.retrieval import HybridRetriever
+from app.retrieval import EmbeddingsUnavailable, HybridRetriever
 from app.settings import PROJECT_ROOT, Settings
 from app.usage import chat_model_routing
 
@@ -38,6 +38,9 @@ class ResumeAgentContext(BaseModel):
     # The visitor's message split into separate, polished questions (empty when
     # it holds one question). Searched alongside the model's own queries.
     sub_questions: list[str] = Field(default_factory=list, max_length=4)
+    # The embedding service is down: the search returns the whole resume (all
+    # its chunks, in order) instead of embedding the query.
+    embeddings_down: bool = False
 
 
 class ResumeSearchInput(BaseModel):
@@ -174,6 +177,34 @@ def search_failed(error: Exception) -> Exception:
     return ResumeSearchUnavailable("The resume search failed.")
 
 
+def fallback_models(settings: Settings) -> list[str]:
+    """OPENROUTER_FALLBACK_MODELS as a list, without the main model."""
+    return [
+        model
+        for model in dict.fromkeys(
+            item.strip()
+            for item in settings.openrouter_fallback_models.split(",")
+        )
+        if model and model != settings.openrouter_model
+    ]
+
+
+def model_fallback_routing(settings: Settings) -> dict[str, Any]:
+    """OpenRouter routing for the chat model. With backup models: the
+    `models` list (main model first), which OpenRouter walks when a model
+    fails or its provider is down; no provider pin, which would also bind the
+    backups. Without: the main model pinned to OPENROUTER_PROVIDER_ONLY."""
+    backups = fallback_models(settings)
+    if backups:
+        return {"models": [settings.openrouter_model, *backups]}
+    return {
+        "provider": {
+            "only": _provider_only(settings),
+            "allow_fallbacks": settings.openrouter_allow_fallbacks,
+        }
+    }
+
+
 def _provider_only(settings: Settings) -> list[str]:
     """OPENROUTER_PROVIDER_ONLY as a list of provider names."""
     return [
@@ -188,12 +219,23 @@ def build_resume_agent(
     retriever: HybridRetriever,
     checkpointer: InMemorySaver | None = None,
 ) -> Any:
-    def run_search(wanted: list[str]) -> list[dict[str, Any]]:
-        return (
-            retriever.search(wanted[0])
-            if len(wanted) == 1
-            else retriever.search_many(wanted)
-        )
+    def run_search(
+        wanted: list[str], embeddings_down: bool
+    ) -> list[dict[str, Any]]:
+        # Embeddings down (known up front, or failing now): the whole resume
+        # straight away. EmbeddingsUnavailable is caught here, inside the
+        # tool's retry loop, so a down embedding service is never retried;
+        # the retries stay for database and connection failures.
+        if embeddings_down:
+            return retriever.whole_resume(" ".join(wanted))
+        try:
+            return (
+                retriever.search(wanted[0])
+                if len(wanted) == 1
+                else retriever.search_many(wanted)
+            )
+        except EmbeddingsUnavailable:
+            return retriever.whole_resume(" ".join(wanted))
 
     def search_resume(
         query: str,
@@ -206,7 +248,9 @@ def build_resume_agent(
         try:
             for attempt in retrying(settings.tool_retry_attempts):
                 with attempt:
-                    results = run_search(wanted)
+                    results = run_search(
+                        wanted, runtime.context.embeddings_down
+                    )
         except Exception as error:
             raise search_failed(error) from error
         return format_passages(results)
@@ -222,7 +266,9 @@ def build_resume_agent(
         try:
             async for attempt in async_retrying(settings.tool_retry_attempts):
                 with attempt:
-                    results = await asyncio.to_thread(run_search, wanted)
+                    results = await asyncio.to_thread(
+                        run_search, wanted, runtime.context.embeddings_down
+                    )
         except Exception as error:
             raise search_failed(error) from error
         return format_passages(results)
@@ -256,10 +302,7 @@ def build_resume_agent(
                 "effort": settings.openrouter_reasoning_effort,
                 "exclude": True,
             },
-            "provider": {
-                "only": _provider_only(settings),
-                "allow_fallbacks": settings.openrouter_allow_fallbacks,
-            },
+            **model_fallback_routing(settings),
         },
     )
     middleware = [

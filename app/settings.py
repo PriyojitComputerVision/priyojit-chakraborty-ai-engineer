@@ -38,8 +38,19 @@ class Settings(BaseSettings):
     openrouter_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
     openrouter_provider_only: str = "nvidia"
     openrouter_allow_fallbacks: bool = False
-    openrouter_max_tokens: int = Field(default=65536, gt=0)
-    openrouter_context_tokens: int = Field(default=1000000, gt=0)
+    # Backup free chat models (comma-separated, tried in order) for when the
+    # main model fails or its provider is down. OpenRouter switches on its
+    # own; with backups set, OPENROUTER_PROVIDER_ONLY is not sent (it would
+    # pin the backups to that provider too). Empty: the main model only.
+    openrouter_fallback_models: str = (
+        "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+    )
+    # Fit the whole model chain (main + backups), so a backup never gets a
+    # request above its limits: the smallest maximum output and context,
+    # google/gemma-4-26b-a4b-it:free's (32,768 out, 262,144 context). The
+    # main model allows 65,536 / 1,000,000. Answers are short; this is ample.
+    openrouter_max_tokens: int = Field(default=32768, gt=0)
+    openrouter_context_tokens: int = Field(default=262144, gt=0)
     openrouter_reasoning_effort: Literal[
         "xhigh", "high", "medium", "low", "minimal"
     ] = "low"

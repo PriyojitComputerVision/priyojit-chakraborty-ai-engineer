@@ -167,7 +167,17 @@ from app.link_clicks import (
 )
 from app.load_shedding import overload_message, overloaded, should_shed
 from app.message_queue import DeadLetter, MessageBroker, QueueFullError, Record
-from app.retrieval import ANSWER_CACHE, HybridRetriever, SemanticAnswerCache
+from app.retrieval import (
+    ANSWER_CACHE,
+    EMBEDDINGS_RETRY_AFTER_SECONDS,
+    EmbeddingsUnavailable,
+    HybridRetriever,
+    SemanticAnswerCache,
+    embeddings_known_down,
+    embeddings_recovered,
+    embeddings_unavailable,
+    mark_embeddings_down,
+)
 from app.settings import PROJECT_ROOT, Settings
 from app.stop_page import not_found_page
 from app.storage import (
@@ -975,11 +985,14 @@ def _agent_answer(
     session_id: str,
     principal: Principal,
     sub_questions: Sequence[str] = (),
+    embeddings_down: bool = False,
 ) -> tuple[str, list[dict[str, int | str]]]:
     settings = Settings()
     _touch_thread(agent, session_id, settings.max_conversation_sessions)
     context = ResumeAgentContext(
-        principal=principal, sub_questions=list(sub_questions)
+        principal=principal,
+        sub_questions=list(sub_questions),
+        embeddings_down=embeddings_down,
     )
     result = _invoke_agent(agent, question, session_id, context)
     attempts = 1
@@ -1074,6 +1087,39 @@ class RelevanceDecision(BaseModel):
     max_similarity: float = 0.0
 
 
+# The embedding service is down, so the scope gate (embedding similarity) and
+# the semantic cache can't run: the question goes to the agent, which reads the
+# whole resume (all its chunks, cited as they are) and declines off-topic
+# questions itself.
+WHOLE_RESUME_DECISION = RelevanceDecision(related=True)
+WHOLE_RESUME_STEP = (
+    "The search service is down right now, so I read Priyojit's whole resume "
+    "instead."
+)
+
+
+def query_vector_or_none(embeddings: Any, question: str) -> list[float] | None:
+    """The question's embedding, or None while the embedding service is down
+    (then the answer comes from the whole resume)."""
+    if embeddings_known_down():  # failed recently: don't wait on it again
+        return None
+    try:
+        vector = embeddings.embed_query(question)
+    except Exception as error:
+        if not embeddings_unavailable(error):
+            raise
+        mark_embeddings_down()
+        logger.warning(
+            "Embeddings unavailable (%s); answering from the whole resume "
+            "and skipping the embedding service for %d s.",
+            type(error).__name__,
+            EMBEDDINGS_RETRY_AFTER_SECONDS,
+        )
+        return None
+    embeddings_recovered()  # back up: drop the cached whole-resume chunks
+    return vector
+
+
 def _max_similarity(results: Sequence[dict[str, Any]]) -> float:
     return max(
         (float(item.get("similarity", 0.0)) for item in results), default=0.0
@@ -1093,7 +1139,10 @@ def assess_relevance(
     on their own, so when the standalone check fails and the session has a
     previous question, the check is repeated on the two questions together.
     """
-    results = retriever.search(question, query_vector=query_vector)
+    try:
+        results = retriever.search(question, query_vector=query_vector)
+    except EmbeddingsUnavailable:
+        return WHOLE_RESUME_DECISION  # the agent decides
     similarity = _max_similarity(results)
     if (
         retriever.is_resume_related(results)
@@ -1103,9 +1152,12 @@ def assess_relevance(
     ):
         return RelevanceDecision(related=True, max_similarity=similarity)
     if previous_question:
-        contextual_results = retriever.search(
-            f"{previous_question}\n{question}"
-        )
+        try:
+            contextual_results = retriever.search(
+                f"{previous_question}\n{question}"
+            )
+        except EmbeddingsUnavailable:
+            return WHOLE_RESUME_DECISION
         if retriever.is_resume_related(contextual_results):
             return RelevanceDecision(
                 related=True,
@@ -2308,13 +2360,18 @@ def _answer_with_agent(
         max_retries=settings.embedding_max_retries,
     )
     sync_resume_index(settings)
-    query_vector = embeddings.embed_query(safe_question)
+    query_vector = query_vector_or_none(embeddings, safe_question)
+    embeddings_down = query_vector is None
     retriever = HybridRetriever(settings, embeddings)
-    decision = assess_relevance(
-        retriever,
-        safe_question,
-        query_vector,
-        _session_previous_question(session_id),
+    decision = (
+        WHOLE_RESUME_DECISION
+        if query_vector is None
+        else assess_relevance(
+            retriever,
+            safe_question,
+            query_vector,
+            _session_previous_question(session_id),
+        )
     )
     if not decision.related:
         _audit_request(
@@ -2334,7 +2391,11 @@ def _answer_with_agent(
         )
 
     cache = SemanticAnswerCache(settings)
-    cache_hit = None if decision.contextual else cache.lookup(query_vector)
+    cache_hit = (
+        None
+        if decision.contextual or query_vector is None
+        else cache.lookup(query_vector)
+    )
     if cache_hit is not None:
         cached_answer, cached_sources = cache_hit
         _audit_request(
@@ -2375,8 +2436,9 @@ def _answer_with_agent(
         session_id,
         principal,
         sub_questions if len(sub_questions) > 1 else (),
+        embeddings_down=embeddings_down,
     )
-    if sources and not decision.contextual:
+    if sources and not decision.contextual and query_vector is not None:
         cache.store(safe_question, answer, query_vector, sources)
     if answer_prefix:
         answer = f"{answer_prefix}\n\n{answer}"
@@ -3089,7 +3151,7 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
         )
         await run_in_threadpool(sync_resume_index, settings)
         query_vector = await run_in_threadpool(
-            embeddings.embed_query, safe_question
+            query_vector_or_none, embeddings, safe_question
         )
         decision = await _job_relevance(run, embeddings, query_vector)
         if decision is None:
@@ -3107,13 +3169,16 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
             run.audit("daily_model_limit_exceeded")
             await run.fail(daily_limit_message(), 1008)
             return
-        answer, sources = await _job_agent_answer(run, embeddings)
+        answer, sources = await _job_agent_answer(
+            run, embeddings, embeddings_down=query_vector is None
+        )
         await _job_verify_step(run, answer, sources)
         if sources and not decision.contextual:
             ANSWER_CACHE.set(cache_key, (answer, sources))
-            await run_in_threadpool(
-                cache.store, safe_question, answer, query_vector, sources
-            )
+            if query_vector is not None:
+                await run_in_threadpool(
+                    cache.store, safe_question, answer, query_vector, sources
+                )
         run.audit(
             "agent_answered",
             {
@@ -3122,6 +3187,7 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
                 "max_similarity": round(decision.max_similarity, 4),
                 "contextual": decision.contextual,
                 "unsupported": answer == UNSUPPORTED_ANSWER,
+                "whole_resume": query_vector is None,
             },
         )
         await run.complete(answer, sources)
@@ -3143,9 +3209,12 @@ async def _answer_chat_job(run: _ChatJobRun) -> None:
 
 
 async def _job_relevance(
-    run: _ChatJobRun, embeddings: Any, query_vector: list[float]
+    run: _ChatJobRun, embeddings: Any, query_vector: list[float] | None
 ) -> Any:
     """The relevance decision, or None after refusing an off-topic question."""
+    if query_vector is None:  # embeddings down: no gate, the whole resume
+        await run.step("scope", WHOLE_RESUME_STEP)
+        return WHOLE_RESUME_DECISION
     settings, safe_question = run.job.settings, run.job.question
     retriever = HybridRetriever(settings, embeddings)
     previous_question = await _async_session_previous_question(
@@ -3203,12 +3272,13 @@ async def _job_semantic_cache_hit(
     decision: Any,
     cache_key: str,
     cache: SemanticAnswerCache,
-    query_vector: list[float],
+    query_vector: list[float] | None,
 ) -> bool:
-    """Answered from a similar earlier question (never for follow-ups)."""
+    """Answered from a similar earlier question (never for follow-ups, nor
+    while the embeddings are down)."""
     cache_hit = (
         None
-        if decision.contextual
+        if decision.contextual or query_vector is None
         else await run_in_threadpool(cache.lookup, query_vector)
     )
     if cache_hit is None:
@@ -3228,7 +3298,7 @@ async def _job_semantic_cache_hit(
 
 
 async def _job_agent_answer(
-    run: _ChatJobRun, embeddings: Any
+    run: _ChatJobRun, embeddings: Any, embeddings_down: bool = False
 ) -> tuple[str, list[dict[str, Any]]]:
     """The agent's answer, sent back for revision while a draft would fail
     checks.
@@ -3244,6 +3314,7 @@ async def _job_agent_answer(
     agent_context = ResumeAgentContext(
         principal=VISITOR,
         sub_questions=sub_questions if len(sub_questions) > 1 else [],
+        embeddings_down=embeddings_down,
     )
 
     async def run_agent(content: str, stream_tokens: bool) -> None:

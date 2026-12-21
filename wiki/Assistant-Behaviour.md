@@ -37,6 +37,8 @@
 | A draft that fails the citation check | Sent back to the agent with the exact problem; rewritten once (`AGENT_MAX_ITERATIONS=2`), else "I can't verify that…" |
 | All three keys at 20 requests in the last minute | Nothing fails: the next request waits for the first free slot (at most 90 s) and the queue answers in order, a little later; the thought process says how long it waited |
 | All three keys rate-limited (429) | Each key is tried in turn first; then "I'm a little swamped right now…", retry in 60 s, not counted |
+| Embedding service down (provider outage, timeout, bad reply) | Answered from the **whole resume**: no scope gate or semantic cache; `search_resume` returns all 4 chunks in resume order, cited `[S1]`–`[S4]` as they are, without a tool retry. The chunks are read from Postgres once and kept in memory until an embedding works again or the resume is re-indexed. After a failure the embedding service is skipped for 5 minutes, so questions don't each wait for a timeout. The thought process says the search service is down |
+| Main chat model down (provider outage) | OpenRouter switches to the backup models in `OPENROUTER_FALLBACK_MODELS` in order (`nvidia/nemotron-3.5-super-vl:free`, then `google/gemma-4-26b-a4b-it:free`); the answer and its checks are the same |
 | Resume search fails after retries | "Sorry, I couldn't open Priyojit's resume just now…", fever agent, retry in 15 s, not counted |
 | The agent fails, or the question is dead-lettered | "Sorry, I'm feeling a bit under the weather…", fever agent, retry in 30 s, not counted |
 | Database or network down | "Sorry, I can't reach the services I need right now…", fever agent, retry in 60 s, not counted |
