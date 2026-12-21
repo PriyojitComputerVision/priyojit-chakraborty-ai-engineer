@@ -48,6 +48,11 @@ whenever the source changes. The same diagram, rendered by GitHub, is in the
    duplicate detection). Skill notes match only questions about Priyojit: a
    general lesson ("what is Kafka?") stays out of scope.
 7. Scope gate (embedding similarity), then the exact-repeat and semantic caches.
+   If the embedding service is down, both are skipped and the search returns the
+   whole resume (all 4 chunks, in order, cached in memory until embeddings work
+   again; the embedding service is skipped for 5 minutes after a failure).
+   If the main chat model is down, OpenRouter answers with the backup models
+   (`OPENROUTER_FALLBACK_MODELS`).
 8. On a miss, the agent searches the resume (RBAC/ABAC-checked tool), writes the
    answer, and post-guardrails block prompt leaks and verify every citation. The
    agent's prompt also carries the stored answers, so it can combine them.

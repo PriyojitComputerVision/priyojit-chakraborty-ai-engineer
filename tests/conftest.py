@@ -60,6 +60,15 @@ def fresh_key_pools() -> None:
 
 
 @pytest.fixture(autouse=True)
+def embeddings_up() -> None:
+    """No test inherits another's embedding outage or cached chunks."""
+    from app import retrieval
+
+    retrieval._embeddings_down_until = 0.0
+    retrieval.clear_whole_resume_cache()
+
+
+@pytest.fixture(autouse=True)
 def assume_s3_delivery_is_healthy(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep tests offline: the real check performs an S3 HeadObject request."""
     monkeypatch.setattr(
