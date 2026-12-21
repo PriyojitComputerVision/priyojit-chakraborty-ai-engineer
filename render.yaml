@@ -91,6 +91,12 @@ services:
         value: nvidia
       - key: OPENROUTER_ALLOW_FALLBACKS
         value: "false"
+      - key: OPENROUTER_FALLBACK_MODELS
+        value: nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free # backups when the main model is down; with them set, the provider pin is not sent
+      - key: OPENROUTER_MAX_TOKENS
+        value: "32768" # smallest max output in the model chain (Gemma's); the main model allows 65,536
+      - key: OPENROUTER_CONTEXT_TOKENS
+        value: "262144" # smallest context in the model chain (Gemma's); the main model allows 1,000,000
       - key: OPENROUTER_REASONING_EFFORT
         value: low
       - key: OPENROUTER_DAILY_MAX_CALLS

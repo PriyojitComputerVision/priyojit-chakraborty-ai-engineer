@@ -178,7 +178,7 @@ def test_resume_questions_use_vector_retrieval(
     monkeypatch.setattr(
         main_module,
         "_agent_answer",
-        lambda *_args: (
+        lambda *_args, **_kwargs: (
             "Grounded resume answer [S1]",
             [{"id": "S1", "page": 1, "url": "/api/resume/page/1"}],
         ),

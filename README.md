@@ -455,7 +455,14 @@ flowchart TD
 - Optional: an S3 bucket you own, and SMTP credentials for email notifications
 
 Default models (both free tier): LLM `nvidia/nemotron-3-ultra-550b-a55b:free`,
-embeddings `nvidia/nemotron-3.5-embed-1b:free` (2,048 dimensions). The free tier
+with backups `nvidia/nemotron-3.5-super-vl:free` and
+`google/gemma-4-26b-a4b-it:free` (`OPENROUTER_FALLBACK_MODELS`: OpenRouter
+switches to them in order when the main model fails or its provider is down;
+with backups set, the `OPENROUTER_PROVIDER_ONLY` pin is not sent, since it
+would bind the backups too), and embeddings `nvidia/nemotron-3.5-embed-1b:free`
+(2,048 dimensions). Token limits fit the whole chain: `OPENROUTER_MAX_TOKENS`
+32,768 and `OPENROUTER_CONTEXT_TOKENS` 262,144 (Gemma's maximums; the main
+model allows 65,536 and 1,000,000). The free tier
 allows 50 requests a day across all free models; buying OpenRouter credits raises
 that to 1,000.
 
@@ -549,6 +556,19 @@ that to 1,000.
 4. **Scope gate.** The question is embedded. If its best similarity to the resume is
    below `RESUME_RELEVANCE_THRESHOLD` (0.12), it is refused. Follow-ups are
    retried with the previous question as context.
+
+   **Embeddings down.** If the embedding service fails (provider down, timed
+   out, a bad reply; not the daily limit or every key busy), the question
+   skips the scope gate and the semantic cache, and `search_resume` returns the
+   **whole resume**: all its chunks (4) in resume order, cited `[S1]`–`[S4]` as
+   they are. An embedding failure is never retried at the tool level (the
+   tool's retries stay for database and connection failures). The chunks are
+   read from Postgres once and kept in memory until an embedding works again
+   or the resume is re-indexed. After a failure the embedding service is
+   skipped for 5 minutes (a circuit breaker), so later questions don't each
+   wait for a timeout; then it is tried again. An index of more than 8 chunks would use a
+   keyword search instead. The thought process says "The search service is
+   down right now, so I read Priyojit's whole resume instead."
 5. **Caches.** An exact-repeat TTL cache (1 h) is checked first, then the PostgreSQL
    semantic cache (similarity ≥ 0.96, 72 h TTL). Query embeddings are cached for
    24 h.

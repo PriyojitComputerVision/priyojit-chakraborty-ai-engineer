@@ -129,9 +129,10 @@ def _rebuild_index(settings: Settings) -> None:
     from app.ingest import ingest_resume
 
     count = ingest_resume(settings)
-    from app.retrieval import ANSWER_CACHE
+    from app.retrieval import ANSWER_CACHE, clear_whole_resume_cache
 
     ANSWER_CACHE.clear()  # answers from the old PDF must not be served
+    clear_whole_resume_cache()  # nor its chunks
     logger.info("Re-indexed %d resume chunks.", count)
 
 
