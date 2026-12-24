@@ -934,8 +934,7 @@ DATA_ENGINEERING_FAQ = FAQItem(
         "reaches the models, agents or dashboards that depend on the "
         "data. "
         "For example, contracts written in the Open Data Contract Standard "
-        "(ODCS) as YAML, with dbt model contracts and tests enforcing them "
-        "in CI.\n"
+        "(ODCS) as YAML, checked in CI.\n"
         "- **ClickHouse backpressure handling:** every insert creates a "
         "data part that has to be merged, so many small inserts lead to "
         '"too many parts" errors and throttled or rejected inserts. He '
