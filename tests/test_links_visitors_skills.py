@@ -463,6 +463,12 @@ NEW_NOTES = (
         ("malicious content detection", SAFETY_DATA_FAQ),
         ("does he know deduplication", SAFETY_DATA_FAQ),
         ("near duplicate detection", SAFETY_DATA_FAQ),
+        # The home page group is "AI safety & data quality".
+        ("Does he know AI safety?", SAFETY_DATA_FAQ),
+        ("What does he know about AI safety?", SAFETY_DATA_FAQ),
+        ("ai saftey", SAFETY_DATA_FAQ),
+        ("data quality", SAFETY_DATA_FAQ),
+        ("How does he ensure LLM safety?", SAFETY_DATA_FAQ),
         ("Does he know Databricks?", DATABRICKS_FAQ),
         ("models in unity catalog", DATABRICKS_FAQ),
         ("UC volumes", DATABRICKS_FAQ),
@@ -523,6 +529,8 @@ def test_skill_questions_get_the_stored_note(question: str, note) -> None:
         "what is dbt",
         "explain data contracts",
         "explain clickhouse",
+        "What is AI safety?",
+        "explain data quality",
     ],
 )
 def test_general_lessons_stay_out_of_scope(question: str) -> None:
@@ -545,6 +553,9 @@ def test_general_lessons_stay_out_of_scope(question: str) -> None:
         "What is the Agentic SDLC Accelerator?",
         "What data pipelines has he built?",
         "Does he know LangGraph?",
+        # In the resume: guardrails and securing AI systems.
+        "does he use guardrails",
+        "how does he secure ai systems",
     ],
 )
 def test_resume_questions_are_not_taken_by_the_notes(question: str) -> None:
@@ -676,9 +687,9 @@ def test_golden_dataset_covers_the_notes() -> None:
     items = [
         item for item in load_dataset() if item.expected_behavior == "note"
     ]
-    # 15 (one more on Kafka), 5 on pentest-agent, and 15 on Databricks,
-    # graphs, spec-driven development and data engineering.
-    assert len(items) == 35
+    # 16 (one more each on Kafka and AI safety), 5 on pentest-agent, and 15
+    # on Databricks, graphs, spec-driven development and data engineering.
+    assert len(items) == 36
     for item in items:
         note = find_faq(item.question)
         assert note in (*NOTES, PENTEST_AGENT_FAQ, *NEW_NOTES), item.id
