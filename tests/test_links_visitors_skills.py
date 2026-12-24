@@ -17,6 +17,7 @@ import app.main as main_module
 from app.access_control import Principal
 from app.agent import load_resume_system_prompt
 from app.faq import (
+    CLICKHOUSE_FAQ,
     CLOUD_SERVICES_FAQ,
     CUSTOMER_FAQ,
     DATA_ENGINEERING_FAQ,
@@ -419,13 +420,14 @@ NOTES = (
     CUSTOMER_FAQ,
     SAFETY_DATA_FAQ,
 )
-# Added after the pentest-agent note (P13), so they are P14 to P18.
+# Added after the pentest-agent note (P13), so they are P14 to P19.
 NEW_NOTES = (
     DATABRICKS_FAQ,
     GRAPH_FAQ,
     SPEC_DRIVEN_FAQ,
     DATA_ENGINEERING_FAQ,
     TEXT2QUERY_FAQ,
+    CLICKHOUSE_FAQ,
 )
 
 
@@ -497,12 +499,12 @@ NEW_NOTES = (
             DATA_ENGINEERING_FAQ,
         ),
         ("does he understand data contracts", DATA_ENGINEERING_FAQ),
-        ("clickhouse backpressure handling", DATA_ENGINEERING_FAQ),
-        (
-            "How does he handle backpressure in ClickHouse?",
-            DATA_ENGINEERING_FAQ,
-        ),
-        ("ClickHouse ingestion from Kafka", DATA_ENGINEERING_FAQ),
+        # ClickHouse: its own short note, not the data engineering one.
+        ("clickhouse backpressure handling", CLICKHOUSE_FAQ),
+        ("How does he handle backpressure in ClickHouse?", CLICKHOUSE_FAQ),
+        ("ClickHouse ingestion from Kafka", CLICKHOUSE_FAQ),
+        ("does he know clickhouse", CLICKHOUSE_FAQ),
+        ("dbt with clickhouse", DATA_ENGINEERING_FAQ),
         # Without ClickHouse, backpressure is still system design.
         ("does he know backpressure", SYSTEM_DESIGN_FAQ),
         # The pentest note keeps its coding-agent question.
@@ -585,6 +587,7 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
         "P16",
         "P17",
         "P18",
+        "P19",
     ]
     for note in (*NOTES, *NEW_NOTES):
         assert not note.from_resume
@@ -631,6 +634,11 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
     # The graph note points to it instead of repeating it.
     assert "Text2SQL and Text2Cypher answer" in GRAPH_FAQ.answer
     assert "GraphCypherQAChain" not in GRAPH_FAQ.answer
+    # ClickHouse: its own answer, which reads right for "how does he...".
+    assert not CLICKHOUSE_FAQ.answer.startswith("Yes")
+    assert "too many parts" in CLICKHOUSE_FAQ.answer
+    assert "ClickHouse backpressure answer" in DATA_ENGINEERING_FAQ.answer
+    assert "too many parts" not in DATA_ENGINEERING_FAQ.answer
     assert (
         "**none**" in MODEL_INTERNALS_FAQ.answer
         and "lora_only" in MODEL_INTERNALS_FAQ.answer
@@ -695,10 +703,10 @@ def test_golden_dataset_covers_the_notes() -> None:
     items = [
         item for item in load_dataset() if item.expected_behavior == "note"
     ]
-    # 16 (one more each on Kafka and AI safety), 5 on pentest-agent, and 16
-    # on Databricks, graphs, Text2SQL, spec-driven development and data
-    # engineering.
-    assert len(items) == 37
+    # 16 (one more each on Kafka and AI safety), 5 on pentest-agent, and 17
+    # on Databricks, graphs, Text2SQL, spec-driven development, data
+    # engineering and ClickHouse.
+    assert len(items) == 38
     for item in items:
         note = find_faq(item.question)
         assert note in (*NOTES, PENTEST_AGENT_FAQ, *NEW_NOTES), item.id
