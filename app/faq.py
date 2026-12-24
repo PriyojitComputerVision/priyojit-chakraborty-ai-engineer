@@ -569,14 +569,17 @@ CUSTOMER_FAQ = FAQItem(
 )
 
 # Not in the resume; shown as the "AI safety & data quality" skill group on the
-# home page. Plain "sandboxed agents" stays with the cited resume answer on
-# deployment.
+# home page, so "AI safety" and "data quality" questions land here too. Plain
+# "sandboxed agents" and guardrails questions stay with the cited resume answer
+# on deployment.
 SAFETY_DATA_FAQ = FAQItem(
-    question="Has Priyojit worked with sandboxed code interpreters, "
-    "malicious content detection and duplicate detection?",
+    question="What does Priyojit know about AI safety and data quality "
+    "(sandboxed code interpreters, malicious content detection, duplicate "
+    "detection)?",
     answer=(
-        "Yes. Priyojit has working knowledge of keeping AI systems safe and "
-        "their data clean:\n\n"
+        "Priyojit has working knowledge of keeping AI systems safe and their "
+        "data clean. It builds on the pre- and post-guardrails, RBAC/ABAC and "
+        "sandboxed agents with egress control that his resume lists:\n\n"
         "- **Sandboxed code interpreters:** letting agents run model-written "
         "code only in isolated sandboxes (containers or microVMs) with no "
         "secrets, limited CPU, memory and time, a read-only or temporary "
@@ -606,10 +609,16 @@ SAFETY_DATA_FAQ = FAQItem(
         "malicious content detection",
         "duplicate detection",
         "deduplication",
+        "ai safety",
+        "does he know ai safety",
+        "ai safety and data quality",
+        "data quality",
     ),
     pattern=(
         ABOUT_HIM_ONLY
-        + r"\b(code (interpreters?|execution|sandbox\w*)|sandbox\w* "
+        + r"\b((ai|llm|agent|model) safety|safety of (ai|llms?|agents?)|"
+        r"safe (ai|llms?|agents?)|data quality|clean data|"
+        r"code (interpreters?|execution|sandbox\w*)|sandbox\w* "
         r"(code|python|execution|interpreters?|environments?)|interpreters?|"
         r"e2b|malicious (content|files?|prompts?|code|links?|urls?|inputs?)|"
         r"malware|content (moderation|safety|filter\w*)|harmful "

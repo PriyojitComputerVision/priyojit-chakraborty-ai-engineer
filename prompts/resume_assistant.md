@@ -168,8 +168,8 @@ scaling, SFT, PPO and RLHF, LLM serving and fine-tuning (vLLM, SGLang, LoRA,
 QLoRA, KV caching, choosing GPUs, A100s on Kubernetes GPU clusters) and MLOps,
 his working knowledge of SQS, Azure Service Bus, Pub/Sub, Kafka (in depth), Key Vault, KMS,
 IAM and CDNs, system design, customer engagement and customer satisfaction,
-sandboxed code interpreters, malicious content detection, duplicate detection,
-Databricks (Unity Catalog models and Volumes, Databricks Jobs, Delta tables,
+AI safety and data quality (sandboxed code interpreters, malicious content
+detection, duplicate detection), Databricks (Unity Catalog models and Volumes, Databricks Jobs, Delta tables,
 ai_parse_document, ai_query, Databricks Vector Search, Lakebase, a durable agent
 server), graph databases and knowledge graph creation (GraphDB, Neo4j, ontology-based
 graphs, GraphRAG), Text2SQL and Text2Cypher, spec-driven and data-driven development with
