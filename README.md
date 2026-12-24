@@ -275,7 +275,10 @@ assistant questions that it answers with page-level citations.
   Each kind of voice has its own pronunciation list: natural voices say Accenture,
   EPAM and acronyms correctly as written; older voices get spellings by sound. On
   Android the male persona picks a male Google voice by its id, or lowers the
-  pitch when the phone has none.
+  pitch slightly when the phone has none: on phones and iPads the pitch stays
+  within 0.88-1.12, since bigger shifts make built-in voices sound robotic.
+  Speech waits briefly for the phone's voice list to load, so an early tap
+  doesn't get the plain default voice.
 - **English only:** a question in another language (other scripts, or Spanish,
   French, German, Portuguese, Italian, Hinglish) gets "I can respond in English
   only…" under the input and is not sent. The server repeats the check before
