@@ -328,6 +328,11 @@ ABOUT_HIM_ONLY = (
     r"(?!he\b|his\b|priyojit)).*"
 )
 
+# Questions naming ClickHouse ("backpressure in ClickHouse", "ClickHouse from
+# Kafka") go to the data engineering note, not the system design or cloud
+# notes.
+NOT_CLICKHOUSE = r"^(?!.*\bclick ?house\b)"
+
 # Not in the resume; shown as the "Model serving, fine-tuning & MLOps" skill
 # group on the home page.
 MODEL_SERVING_FAQ = FAQItem(
@@ -486,7 +491,9 @@ SYSTEM_DESIGN_FAQ = FAQItem(
         "architecture skills",
     ),
     pattern=(
-        ABOUT_HIM_ONLY + r"\b(system design|design\w* (a |the "
+        NOT_CLICKHOUSE
+        + ABOUT_HIM_ONLY
+        + r"\b(system design|design\w* (a |the "
         r")?(scalable|distributed|large scale) "
         r"(systems?|architectures?)|distributed systems?|scalab\w*|high "
         r"availability|load balanc\w*|fault toleran\w*|circuit breakers?|cap "
@@ -593,6 +600,16 @@ CLOUD_SERVICES_FAQ = FAQItem(
         "Bus**, **Google Cloud Pub/Sub** and **Apache Kafka**, for queues, "
         "events and decoupling long-running AI and agent workloads from the "
         "services that call them.\n"
+        "- **Apache Kafka in depth:** topics split into partitions, with "
+        "message keys keeping related events in order on one partition; "
+        "consumer groups that share the partitions and scale out, with "
+        "committed offsets and consumer lag watched as the health signal; "
+        "at-least-once delivery with idempotent consumers, or exactly-once "
+        "with idempotent producers and transactions; retries and dead "
+        "letter topics for messages that keep failing; retention and log "
+        "compaction; schemas kept compatible with a schema registry; and "
+        "backpressure handled by pausing consumers, bounded batches and "
+        "scaling the consumer group, not by dropping messages.\n"
         "- **Secrets and keys:** **Azure Key Vault** and **AWS KMS**, for "
         "storing secrets and API keys and managing encryption keys instead "
         "of keeping them in code.\n"
@@ -606,6 +623,8 @@ CLOUD_SERVICES_FAQ = FAQItem(
     answer_vocabulary=False,
     aliases=(
         "does he know kafka",
+        "kafka experience",
+        "kafka consumer groups",
         "does he know sqs",
         "message queues",
         "messaging services",
@@ -614,12 +633,268 @@ CLOUD_SERVICES_FAQ = FAQItem(
         "cloud services",
     ),
     pattern=(
-        ABOUT_HIM_ONLY
-        + r"\b(sqs|simple queue service|service ?bus|pub ?sub|kafka|event "
+        NOT_CLICKHOUSE
+        + ABOUT_HIM_ONLY
+        + r"\b(sqs|simple queue service|service ?bus|pub ?sub|kafka|"
+        r"consumer (groups?|lag)|kafka (topics?|partitions?)|exactly "
+        r"once|dead letter (queues?|topics?)|schema registry|log "
+        r"compaction|event "
         r"(streaming|hubs?)|message (queues?|queuing|queueing|brokers?|bus)|"
         r"messaging (services?|systems?)|key ?vault|kms|key "
         r"management|secrets? (management|manager)|iam|identity (and|&) "
         r"access|cdns?|content delivery|cloud ?front|front ?door)\b"
+    ),
+)
+
+# Not in the resume (only the Databricks Generative AI Fundamentals certificate
+# is); shown as the "Databricks & lakehouse AI" skill group on the home page.
+DATABRICKS_FAQ = FAQItem(
+    question="Does Priyojit know Databricks (Unity Catalog, Volumes, Jobs, "
+    "Delta tables, ai_parse_document, ai_query, Vector Search, Lakebase)?",
+    answer=(
+        "Yes. Priyojit has working knowledge of building AI systems on the "
+        "**Databricks** lakehouse:\n\n"
+        "- **Unity Catalog:** governing data and AI assets in one place "
+        "(catalog.schema.object), with access control and lineage; "
+        "**registering models in Unity Catalog** with versions and aliases "
+        "(for example a champion alias) for promotion between environments; "
+        "and **Unity Catalog Volumes** for files such as PDFs and images "
+        "(paths under /Volumes/...).\n"
+        "- **Databricks Jobs:** scheduled or triggered multi-task workflows "
+        "for ingestion, document parsing, embedding, index sync and "
+        "evaluation, with retries and dependencies between tasks.\n"
+        "- **Delta tables:** ACID tables with schema enforcement, MERGE "
+        "upserts, time travel and Change Data Feed, as the source of truth "
+        "for parsed documents, chunks and results.\n"
+        "- **ai_parse_document:** the SQL AI function that turns PDFs and "
+        "images in a Volume into structured text and layout, ready for "
+        "chunking.\n"
+        "- **ai_query:** calling a model serving endpoint from SQL or "
+        "PySpark over whole tables, for batch extraction, classification, "
+        "summarisation and embeddings.\n"
+        "- **Databricks Vector Search:** Delta Sync indexes that stay in step "
+        "with a Delta table through Change Data Feed, with managed or "
+        "self-managed embeddings, metadata filters and hybrid "
+        "(keyword and vector) search.\n"
+        "- **Lakebase:** Databricks' managed Postgres for low-latency "
+        "application data next to the lakehouse: agent state, memory and "
+        "chat history, and tables synced from Delta for serving.\n"
+        "- **Durable agent server:** serving agents from a server whose run "
+        "state is checkpointed (for example in Lakebase), so long-running "
+        "agent runs survive restarts and failures and resume where they "
+        "stopped instead of starting over.\n"
+        "- **End to end:** documents land in a Volume, a Job parses them with "
+        "ai_parse_document into Delta tables and enriches them with "
+        "ai_query, a Vector Search index syncs from those tables, and agents "
+        "answer over it with their state kept in Lakebase.\n\n"
+        "He also holds the Databricks Generative AI Fundamentals "
+        "certification.\n\n"
+        "*Shared by Priyojit; his Databricks work is not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know databricks",
+        "databricks experience",
+        "unity catalog",
+        "unity catalog volumes",
+        "databricks jobs",
+        "delta tables",
+        "databricks vector search",
+        "does he know lakebase",
+        "durable agent server",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(databricks|data bricks|unity catalog|uc (volumes?|models?)|"
+        r"delta (tables?|lake|live tables?)|lakehouse|lake house|lakebase|"
+        r"lake base|lakeflow|ai query|ai parse\w*( documents?)?|"
+        r"ai parser( documents?)?|parse documents? function|mosaic ai|"
+        r"vector search index\w*|durable (agents?|agent servers?|execution)|"
+        r"agent servers?)\b"
+    ),
+)
+
+# Not in the resume beyond "GraphRAG with Neo4j"; shown as the "Knowledge
+# graphs & Text2Query" skill group on the home page. Plain "Neo4j" or
+# "GraphRAG" questions stay with the cited resume answer (golden skl-03).
+# Text2Cypher, not hand-written Cypher: "does he know Cypher" gets this note,
+# which says so.
+GRAPH_FAQ = FAQItem(
+    question="Does Priyojit know graph databases, ontology-based knowledge "
+    "graph creation, GraphRAG, Text2SQL and Text2Cypher?",
+    answer=(
+        "Yes. Beyond using Neo4j for GraphRAG, Priyojit has working "
+        "knowledge of graph databases, of building the knowledge graphs "
+        "behind GraphRAG, and of letting LLMs turn questions into database "
+        "queries:\n\n"
+        "- **Graph databases:** **Neo4j** property graphs, with constraints, "
+        "indexes and vector indexes next to the graph; and **GraphDB** as an "
+        "RDF triple store for ontology-backed knowledge graphs.\n"
+        "- **Ontology-based graph creation:** starting from an ontology that "
+        "defines the classes, relationship types and their rules (existing "
+        "or designed with the domain experts), and building the graph to "
+        "it, so every node and edge has a defined type and meaning and the "
+        "graph stays consistent as it grows.\n"
+        "- **Graph creation from documents:** LLMs extract entities and "
+        "relationships with structured output constrained to the ontology, "
+        "entity resolution makes one real thing one node, and idempotent "
+        "batch loading links each node and edge back to its source chunk.\n"
+        "- **GraphRAG:** vector search to find the entry points, then graph "
+        "traversal for multi-hop questions; community detection and "
+        "community summaries for broad, whole-corpus questions.\n"
+        "- **Text2Cypher:** rather than hand-writing Cypher queries, letting "
+        "an LLM translate a question into Cypher from the graph schema and "
+        "example queries, then validating it, keeping it read-only and "
+        "retrying on errors before it runs.\n"
+        "- **Text2SQL:** the same approach for relational data: the LLM gets "
+        "the relevant tables, columns and sample values, writes the SQL, "
+        "and the query is parsed and checked (read-only, allowed tables, "
+        "row limits) before it runs, the kind of AST-checked SQL guard this "
+        "website puts in front of every statement.\n"
+        "- **Grounded answers:** returning the source passages or rows "
+        "behind an answer, so it stays cited and checkable.\n\n"
+        "*Shared by Priyojit; these details go beyond the resume, which "
+        "lists GraphRAG with Neo4j.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know graphdb",
+        "graph db",
+        "knowledge graphs",
+        "graph creation",
+        "knowledge graph creation",
+        "has he built knowledge graphs",
+        "ontology based graphs",
+        "does he know cypher",
+        "does he know text2sql",
+        "does he know text2cypher",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(graph ?db|graph dbs|ontotext|rdf|sparql|owl|triple ?stores?|"
+        r"ontolog\w*|cypher|text ?(2|to) ?(cypher|sql|query|queries)|"
+        r"nl ?(2|to) ?(sql|cypher)|natural language (2 |to )?(sql|cypher|"
+        r"queries|database queries)|sql generation|generat\w* (sql|cypher)|"
+        r"knowledge ?graphs?|graph (creation|construction|building|"
+        r"modell?ing|schemas?|data models?|extraction|traversal)|"
+        r"(build\w*|creat\w*|construct\w*) (a |the )?graphs? (for|from|in|"
+        r"on|with|using|based on) (rag|graph ?rag|neo4j|documents?|"
+        r"ontolog\w*|an ontolog\w*)|entity (resolution|extraction|linking)|"
+        r"relation\w* extraction|community (detection|summar\w*))\b"
+    ),
+)
+
+# Not in the resume (questions on the resume's Agentic SDLC Accelerator still
+# go to the agent for a cited answer); shown as the "Spec-driven development"
+# skill group on the home page. Placed after the pentest note, so "a
+# coding agent for pen testing" still reaches that note.
+SPEC_DRIVEN_FAQ = FAQItem(
+    question="Does Priyojit know spec-driven and data-driven development "
+    "with coding agents?",
+    answer=(
+        "Yes. Priyojit works with **coding agents** in a **spec-driven** and "
+        "**data-driven** way, so what the agents build can be checked "
+        "against an agreed specification:\n\n"
+        "- **Spec-driven development:** writing the specification first "
+        "(the problem, requirements, acceptance criteria and constraints), "
+        "then a technical plan and a breakdown into small tasks; the spec "
+        "stays the source of truth, is reviewed like code, and is updated "
+        "first when requirements change.\n"
+        "- **Coding agents:** agents implement the plan task by task with "
+        "project instructions, the relevant context and tools (including "
+        "MCP servers), working in sandboxes with limited permissions; every "
+        "change goes through tests, CI and a human review of the diff "
+        "against the spec before it is merged.\n"
+        "- **Data-driven development:** turning acceptance criteria into "
+        "tests and golden evaluation datasets, so progress and regressions "
+        "are measured rather than judged by eye, and production feedback "
+        "and failures are added back to the datasets.\n"
+        "- **On this website:** a golden dataset and the test suite gate "
+        "every change in CI before it can be merged and deployed.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "spec driven development",
+        "specification driven development",
+        "does he know spec driven development",
+        "does he use coding agents",
+        "coding agents",
+        "data driven development",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(spec\w* ?(and data )?driven ?(development|dev\w*|approach|"
+        r"workflows?)?|sdd|spec (first|kit)|specs? (for|with) (coding )?"
+        r"agents?|coding agents?|ai coding (agents?|assistants?|tools?)|"
+        r"agentic coding|vibe coding|agents md|data ?driven "
+        r"(development|dev\w*|approach)|eval\w* driven "
+        r"(development|dev\w*))\b"
+    ),
+)
+
+# Not in the resume; shown as the "Data engineering & dbt" skill group on the
+# home page. "Backpressure" alone stays with the system design note; with
+# ClickHouse named it comes here (that note and the cloud note step aside).
+DATA_ENGINEERING_FAQ = FAQItem(
+    question="Does Priyojit know dbt models (including creating them with "
+    "agents and a human in the loop), data contracts and ClickHouse "
+    "backpressure handling?",
+    answer=(
+        "Yes. Priyojit has working knowledge of the data engineering that "
+        "AI systems depend on:\n\n"
+        "- **dbt models:** SQL models layered into staging, intermediate and "
+        "mart models, linked with `ref()` and `source()` so dbt builds them "
+        "in dependency order with lineage; choosing the materialization "
+        "(view, table, incremental or ephemeral), with **incremental "
+        "models** and a unique key for large tables; tests (unique, "
+        "not_null, relationships, accepted values), documentation and "
+        "source freshness checks.\n"
+        "- **dbt model creation with agents and a human in the loop:** an "
+        "agent reads the source schemas, the spec and the data contract, "
+        "drafts the dbt models with their YAML, tests and documentation, "
+        "and compiles and runs them against a development target; the run "
+        "pauses for a person to review the SQL, the lineage and the test "
+        "results, approve, edit or send it back with feedback, and only "
+        "approved models are merged and deployed through CI.\n"
+        "- **Data contracts:** agreements between the teams that produce "
+        "data and the teams that use it, covering the schema, the meaning "
+        "of each field, quality rules, freshness SLAs, ownership and how "
+        "changes are versioned; enforced with dbt **model contracts** "
+        "(column names and types checked at build time) and checks in CI "
+        "and the pipelines, so a breaking change is caught before it "
+        "reaches the models, agents or dashboards that depend on the "
+        "data.\n"
+        "- **ClickHouse backpressure handling:** every insert creates a "
+        "data part that has to be merged, so many small inserts lead to "
+        '"too many parts" errors and throttled or rejected inserts. He '
+        "handles it by inserting in large batches (or with async inserts "
+        "for many small writers), buffering in a queue such as Kafka with "
+        "bounded consumers that batch, retrying with exponential backoff "
+        "and jitter using idempotent, deduplicated inserts, keeping the "
+        "partition key coarse, and watching parts counts, merges and insert "
+        "latency to slow producers or shed load before ClickHouse falls "
+        "behind.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "does he know dbt",
+        "dbt models",
+        "dbt model creation",
+        "dbt with agents",
+        "data contracts",
+        "does he know data contracts",
+        "does he know clickhouse",
+        "clickhouse backpressure",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(dbt|data build tool|(incremental|staging|mart|semantic) "
+        r"models?|data contracts?|model contracts?|schema contracts?|"
+        r"click ?house|too many parts|async inserts?|batch inserts?|"
+        r"(ingestion|insert\w*|write) (backpressure|back pressure|"
+        r"throttl\w*)|data engineering)\b"
     ),
 )
 
@@ -829,6 +1104,10 @@ FAQS: tuple[FAQItem, ...] = (
     CUSTOMER_FAQ,
     SAFETY_DATA_FAQ,
     PENTEST_AGENT_FAQ,
+    DATABRICKS_FAQ,
+    GRAPH_FAQ,
+    SPEC_DRIVEN_FAQ,
+    DATA_ENGINEERING_FAQ,
 )
 
 
@@ -856,7 +1135,10 @@ _EXTRA_VOCABULARY = (
     "customers client clients satisfaction engagement stakeholder "
     "stakeholders supervised reinforcement reward alignment interpreter "
     "interpreters sandbox sandboxed malicious duplicate duplicates "
-    "deduplication reranker rerankers reranking message messages"
+    "deduplication reranker rerankers reranking message messages "
+    "databricks unity catalog lakehouse lakebase durable graphdb graphrag "
+    "neo4j cypher knowledge ontology ontologies text2sql text2cypher "
+    "specification contracts clickhouse backpressure"
 )
 _MIN_CORRECTABLE_LENGTH = 4
 _SPELLING_CUTOFF = 0.8

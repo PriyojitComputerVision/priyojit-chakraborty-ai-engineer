@@ -45,7 +45,12 @@ whenever the source changes. The same diagram, rendered by GitHub, is in the
    messaging and security (SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault,
    KMS, IAM, CDN), system design, customer engagement and satisfaction, and AI
    safety and data quality (sandboxed code interpreters, malicious content and
-   duplicate detection). Skill notes match only questions about Priyojit: a
+   duplicate detection), Databricks (Unity Catalog models and Volumes, Jobs,
+   Delta tables, ai_parse_document, ai_query, Vector Search, Lakebase, a durable
+   agent server) and knowledge graphs (GraphDB, Neo4j, ontology-based graph creation,
+   GraphRAG, Text2Cypher, Text2SQL), spec-driven development with coding agents,
+   and data engineering (dbt models built by agents with a human in the loop,
+   data contracts, ClickHouse backpressure). Skill notes match only questions about Priyojit: a
    general lesson ("what is Kafka?") stays out of scope.
 7. Scope gate (embedding similarity), then the exact-repeat and semantic caches.
    If the embedding service is down, both are skipped and the search returns the
