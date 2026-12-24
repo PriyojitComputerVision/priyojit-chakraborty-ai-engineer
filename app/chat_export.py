@@ -12,18 +12,21 @@ and links on this site are kept as links; anything else stays plain text.
 
 import re
 import unicodedata
+import warnings
 from datetime import UTC, datetime, timedelta, tzinfo
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fpdf import FPDF
-from fpdf.enums import XPos, YPos
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.guardrails import MAX_QUOTE
-from app.settings import PROJECT_ROOT
 
-PHOTO = PROJECT_ROOT / "static" / "photo-192.jpg"
+# Pillow is left out of the install (pyproject [tool.uv]): fpdf2 needs it only
+# for images, and this PDF has none. fpdf2 warns once on import without it.
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message="Pillow could not be imported")
+    from fpdf import FPDF
+    from fpdf.enums import XPos, YPos
 
 NAME = "Priyojit Chakraborty"
 TITLE = "Senior AI Engineer · EPAM Systems"
@@ -267,10 +270,6 @@ class _ChatPDF(FPDF):
         self.set_creator("Resume assistant")
 
     def header(self) -> None:
-        if PHOTO.is_file():  # Priyojit's photo at the top right, like the site
-            self.image(
-                str(PHOTO), x=self.w - self.r_margin - 18, y=9, w=18, h=18
-            )
         self.set_y(10)
         self.set_text_color(*INK)
         self.set_font("Helvetica", "B", 15)

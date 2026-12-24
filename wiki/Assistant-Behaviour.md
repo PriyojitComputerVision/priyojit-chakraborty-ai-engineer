@@ -71,8 +71,8 @@ and personal details never make it into the summary.
   accepted, shown as separate links and never read aloud.
 - **Copy and PDF:** each answer has a Copy button (HTML and plain text, so the
   formatting survives a paste); the header's ⤓ button or "Save chat as PDF" saves
-  `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf` with Priyojit's photo, name,
-  title and links in the header, "End of chat" and a short "About Priyojit"
+  `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf` with Priyojit's name, title
+  and links in the header (no photo: made without Pillow), "End of chat" and a short "About Priyojit"
   after the last answer, and the date in the reader's zone (browser sends
   e.g. `Asia/Kolkata` → "IST (UTC+05:30)"; unknown or missing → UTC), page
   numbers and disclaimer in the footer. Citations are left out, since their links

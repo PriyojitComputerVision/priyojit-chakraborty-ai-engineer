@@ -233,8 +233,8 @@ assistant questions that it answers with page-level citations.
   and example questions.
 - **Copy and download:** every answer has Copy (keeps headings, lists and links),
   and the ⤓ button in the chat header or "Save chat as PDF" under the input saves
-  the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's photo,
-  name, title and links in the header; after the last answer, "End of chat" and
+  the chat as `Priyojit-Chakraborty-chat-YYYY-MM-DD_HH-MM.pdf`: Priyojit's name,
+  title and links in the header (no photo: the PDF is made without Pillow); after the last answer, "End of chat" and
   a short "About Priyojit" (the home page's about text and headline figures, in
   the third person); the reader's local date and zone (e.g.
   "20:57 IST (UTC+05:30)", UTC when the browser's zone is unknown), page numbers
