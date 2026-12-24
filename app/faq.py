@@ -764,11 +764,10 @@ DATABRICKS_FAQ = FAQItem(
 # Not in the resume beyond "GraphRAG with Neo4j"; shown as the "Knowledge
 # graphs & Text2Query" skill group on the home page. Plain "Neo4j" or
 # "GraphRAG" questions stay with the cited resume answer (golden skl-03).
-# Text2Cypher, not hand-written Cypher: "does he know Cypher" gets this note,
-# which says so.
+# Text2SQL and Text2Cypher have their own note (TEXT2QUERY_FAQ).
 GRAPH_FAQ = FAQItem(
     question="Does Priyojit know graph databases, ontology-based knowledge "
-    "graph creation, GraphRAG, Text2SQL and Text2Cypher?",
+    "graph creation and GraphRAG?",
     answer=(
         "Yes. Beyond using Neo4j for GraphRAG, Priyojit has working "
         "knowledge of graph databases, of building the knowledge graphs "
@@ -796,19 +795,9 @@ GRAPH_FAQ = FAQItem(
         "community summaries for broad, whole-corpus questions. "
         "For example, Microsoft's GraphRAG library, or Neo4j Graph Data "
         "Science for Leiden community detection.\n"
-        "- **Text2Cypher:** rather than hand-writing Cypher queries, letting "
-        "an LLM translate a question into Cypher from the graph schema and "
-        "example queries, then validating it, keeping it read-only and "
-        "retrying on errors before it runs. For example, with the "
-        "neo4j-graphrag package's Text2CypherRetriever or LangChain's "
-        "GraphCypherQAChain on Neo4j.\n"
-        "- **Text2SQL:** the same approach for relational data: the LLM gets "
-        "the relevant tables, columns and sample values, writes the SQL, "
-        "and the query is parsed and checked (read-only, allowed tables, "
-        "row limits) before it runs, the kind of AST-checked SQL guard this "
-        "website puts in front of every statement. For example, LangChain's "
-        "SQL toolkit for the schema context and sqlglot to parse and check "
-        "the generated SQL.\n"
+        "- **Text2Cypher and Text2SQL:** LLMs writing the Cypher or SQL, "
+        "validated and read-only before it runs; see his Text2SQL and "
+        "Text2Cypher answer.\n"
         "- **Grounded answers:** returning the source passages or rows "
         "behind an answer, so it stays cited and checkable.\n\n"
         "*Shared by Priyojit; these details go beyond the resume, which "
@@ -823,16 +812,11 @@ GRAPH_FAQ = FAQItem(
         "knowledge graph creation",
         "has he built knowledge graphs",
         "ontology based graphs",
-        "does he know cypher",
-        "does he know text2sql",
-        "does he know text2cypher",
     ),
     pattern=(
         ABOUT_HIM_ONLY
         + r"\b(graph ?db|graph dbs|ontotext|rdf|sparql|owl|triple ?stores?|"
-        r"ontolog\w*|cypher|text ?(2|to) ?(cypher|sql|query|queries)|"
-        r"nl ?(2|to) ?(sql|cypher)|natural language (2 |to )?(sql|cypher|"
-        r"queries|database queries)|sql generation|generat\w* (sql|cypher)|"
+        r"ontolog\w*|"
         r"knowledge ?graphs?|graph (creation|construction|building|"
         r"modell?ing|schemas?|data models?|extraction|traversal)|"
         r"(build\w*|creat\w*|construct\w*) (a |the )?graphs? (for|from|in|"
@@ -968,6 +952,50 @@ DATA_ENGINEERING_FAQ = FAQItem(
         r"click ?house|too many parts|async inserts?|batch inserts?|"
         r"(ingestion|insert\w*|write) (backpressure|back pressure|"
         r"throttl\w*)|data engineering)\b"
+    ),
+)
+
+
+# Not in the resume; the Text2SQL and Text2Cypher chips of the "Knowledge
+# graphs & Text2Query" skill group. Its own note, so a Text2SQL question gets a
+# direct answer instead of the whole graph note. Text2Cypher, not hand-written
+# Cypher: "does he know Cypher" gets this note, which says so.
+TEXT2QUERY_FAQ = FAQItem(
+    question="Does Priyojit know Text2SQL and Text2Cypher?",
+    answer=(
+        "Yes. Priyojit lets LLMs turn questions into database queries, with "
+        "every query checked before it runs:\n\n"
+        "- **Text2Cypher:** rather than hand-writing Cypher queries, letting "
+        "an LLM translate a question into Cypher from the graph schema and "
+        "example queries, then validating it, keeping it read-only and "
+        "retrying on errors before it runs. For example, with the "
+        "neo4j-graphrag package's Text2CypherRetriever or LangChain's "
+        "GraphCypherQAChain on Neo4j.\n"
+        "- **Text2SQL:** for relational data, the LLM gets "
+        "the relevant tables, columns and sample values, writes the SQL, "
+        "and the query is parsed and checked (read-only, allowed tables, "
+        "row limits) before it runs, the kind of AST-checked SQL guard this "
+        "website puts in front of every statement. For example, LangChain's "
+        "SQL toolkit for the schema context and sqlglot to parse and check "
+        "the generated SQL.\n"
+        "- **Grounded answers:** returning the rows or graph paths behind an "
+        "answer, so it stays checkable.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "text2sql",
+        "text2cypher",
+        "text to sql",
+        "does he know text2sql",
+        "does he know text2cypher",
+        "does he know cypher",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(cypher|text ?(2|to) ?(cypher|sql|query|queries)|nl ?(2|to) "
+        r"?(sql|cypher)|natural language (2 |to )?(sql|cypher|queries|"
+        r"database queries)|sql generation|generat\w* (sql|cypher))\b"
     ),
 )
 
@@ -1181,6 +1209,7 @@ FAQS: tuple[FAQItem, ...] = (
     GRAPH_FAQ,
     SPEC_DRIVEN_FAQ,
     DATA_ENGINEERING_FAQ,
+    TEXT2QUERY_FAQ,
 )
 
 

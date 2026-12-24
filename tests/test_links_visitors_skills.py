@@ -29,6 +29,7 @@ from app.faq import (
     SAFETY_DATA_FAQ,
     SPEC_DRIVEN_FAQ,
     SYSTEM_DESIGN_FAQ,
+    TEXT2QUERY_FAQ,
     find_faq,
 )
 from app.settings import Settings
@@ -418,12 +419,13 @@ NOTES = (
     CUSTOMER_FAQ,
     SAFETY_DATA_FAQ,
 )
-# Added after the pentest-agent note (P13), so they are P14 to P17.
+# Added after the pentest-agent note (P13), so they are P14 to P18.
 NEW_NOTES = (
     DATABRICKS_FAQ,
     GRAPH_FAQ,
     SPEC_DRIVEN_FAQ,
     DATA_ENGINEERING_FAQ,
+    TEXT2QUERY_FAQ,
 )
 
 
@@ -481,9 +483,11 @@ NEW_NOTES = (
         ("Does he know GraphDB?", GRAPH_FAQ),
         ("has he built knowledge graphs", GRAPH_FAQ),
         ("creating graphs based on ontology", GRAPH_FAQ),
-        ("Does he know Text2SQL?", GRAPH_FAQ),
-        ("text to cypher", GRAPH_FAQ),
-        ("Does he write Cypher queries?", GRAPH_FAQ),
+        # Text2SQL and Text2Cypher: their own short note, not the graph one.
+        ("Does he know Text2SQL?", TEXT2QUERY_FAQ),
+        ("text to cypher", TEXT2QUERY_FAQ),
+        ("Does he write Cypher queries?", TEXT2QUERY_FAQ),
+        ("nl to sql", TEXT2QUERY_FAQ),
         ("spec driven development", SPEC_DRIVEN_FAQ),
         ("Does he use coding agents?", SPEC_DRIVEN_FAQ),
         ("data driven development", SPEC_DRIVEN_FAQ),
@@ -580,6 +584,7 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
         "P15",
         "P16",
         "P17",
+        "P18",
     ]
     for note in (*NOTES, *NEW_NOTES):
         assert not note.from_resume
@@ -622,7 +627,10 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
     ):
         assert term in prompt, term
     # Text2Cypher, not a claim of hand-written Cypher.
-    assert "rather than hand-writing Cypher" in GRAPH_FAQ.answer
+    assert "rather than hand-writing Cypher" in TEXT2QUERY_FAQ.answer
+    # The graph note points to it instead of repeating it.
+    assert "Text2SQL and Text2Cypher answer" in GRAPH_FAQ.answer
+    assert "GraphCypherQAChain" not in GRAPH_FAQ.answer
     assert (
         "**none**" in MODEL_INTERNALS_FAQ.answer
         and "lora_only" in MODEL_INTERNALS_FAQ.answer
@@ -687,9 +695,10 @@ def test_golden_dataset_covers_the_notes() -> None:
     items = [
         item for item in load_dataset() if item.expected_behavior == "note"
     ]
-    # 16 (one more each on Kafka and AI safety), 5 on pentest-agent, and 15
-    # on Databricks, graphs, spec-driven development and data engineering.
-    assert len(items) == 36
+    # 16 (one more each on Kafka and AI safety), 5 on pentest-agent, and 16
+    # on Databricks, graphs, Text2SQL, spec-driven development and data
+    # engineering.
+    assert len(items) == 37
     for item in items:
         note = find_faq(item.question)
         assert note in (*NOTES, PENTEST_AGENT_FAQ, *NEW_NOTES), item.id
