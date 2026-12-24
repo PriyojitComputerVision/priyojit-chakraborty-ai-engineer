@@ -866,8 +866,52 @@ function spokenText(content) {
   return blocks.length ? blocks.map((block) => block.textContent).join("\n") : content.textContent || "";
 }
 
+// Bumped by every stop, so speech still waiting for the voice list (below) is
+// dropped instead of starting after the visitor has stopped it.
+let speechGeneration = 0;
+
 function stopSpeech() {
+  speechGeneration += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+// Phones load their voices after the page: until "voiceschanged" fires,
+// getVoices() is empty and the phone's plain default voice would read the
+// answer. Wait for the list briefly (never past the tap's user activation),
+// then run `callback`; if speech was stopped in the meantime, run `dropped`
+// instead, as a cancelled utterance would (so buttons reset).
+function withVoices(callback, dropped) {
+  const generation = speechGeneration;
+  const synth = window.speechSynthesis;
+  if (synth.getVoices().length || !synth.addEventListener) {
+    callback();
+    return;
+  }
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    synth.removeEventListener("voiceschanged", start);
+    if (generation === speechGeneration) callback();
+    else if (dropped) dropped();
+  };
+  synth.addEventListener("voiceschanged", start);
+  setTimeout(start, 800);
+}
+
+// How far a pitch is bent before it sounds robotic. Phone voices (Android's and
+// iOS's built-in ones) distort quickly, so they get a narrower range; the
+// persona or character then comes from the voice and its rate, not a big shift.
+const PITCH_RANGE = { phone: [0.88, 1.12], other: [0.7, 1.3] };
+
+function isPhone() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS
+}
+
+function naturalPitch(pitch) {
+  const [low, high] = PITCH_RANGE[isPhone() ? "phone" : "other"];
+  return Math.min(high, Math.max(low, pitch));
 }
 
 function speak(text, button, onDone) {
@@ -893,19 +937,22 @@ function browserSpeak(text, finish) {
     finish();
     return;
   }
-  const voice = personaVoice();
-  const utterance = new SpeechSynthesisUtterance(speechText(text, voiceStyle(voice)));
-  if (voice) utterance.voice = voice;
-  // No voice of the right kind on this device (common on phones, which often
-  // have only a female voice): shift the pitch so the persona still sounds right.
-  const matched = voice && voiceKind(voice) === persona.value;
-  if (persona.value === "female") utterance.pitch = matched ? 1.08 : 1.3;
-  else utterance.pitch = matched ? 0.96 : 0.62;
-  utterance.lang = voice?.lang || "en-IN";
-  utterance.rate = 0.96;
-  utterance.onend = finish;
-  utterance.onerror = finish;
-  window.speechSynthesis.speak(utterance);
+  withVoices(() => {
+    const voice = personaVoice();
+    const utterance = new SpeechSynthesisUtterance(speechText(text, voiceStyle(voice)));
+    if (voice) utterance.voice = voice;
+    // No voice of the right kind on this device (common on phones, which often
+    // have only a female voice): a gentle shift toward the persona. A big one
+    // (it used to be 0.62 for a male persona) made phone voices sound robotic.
+    const matched = voice && voiceKind(voice) === persona.value;
+    if (persona.value === "female") utterance.pitch = naturalPitch(matched ? 1.08 : 1.12);
+    else utterance.pitch = naturalPitch(matched ? 0.96 : 0.88);
+    utterance.lang = voice?.lang || "en-IN";
+    utterance.rate = 0.96;
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    window.speechSynthesis.speak(utterance);
+  }, finish);
 }
 
 document.querySelectorAll(".speech-button").forEach((button) => {
@@ -3993,17 +4040,21 @@ let familySpeaking = 0; // bumped to cancel a running "hear them all"
 
 function familySay(member, index, done) {
   if (!("speechSynthesis" in window)) { if (done) done(); return; }
-  const voice = familyVoice(member.voice.kind, index);
-  const utterance = new SpeechSynthesisUtterance(speechText(`${member.says} ${paySpoken(member)}`, voiceStyle(voice)));
-  if (voice) utterance.voice = voice;
-  // No voice of the right kind: the pitch carries the difference.
-  const matched = voice && voiceKind(voice) === member.voice.kind;
-  utterance.pitch = matched ? member.voice.pitch : member.voice.pitch * (member.voice.kind === "female" ? 1.2 : 0.75);
-  utterance.rate = member.voice.rate;
-  utterance.lang = voice?.lang || "en-IN";
-  utterance.onend = done || null;
-  utterance.onerror = done || null;
-  window.speechSynthesis.speak(utterance);
+  withVoices(() => {
+    const voice = familyVoice(member.voice.kind, index);
+    const utterance = new SpeechSynthesisUtterance(speechText(`${member.says} ${paySpoken(member)}`, voiceStyle(voice)));
+    if (voice) utterance.voice = voice;
+    // No voice of the right kind: a gentle shift toward it, kept within the
+    // range where the voice still sounds natural (naturalPitch).
+    const matched = voice && voiceKind(voice) === member.voice.kind;
+    const pitch = matched ? member.voice.pitch : member.voice.pitch * (member.voice.kind === "female" ? 1.06 : 0.94);
+    utterance.pitch = naturalPitch(pitch);
+    utterance.rate = member.voice.rate;
+    utterance.lang = voice?.lang || "en-IN";
+    utterance.onend = done || null;
+    utterance.onerror = done || null;
+    window.speechSynthesis.speak(utterance);
+  }, done);
 }
 
 function setSpeaking(card) {
