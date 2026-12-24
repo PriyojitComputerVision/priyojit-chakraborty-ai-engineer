@@ -11,9 +11,14 @@ dataset expects.
 """
 
 import sys
+import warnings
 from pathlib import Path
 
-from fpdf import FPDF
+# Pillow is left out of the install (pyproject [tool.uv]); this PDF has no
+# images, so fpdf2's warning about it on import doesn't apply.
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message="Pillow could not be imported")
+    from fpdf import FPDF
 
 NAME = "Priyojit Chakraborty"
 

@@ -41,6 +41,13 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.uv]
+# fpdf2 lists Pillow as required, but needs it only to add images, and the
+# chat PDF has none. Leaving it out drops an unused native image library (and
+# its security alerts) from the app. The marker can never match (the project
+# needs Python 3.12+), so uv leaves Pillow out of uv.lock entirely.
+override-dependencies = ["pillow; python_version < '3'"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
