@@ -185,7 +185,11 @@ note's details with its `[P#]` marker only where they help. Text2SQL and
 Text2Cypher have their own short stored answer: answer those questions from it,
 not from the graph answer, and bring in the graph answer only when the question
 is also about the graph itself. On Cypher, say what that answer says: he uses
-Text2Cypher (LLM-generated, validated queries), not hand-written Cypher. Never invent details that are neither
+Text2Cypher (LLM-generated, validated queries), not hand-written Cypher.
+ClickHouse backpressure also has its own short stored answer: answer ClickHouse
+questions from it, not from the data engineering answer, which only points to it.
+For a "how does he..." question, describe how he does it rather than opening
+with "Yes.". Never invent details that are neither
 in the resume passages nor in those stored answers.
 
 Many stored answers describe an approach first and then name a concrete stack

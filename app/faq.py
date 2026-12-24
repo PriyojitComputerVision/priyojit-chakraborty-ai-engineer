@@ -883,8 +883,7 @@ SPEC_DRIVEN_FAQ = FAQItem(
 )
 
 # Not in the resume; shown as the "Data engineering & dbt" skill group on the
-# home page. "Backpressure" alone stays with the system design note; with
-# ClickHouse named it comes here (that note and the cloud note step aside).
+# home page. ClickHouse backpressure has its own note (CLICKHOUSE_FAQ).
 DATA_ENGINEERING_FAQ = FAQItem(
     question="Does Priyojit know dbt models (including creating them with "
     "agents and a human in the loop), data contracts and ClickHouse "
@@ -919,19 +918,9 @@ DATA_ENGINEERING_FAQ = FAQItem(
         "data. "
         "For example, contracts written in the Open Data Contract Standard "
         "(ODCS) as YAML, checked in CI.\n"
-        "- **ClickHouse backpressure handling:** every insert creates a "
-        "data part that has to be merged, so many small inserts lead to "
-        '"too many parts" errors and throttled or rejected inserts. He '
-        "handles it by inserting in large batches (or with async inserts "
-        "for many small writers), buffering in a queue such as Kafka with "
-        "bounded consumers that batch, retrying with exponential backoff "
-        "and jitter using idempotent, deduplicated inserts, keeping the "
-        "partition key coarse, and watching parts counts, merges and insert "
-        "latency to slow producers or shed load before ClickHouse falls "
-        "behind. For example, Kafka into ClickHouse through the ClickHouse "
-        "Kafka Connect sink or the Kafka table engine, with async_insert "
-        "and wait_for_async_insert for small writers, and system.parts and "
-        "system.merges for monitoring.\n\n"
+        "- **ClickHouse backpressure handling:** batching, buffering and "
+        "safe retries so inserts never outrun ClickHouse's merges; see his "
+        "ClickHouse backpressure answer.\n\n"
         "*Shared by Priyojit; not part of the resume.*"
     ),
     answer_vocabulary=False,
@@ -942,16 +931,12 @@ DATA_ENGINEERING_FAQ = FAQItem(
         "dbt with agents",
         "data contracts",
         "does he know data contracts",
-        "does he know clickhouse",
-        "clickhouse backpressure",
     ),
     pattern=(
         ABOUT_HIM_ONLY
         + r"\b(dbt|data build tool|(incremental|staging|mart|semantic) "
         r"models?|data contracts?|model contracts?|schema contracts?|"
-        r"click ?house|too many parts|async inserts?|batch inserts?|"
-        r"(ingestion|insert\w*|write) (backpressure|back pressure|"
-        r"throttl\w*)|data engineering)\b"
+        r"data engineering)\b"
     ),
 )
 
@@ -996,6 +981,54 @@ TEXT2QUERY_FAQ = FAQItem(
         + r"\b(cypher|text ?(2|to) ?(cypher|sql|query|queries)|nl ?(2|to) "
         r"?(sql|cypher)|natural language (2 |to )?(sql|cypher|queries|"
         r"database queries)|sql generation|generat\w* (sql|cypher))\b"
+    ),
+)
+
+
+# Not in the resume; the ClickHouse and backpressure chips of the "Data
+# engineering & dbt" skill group. Its own note, so a ClickHouse question gets a
+# direct answer instead of the whole data engineering note, and it opens
+# without "Yes." so it reads right for "how does he..." too. "Backpressure"
+# alone stays with the system design note; with ClickHouse named it comes here
+# (that note and the cloud note step aside).
+CLICKHOUSE_FAQ = FAQItem(
+    question="How does Priyojit handle backpressure in ClickHouse?",
+    answer=(
+        "Priyojit handles ClickHouse backpressure from how ClickHouse writes "
+        "data: every insert creates a data part that background merges "
+        'have to combine, so many small inserts lead to "too many parts" '
+        "errors and throttled or rejected inserts. He keeps inserts from "
+        "outrunning the merges with:\n\n"
+        "- **Batching:** inserting in large batches, or with async inserts "
+        "for many small writers, so ClickHouse buffers them into fewer "
+        "parts. For example, async_insert with wait_for_async_insert, so a "
+        "writer knows its rows were stored.\n"
+        "- **Buffering:** a queue such as Kafka in front of ClickHouse, with "
+        "bounded consumers that batch, so a burst waits in the queue rather "
+        "than landing as thousands of small inserts. For example, the "
+        "ClickHouse Kafka Connect sink or the Kafka table engine.\n"
+        "- **Safe retries:** exponential backoff and jitter, with idempotent, "
+        "deduplicated inserts, so a retried batch is not stored twice.\n"
+        "- **Table design:** a coarse partition key, so each insert touches "
+        "few partitions and creates few parts.\n"
+        "- **Watching and slowing down:** tracking parts counts, merges and "
+        "insert latency, and slowing producers or shedding load before "
+        "ClickHouse falls behind. For example, system.parts and "
+        "system.merges for monitoring.\n\n"
+        "*Shared by Priyojit; not part of the resume.*"
+    ),
+    answer_vocabulary=False,
+    aliases=(
+        "clickhouse",
+        "does he know clickhouse",
+        "clickhouse backpressure",
+        "clickhouse backpressure handling",
+    ),
+    pattern=(
+        ABOUT_HIM_ONLY
+        + r"\b(click ?house|too many parts|async inserts?|batch inserts?|"
+        r"(ingestion|insert\w*|write) (backpressure|back pressure|"
+        r"throttl\w*))\b"
     ),
 )
 
@@ -1210,6 +1243,7 @@ FAQS: tuple[FAQItem, ...] = (
     SPEC_DRIVEN_FAQ,
     DATA_ENGINEERING_FAQ,
     TEXT2QUERY_FAQ,
+    CLICKHOUSE_FAQ,
 )
 
 
