@@ -19,11 +19,15 @@ from app.agent import load_resume_system_prompt
 from app.faq import (
     CLOUD_SERVICES_FAQ,
     CUSTOMER_FAQ,
+    DATA_ENGINEERING_FAQ,
+    DATABRICKS_FAQ,
+    GRAPH_FAQ,
     MODEL_INTERNALS_FAQ,
     MODEL_SERVING_FAQ,
     PENTEST_AGENT_FAQ,
     PROFILE_NOTE_IDS,
     SAFETY_DATA_FAQ,
+    SPEC_DRIVEN_FAQ,
     SYSTEM_DESIGN_FAQ,
     find_faq,
 )
@@ -414,6 +418,13 @@ NOTES = (
     CUSTOMER_FAQ,
     SAFETY_DATA_FAQ,
 )
+# Added after the pentest-agent note (P13), so they are P14 to P17.
+NEW_NOTES = (
+    DATABRICKS_FAQ,
+    GRAPH_FAQ,
+    SPEC_DRIVEN_FAQ,
+    DATA_ENGINEERING_FAQ,
+)
 
 
 @pytest.mark.parametrize(
@@ -439,6 +450,9 @@ NOTES = (
         ("AWS KMS and IAM", CLOUD_SERVICES_FAQ),
         ("CDN", CLOUD_SERVICES_FAQ),
         ("SQS", CLOUD_SERVICES_FAQ),
+        ("kafka consumer groups and consumer lag", CLOUD_SERVICES_FAQ),
+        ("does he know exactly once delivery", CLOUD_SERVICES_FAQ),
+        ("dead letter topics", CLOUD_SERVICES_FAQ),
         ("is he good at system design", SYSTEM_DESIGN_FAQ),
         ("can he design scalable systems", SYSTEM_DESIGN_FAQ),
         ("customer satisfaction", CUSTOMER_FAQ),
@@ -449,6 +463,43 @@ NOTES = (
         ("malicious content detection", SAFETY_DATA_FAQ),
         ("does he know deduplication", SAFETY_DATA_FAQ),
         ("near duplicate detection", SAFETY_DATA_FAQ),
+        ("Does he know Databricks?", DATABRICKS_FAQ),
+        ("models in unity catalog", DATABRICKS_FAQ),
+        ("UC volumes", DATABRICKS_FAQ),
+        ("Has he used ai_parse_document and ai_query?", DATABRICKS_FAQ),
+        ("ai parser document", DATABRICKS_FAQ),
+        ("databricks jobs and delta tables", DATABRICKS_FAQ),
+        ("Does he know Databricks Vector Search?", DATABRICKS_FAQ),
+        ("does he know lakebase", DATABRICKS_FAQ),
+        ("durable agent server", DATABRICKS_FAQ),
+        ("Does he know GraphDB?", GRAPH_FAQ),
+        ("has he built knowledge graphs", GRAPH_FAQ),
+        ("creating graphs based on ontology", GRAPH_FAQ),
+        ("Does he know Text2SQL?", GRAPH_FAQ),
+        ("text to cypher", GRAPH_FAQ),
+        ("Does he write Cypher queries?", GRAPH_FAQ),
+        ("spec driven development", SPEC_DRIVEN_FAQ),
+        ("Does he use coding agents?", SPEC_DRIVEN_FAQ),
+        ("data driven development", SPEC_DRIVEN_FAQ),
+        ("does he know dbt", DATA_ENGINEERING_FAQ),
+        (
+            "Can agents create dbt models with a human in the loop?",
+            DATA_ENGINEERING_FAQ,
+        ),
+        ("does he understand data contracts", DATA_ENGINEERING_FAQ),
+        ("clickhouse backpressure handling", DATA_ENGINEERING_FAQ),
+        (
+            "How does he handle backpressure in ClickHouse?",
+            DATA_ENGINEERING_FAQ,
+        ),
+        ("ClickHouse ingestion from Kafka", DATA_ENGINEERING_FAQ),
+        # Without ClickHouse, backpressure is still system design.
+        ("does he know backpressure", SYSTEM_DESIGN_FAQ),
+        # The pentest note keeps its coding-agent question.
+        (
+            "Is he building a coding agent for penetration testing?",
+            PENTEST_AGENT_FAQ,
+        ),
     ],
 )
 def test_skill_questions_get_the_stored_note(question: str, note) -> None:
@@ -465,6 +516,13 @@ def test_skill_questions_get_the_stored_note(question: str, note) -> None:
         "how does self-attention work",
         "what is system design",
         "what is a code interpreter",
+        "What is Lakebase?",
+        "what is text2sql",
+        "what is graphdb",
+        "what is a knowledge graph",
+        "what is dbt",
+        "explain data contracts",
+        "explain clickhouse",
     ],
 )
 def test_general_lessons_stay_out_of_scope(question: str) -> None:
@@ -480,10 +538,17 @@ def test_general_lessons_stay_out_of_scope(question: str) -> None:
         "which clients has he worked for",
         # In the resume: the cited deployment answer.
         "does he use sandboxed agents",
+        # In the resume: GraphRAG with Neo4j (golden skl-03).
+        "Which graph database does he use for GraphRAG?",
+        "does he know neo4j",
+        "does he know graphrag",
+        "What is the Agentic SDLC Accelerator?",
+        "What data pipelines has he built?",
+        "Does he know LangGraph?",
     ],
 )
 def test_resume_questions_are_not_taken_by_the_notes(question: str) -> None:
-    assert find_faq(question) not in NOTES
+    assert find_faq(question) not in (*NOTES, *NEW_NOTES)
 
 
 def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
@@ -499,7 +564,13 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
         "P11",
         "P12",
     ]
-    for note in NOTES:
+    assert [ids[note.question] for note in NEW_NOTES] == [
+        "P14",
+        "P15",
+        "P16",
+        "P17",
+    ]
+    for note in (*NOTES, *NEW_NOTES):
         assert not note.from_resume
         assert f"[{ids[note.question]}] Q: {note.question}" in prompt
     for term in (
@@ -513,6 +584,8 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
         "PPO",
         "RLHF",
         "Kafka",
+        "consumer groups",
+        "exactly-once",
         "Key Vault",
         "KMS",
         "IAM",
@@ -522,8 +595,23 @@ def test_notes_are_in_the_prompt_and_keep_earlier_ids() -> None:
         "sandboxed code interpreters",
         "malicious content detection",
         "duplicate detection",
+        "Unity Catalog",
+        "ai_parse_document",
+        "ai_query",
+        "Lakebase",
+        "Durable agent server",
+        "GraphDB",
+        "Ontology-based graph creation",
+        "Text2SQL",
+        "Text2Cypher",
+        "Spec-driven development",
+        "dbt models",
+        "Data contracts",
+        "ClickHouse",
     ):
         assert term in prompt, term
+    # Text2Cypher, not a claim of hand-written Cypher.
+    assert "rather than hand-writing Cypher" in GRAPH_FAQ.answer
     assert (
         "**none**" in MODEL_INTERNALS_FAQ.answer
         and "lora_only" in MODEL_INTERNALS_FAQ.answer
@@ -538,6 +626,10 @@ def test_skills_are_shown_on_the_page() -> None:
         "Cloud messaging &amp; security",
         "System design &amp; customers",
         "AI safety &amp; data quality",
+        "Knowledge graphs &amp; Text2Query",
+        "Databricks &amp; lakehouse AI",
+        "Data engineering &amp; dbt",
+        "Spec-driven development",
     ):
         assert f"<h3>{group}</h3>" in html
     for chip in (
@@ -557,6 +649,19 @@ def test_skills_are_shown_on_the_page() -> None:
         "IAM",
         "CDN",
         "Customer satisfaction",
+        "GraphDB",
+        "Text2Cypher",
+        "Text2SQL",
+        "Ontology-based graph creation",
+        "Unity Catalog",
+        "ai_parse_document",
+        "ai_query",
+        "Lakebase",
+        "Durable agent server",
+        "dbt models",
+        "Data contracts",
+        "ClickHouse",
+        "Coding agents",
     ):
         assert f"<span>{chip}</span>" in html, chip
 
@@ -571,10 +676,12 @@ def test_golden_dataset_covers_the_notes() -> None:
     items = [
         item for item in load_dataset() if item.expected_behavior == "note"
     ]
-    assert len(items) == 19  # 14, and 5 on pentest-agent
+    # 15 (one more on Kafka), 5 on pentest-agent, and 15 on Databricks,
+    # graphs, spec-driven development and data engineering.
+    assert len(items) == 35
     for item in items:
         note = find_faq(item.question)
-        assert note in (*NOTES, PENTEST_AGENT_FAQ), item.id
+        assert note in (*NOTES, PENTEST_AGENT_FAQ, *NEW_NOTES), item.id
         assert score_item(
             item,
             note.answer,

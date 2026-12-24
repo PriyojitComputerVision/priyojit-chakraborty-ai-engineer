@@ -17,9 +17,13 @@
 | Microsoft Foundry / Azure AI Foundry | Stored answer: working knowledge of Microsoft Foundry, labelled as not from the resume |
 | Transformers, quantization, rankers, freezing layers (LoRA bias none / all / lora_only), LoRA scaling, SFT, PPO, RLHF | Stored answer on his in-depth understanding of model internals and post-training, labelled as not from the resume |
 | vLLM, SGLang, LoRA, QLoRA, KV caching, choosing GPUs, A100s on Kubernetes GPU clusters, MLOps | Stored answer on LLM serving, fine-tuning and MLOps, labelled as not from the resume |
-| SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS, IAM, CDN | Stored answer: working knowledge of cloud messaging and security services |
+| SQS, Azure Service Bus, Pub/Sub, Kafka (partitions, consumer groups, lag, exactly-once, dead letter topics), Key Vault, KMS, IAM, CDN | Stored answer: working knowledge of cloud messaging and security services, with Kafka in depth |
 | System design; customer engagement and customer satisfaction | Stored answers on system design (including this site as an example) and on working with customers |
 | Sandboxed code interpreters, malicious content detection, duplicate detection | Stored answer on AI safety and data quality, labelled as not from the resume |
+| Databricks, Unity Catalog (models, Volumes), Databricks Jobs, Delta tables, ai_parse_document, ai_query, Databricks Vector Search, Lakebase, a durable agent server | Stored answer on building AI on the Databricks lakehouse, labelled as not from the resume |
+| GraphDB, ontology-based knowledge graph creation, entity and relation extraction, entity resolution, Text2Cypher, Text2SQL | Stored answer on graph databases, GraphRAG and LLM-generated queries (Text2Cypher rather than hand-written Cypher), labelled as going beyond the resume. A plain Neo4j or GraphRAG question still gets the cited resume answer |
+| Spec-driven development, coding agents, data-driven development | Stored answer on building with coding agents from a spec, measured with tests and golden datasets, labelled as not from the resume |
+| dbt models, creating them with agents and a human in the loop, data contracts, ClickHouse backpressure ("too many parts", batching, async inserts) | Stored answer on data engineering, labelled as not from the resume. Plain "backpressure" still gets the system design answer |
 | A general lesson on one of those topics ("what is Kafka?", "explain how transformers work") | Not a stored answer: the skill notes only match questions about Priyojit, so it is declined as a general AI question (the decline offers what Priyojit knows about it) |
 | Notice period or joining date | "60 days, negotiable", plus a pointer to the contact form and LinkedIn |
 | Misspelled question | Corrected against the FAQ vocabulary first; the model also answers what the visitor clearly meant |

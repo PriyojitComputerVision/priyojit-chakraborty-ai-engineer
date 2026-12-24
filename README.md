@@ -27,14 +27,20 @@ assistant questions that it answers with page-level citations.
   messaging and security (SQS, Azure Service Bus, Pub/Sub, Kafka, Key Vault, KMS,
   IAM, CDN), system design, customer engagement and satisfaction, and AI safety
   and data quality (sandboxed code interpreters, malicious content and duplicate
-  detection), and **pentest-agent**, his open-source security scanner agent.
+  detection), Databricks (Unity Catalog models and Volumes, Databricks Jobs, Delta
+  tables, ai_parse_document, ai_query, Databricks Vector Search, Lakebase, a durable
+  agent server), knowledge graphs (GraphDB, Neo4j, ontology-based graph creation, GraphRAG,
+  Text2Cypher, Text2SQL), spec-driven and data-driven development with coding agents,
+  data engineering (dbt models, including agents creating them with a human in the
+  loop, data contracts, ClickHouse backpressure handling),
+  and **pentest-agent**, his open-source security scanner agent.
   These are labelled as not from the resume and carry no citations;
   they are also in the agent's prompt. The skill notes match only questions about
   Priyojit, so a general lesson ("what is Kafka?") is still declined.
-- **Skills and domains:** "Models & platforms" includes Microsoft Foundry, and five
-  more groups show the skills above: Model internals & training, Model serving &
-  MLOps, Cloud messaging & security, AI safety & data quality, and System design &
-  customers. "Domains
+- **Skills and domains:** "Models & platforms" includes Microsoft Foundry, and nine
+  more groups show the skills above: Knowledge graphs & Text2Query, Databricks &
+  lakehouse AI, Data engineering & dbt, Spec-driven development, Model internals & training, Model serving & MLOps, Cloud messaging &
+  security, AI safety & data quality, and System design & customers. "Domains
   worked on" shows nine cards, each with a line symbol: construction, software
   delivery, procurement, oil and gas, enterprise knowledge (all from the resume
   projects), plus financial services, AI red teaming, cyber security and web
