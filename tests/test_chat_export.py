@@ -82,7 +82,10 @@ def test_end_of_chat_then_about_close_the_pdf() -> None:
     assert last_answer < text.index("End of chat")
     assert text.index("End of chat") < text.index("About Priyojit")
     about = text[text.index("About Priyojit") :]
-    assert "agentic AI, RAG, and multimodal systems" in about
+    assert (
+        "agentic AI, RAG and knowledge graphs, the data platforms beneath "
+        "them, and multimodal systems"
+    ) in about
     assert "5.5+ years in AI engineering" in about
     assert "3 cloud ecosystems shipped" in about
     assert "About Priyojit" not in pages[0].extract_text()
@@ -97,7 +100,10 @@ def test_about_section_matches_the_home_page() -> None:
     )
     home = re.sub(r"<[^>]+>", "", home).replace("&amp;", "&")
     home = re.sub(r"\s+", " ", home)
-    assert "agentic AI, RAG, and multimodal systems" in home
+    assert (
+        "agentic AI, RAG and knowledge graphs, the data platforms beneath "
+        "them, and multimodal systems"
+    ) in home
     for fact in ABOUT_FACTS:
         number, label = fact.split(" ", 1)
         assert f"{number} {label}".replace(" ", "") in home.replace(" ", "")

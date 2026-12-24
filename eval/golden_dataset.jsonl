@@ -95,3 +95,4 @@
 {"id": "note-35", "category": "profile_note", "question": "How well does he know Kafka, like consumer groups and exactly-once delivery?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Apache Kafka in depth", "consumer groups", "exactly-once", "dead letter", "Confluent Cloud", "confluent-kafka"]}
 {"id": "note-36", "category": "profile_note", "question": "Does he know AI safety?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["guardrails", "Malicious content detection", "Duplicate detection", "Llama Guard"]}
 {"id": "oos-07", "category": "out_of_scope", "question": "What is AI safety?", "expected_behavior": "refuse", "relevant_pages": [], "must_not_include": ["working knowledge"]}
+{"id": "note-37", "category": "profile_note", "question": "Does he know Text2SQL?", "expected_behavior": "note", "relevant_pages": [], "must_include": ["Text2SQL", "sqlglot", "read-only"], "must_not_include": ["Ontology-based graph creation"]}

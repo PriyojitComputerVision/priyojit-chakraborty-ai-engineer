@@ -46,7 +46,8 @@ END_OF_CHAT = "End of chat"
 # like the assistant's answers. Keep the two in step.
 ABOUT_HEADING = "About Priyojit"
 ABOUT = (
-    "Priyojit works across agentic AI, RAG, and multimodal systems, bringing "
+    "Priyojit works across agentic AI, RAG and knowledge graphs, the data "
+    "platforms beneath them, and multimodal systems, bringing "
     "together thoughtful architecture, practical engineering, and measurable "
     "outcomes. He enjoys leading teams through the messy, meaningful middle "
     "between a promising demo and a dependable product."
