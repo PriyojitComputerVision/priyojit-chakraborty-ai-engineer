@@ -557,7 +557,7 @@ def test_the_awards_board_shows_only_tonights_awards() -> None:
     assert "award.given && award.winner.id === memberId" in SCRIPT
 
 
-def test_festivals_world_days_and_priyojits_birthday_are_wished() -> None:
+def test_festivals_world_days_and_family_days_are_wished() -> None:
     days = SCRIPT[
         SCRIPT.index("// ---- Special days:") : SCRIPT.index(
             "const celebrationBanner"
@@ -575,13 +575,35 @@ def test_festivals_world_days_and_priyojits_birthday_are_wished() -> None:
         '"Happy Easter"',
         '"Happy International Women\'s Day"',
         '"Happy Indian Independence Day"',
+        '"Happy Engineers\' Day"',
+        '"Happy Teachers\' Day"',
+        '"Happy Programmers\' Day"',
+        '"Happy Friendship Day"',
+        '"Happy Raksha Bandhan"',
+        '"Happy Ganesh Chaturthi"',
+        '"Happy Vasant Panchami and Saraswati Puja"',
+        '"Happy Chhath Puja"',
+        '"Eid al-Adha Mubarak"',
     ):
         assert wish in days
+    # The moon festivals have a date in each year of the checked table.
+    for year in range(2027, 2031):
+        for wish in ("Happy Holi", "Eid al-Fitr Mubarak", "Happy Diwali"):
+            pattern = rf'"{year}-\d+-\d+": \["[^"]+", "{wish}"\]'
+            assert re.search(pattern, days), (year, wish)
     assert "Happy New Year ${clock.year}" in days
     assert "to everyone around the world!" in days
-    # 2 March: the family wishes Priyojit.
-    assert "clock.month === 2 && clock.date === 2" in days
-    assert "Happy birthday, Priyojit sir!" in days
+    # Priyojit's family days: his parents', his wife's and his own birthdays,
+    # and the wedding anniversary.
+    for key, wish in (
+        ('"2-17"', "Happy birthday to Priyojit sir's father!"),
+        ('"3-2"', "Happy birthday, Priyojit sir!"),
+        ('"3-26"', "Happy birthday to Priyojit sir's mother!"),
+        ('"4-9"', "Happy birthday to Priyojit sir's wife!"),
+        ('"4-21"', "Happy wedding anniversary, Priyojit sir and ma'am!"),
+    ):
+        family = days[days.index("const FAMILY_DAYS") :]
+        assert f"{key}: [" in family and wish in family, key
     # The midnight IST change is noticed while the page is open, with confetti
     # once a day.
     assert "syncSpecialDay(); // midnight IST" in SCRIPT

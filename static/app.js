@@ -4581,40 +4581,81 @@ awardsShow?.addEventListener("close", () => { showRun += 1; stopSpeech(); });
 awardsShow?.addEventListener("click", (event) => { if (event.target === awardsShow) closeAwardsShow(); });
 document.querySelector(".awards-host-figure")?.append(cartoonFigure("manager"));
 
-// ---- Special days: festivals and world days, plus Priyojit's birthday on 2 March ----
+// ---- Special days: festivals and world days, plus Priyojit's family days ----
 // All day (IST) a banner carries the family's wishes to everyone around the world;
 // at 12:00 AM IST, or the first visit that day, confetti falls and the Admin agent
 // says it at the door. Fixed dates are keyed "month-date"; Easter, Mother's Day,
-// Father's Day and Thanksgiving are worked out; festivals that follow the moon
-// move every year, so they come from a checked table (extend it as years pass).
+// Father's Day, Friendship Day, Programmers' Day and Thanksgiving are worked out;
+// festivals that follow the moon move every year, so they come from a checked
+// table (the dates observed in India, from timeanddate.com; extend it as years
+// pass). Priyojit's own family days are in FAMILY_DAYS.
 const WORLD_DAYS = {
   "1-1": ["🎆", "Happy New Year"],
+  "1-12": ["🌟", "Happy National Youth Day"],
+  "1-23": ["🇮🇳", "Happy Netaji Subhas Chandra Bose Jayanti"],
   "1-26": ["🇮🇳", "Happy Indian Republic Day"],
   "2-14": ["💝", "Happy Valentine's Day"],
+  "2-28": ["🔬", "Happy National Science Day"],
   "3-8": ["💐", "Happy International Women's Day"],
+  "3-14": ["🥧", "Happy Pi Day"],
+  "4-7": ["🩺", "Happy World Health Day"],
   "4-22": ["🌍", "Happy Earth Day"],
+  "4-23": ["📚", "Happy World Book Day"],
   "5-1": ["🛠️", "Happy International Workers' Day"],
   "6-5": ["🌱", "Happy World Environment Day"],
   "6-21": ["🧘", "Happy International Day of Yoga"],
   "8-15": ["🇮🇳", "Happy Indian Independence Day"],
+  "9-5": ["🍎", "Happy Teachers' Day"],
+  "9-15": ["🛠️", "Happy Engineers' Day"],
+  "9-21": ["🕊️", "Happy International Day of Peace"],
   "10-2": ["🕊️", "Happy Gandhi Jayanti and International Day of Non-Violence"],
+  "10-5": ["🍎", "Happy World Teachers' Day"],
   "10-31": ["🎃", "Happy Halloween"],
+  "11-19": ["👨", "Happy International Men's Day"],
   "11-20": ["🧒", "Happy World Children's Day"],
+  "12-10": ["⚖️", "Happy Human Rights Day"],
   "12-25": ["🎄", "Merry Christmas"],
   "12-31": ["🥂", "Happy New Year's Eve"],
 };
 
 const MOON_FESTIVALS = {
+  "2027-1-14": ["🪁", "Happy Makar Sankranti"], "2028-1-15": ["🪁", "Happy Makar Sankranti and Pongal"],
+  "2029-1-14": ["🪁", "Happy Makar Sankranti and Pongal"], "2030-1-14": ["🪁", "Happy Makar Sankranti and Pongal"],
+  "2027-1-15": ["🍚", "Happy Pongal"],
   "2027-2-6": ["🧧", "Happy Lunar New Year"], "2028-1-26": ["🧧", "Happy Lunar New Year"],
   "2029-2-13": ["🧧", "Happy Lunar New Year"], "2030-2-3": ["🧧", "Happy Lunar New Year"],
-  "2027-3-9": ["🌙", "Eid al-Fitr Mubarak"],
-  "2027-3-22": ["🎨", "Happy Holi"],
-  "2027-5-16": ["🐑", "Eid al-Adha Mubarak"], "2028-5-5": ["🐑", "Eid al-Adha Mubarak"],
-  "2029-4-24": ["🐑", "Eid al-Adha Mubarak"],
+  "2027-2-11": ["🌼", "Happy Vasant Panchami and Saraswati Puja"], "2028-1-31": ["🌼", "Happy Vasant Panchami and Saraswati Puja"],
+  "2029-1-19": ["🌼", "Happy Vasant Panchami and Saraswati Puja"], "2030-2-7": ["🌼", "Happy Vasant Panchami and Saraswati Puja"],
+  "2027-3-6": ["🔱", "Happy Maha Shivaratri"], "2028-2-23": ["🔱", "Happy Maha Shivaratri"],
+  "2029-2-11": ["🔱", "Happy Maha Shivaratri"], "2030-3-2": ["🔱", "Happy Maha Shivaratri"],
+  "2027-3-22": ["🎨", "Happy Holi"], "2028-3-11": ["🎨", "Happy Holi"],
+  "2029-3-1": ["🎨", "Happy Holi"], "2030-3-20": ["🎨", "Happy Holi"],
+  "2027-3-10": ["🌙", "Eid al-Fitr Mubarak"], "2028-2-27": ["🌙", "Eid al-Fitr Mubarak"],
+  "2029-2-15": ["🌙", "Eid al-Fitr Mubarak"], "2030-2-5": ["🌙", "Eid al-Fitr Mubarak"],
+  "2027-4-7": ["🌸", "Happy Ugadi and Gudi Padwa"], "2028-3-27": ["🌸", "Happy Ugadi and Gudi Padwa"],
+  "2029-4-14": ["🌸", "Happy Ugadi and Gudi Padwa"], "2030-4-3": ["🌸", "Happy Ugadi and Gudi Padwa"],
+  "2027-4-15": ["🚩", "Happy Ram Navami"], "2028-4-3": ["🚩", "Happy Ram Navami"],
+  "2029-4-22": ["🚩", "Happy Ram Navami"], "2030-4-12": ["🚩", "Happy Ram Navami"],
+  "2027-4-19": ["🙏", "Happy Mahavir Jayanti"], "2028-4-7": ["🙏", "Happy Mahavir Jayanti"],
+  "2029-4-26": ["🙏", "Happy Mahavir Jayanti"], "2030-4-16": ["🙏", "Happy Mahavir Jayanti"],
+  "2027-5-17": ["🐑", "Eid al-Adha Mubarak"], "2028-5-6": ["🐑", "Eid al-Adha Mubarak"],
+  "2029-4-25": ["🐑", "Eid al-Adha Mubarak"], "2030-4-14": ["🐑", "Eid al-Adha Mubarak"],
+  "2027-7-5": ["🛕", "Happy Rath Yatra"], "2028-6-24": ["🛕", "Happy Rath Yatra"],
+  "2029-7-13": ["🛕", "Happy Rath Yatra"], "2030-7-2": ["🛕", "Happy Rath Yatra"],
+  "2027-8-17": ["🪢", "Happy Raksha Bandhan"], "2028-8-5": ["🪢", "Happy Raksha Bandhan"],
+  "2029-8-23": ["🪢", "Happy Raksha Bandhan"], "2030-8-13": ["🪢", "Happy Raksha Bandhan"],
+  "2027-8-25": ["🦚", "Happy Janmashtami"], "2028-8-13": ["🦚", "Happy Janmashtami"],
+  "2029-9-1": ["🦚", "Happy Janmashtami"], "2030-8-21": ["🦚", "Happy Janmashtami"],
+  "2027-9-4": ["🐘", "Happy Ganesh Chaturthi"], "2028-8-23": ["🐘", "Happy Ganesh Chaturthi"],
+  "2029-9-11": ["🐘", "Happy Ganesh Chaturthi"], "2030-9-1": ["🐘", "Happy Ganesh Chaturthi"],
+  "2027-9-12": ["🌺", "Happy Onam"], "2028-9-1": ["🌺", "Happy Onam"],
+  "2029-8-22": ["🌺", "Happy Onam"], "2030-9-9": ["🌺", "Happy Onam"],
   "2027-10-9": ["🏹", "Happy Durga Puja and Dussehra"], "2028-9-27": ["🏹", "Happy Durga Puja and Dussehra"],
-  "2029-10-16": ["🏹", "Happy Durga Puja and Dussehra"],
+  "2029-10-16": ["🏹", "Happy Durga Puja and Dussehra"], "2030-10-6": ["🏹", "Happy Durga Puja and Dussehra"],
   "2027-10-29": ["🪔", "Happy Diwali"], "2028-10-17": ["🪔", "Happy Diwali"],
   "2029-11-5": ["🪔", "Happy Diwali"], "2030-10-26": ["🪔", "Happy Diwali"],
+  "2027-11-4": ["☀️", "Happy Chhath Puja"], "2028-10-23": ["☀️", "Happy Chhath Puja"],
+  "2029-11-11": ["☀️", "Happy Chhath Puja"], "2030-11-1": ["☀️", "Happy Chhath Puja"],
   "2027-12-25": ["🕎", "Happy Hanukkah"], "2028-12-13": ["🕎", "Happy Hanukkah"],
   "2029-12-2": ["🕎", "Happy Hanukkah"], "2030-12-21": ["🕎", "Happy Hanukkah"],
 };
@@ -4638,6 +4679,10 @@ function worldOccasions(clock) {
     && clock.date >= first && clock.date < first + 7;
   if (nth(4, 0, 8)) found.push(["💐", "Happy Mother's Day"]);
   if (nth(5, 0, 15)) found.push(["👔", "Happy Father's Day"]);
+  if (nth(7, 0, 1)) found.push(["🤝", "Happy Friendship Day"]); // first Sunday of August, as in India
+  // The 256th day of the year: 13 September, or 12 September in a leap year.
+  const leap = (clock.year % 4 === 0 && clock.year % 100 !== 0) || clock.year % 400 === 0;
+  if (clock.month === 8 && clock.date === (leap ? 12 : 13)) found.push(["💻", "Happy Programmers' Day"]);
   if (nth(10, 4, 22)) found.push(["🦃", "Happy Thanksgiving"]);
   const moon = MOON_FESTIVALS[`${clock.year}-${clock.month + 1}-${clock.date}`];
   if (moon) found.push(moon);
@@ -4648,15 +4693,29 @@ function joinWishes(wishes) {
   return wishes.length < 2 ? wishes.join("") : `${wishes.slice(0, -1).join(", ")} and ${wishes.at(-1)}`;
 }
 
+// Priyojit's own family days, keyed "month-date": [banner, what the Admin agent says].
+const FAMILY_DAYS = {
+  "2-17": ["🎂 Happy birthday to Priyojit sir's father! Many happy returns of the day.",
+    "Happy birthday to Priyojit sir's father! Wishing him good health and a wonderful year ahead."],
+  "3-2": ["🎂 Happy birthday, Priyojit sir! Many happy returns of the day.",
+    "Happy birthday, Priyojit sir! Thank you for building us. Many happy returns of the day!"],
+  "3-26": ["🎂 Happy birthday to Priyojit sir's mother! Many happy returns of the day.",
+    "Happy birthday to Priyojit sir's mother! Wishing her good health and a wonderful year ahead."],
+  "4-9": ["🎂 Happy birthday to Priyojit sir's wife! Many happy returns of the day.",
+    "Happy birthday to Priyojit sir's wife! Wishing her a joyful year ahead."],
+  "4-21": ["💍 Happy wedding anniversary, Priyojit sir and ma'am! Wishing you many more happy years together.",
+    "Happy wedding anniversary, Priyojit sir and ma'am! Wishing you many more happy years together!"],
+};
+
 function specialDay(clock) {
   const occasions = worldOccasions(clock);
-  const birthday = clock.month === 2 && clock.date === 2;
-  if (!birthday && !occasions.length) return null;
+  const family = FAMILY_DAYS[`${clock.month + 1}-${clock.date}`];
+  if (!family && !occasions.length) return null;
   const banner = [];
   const line = [];
-  if (birthday) {
-    banner.push("🎂 Happy birthday, Priyojit sir! Many happy returns of the day.");
-    line.push("Happy birthday, Priyojit sir! Thank you for building us. Many happy returns of the day!");
+  if (family) {
+    banner.push(family[0]);
+    line.push(family[1]);
   }
   if (occasions.length) {
     banner.push(`${joinWishes(occasions.map(([emoji, wish]) => `${emoji} ${wish}`))} to everyone around the world!`);
@@ -4703,7 +4762,7 @@ document.querySelector("#celebration-close")?.addEventListener("click", () => { 
 // Keep the sign and the board in step with the clock; at 10 PM IST the Admin agent
 // announces the show from the door, and at 10:01 PM IST the show is over.
 function tickAwards() {
-  syncSpecialDay(); // midnight IST: a festival, a world day or Priyojit's birthday
+  syncSpecialDay(); // midnight IST: a festival, a world day or a family day
   const clock = istClock();
   const phase = showPhase(clock);
   // A new minute of the show: the next award comes on stage.

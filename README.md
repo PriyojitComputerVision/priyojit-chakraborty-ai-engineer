@@ -173,13 +173,22 @@ assistant questions that it answers with page-level citations.
   the world by name, in a banner all day (IST), with confetti and the Admin agent at
   the door at 12:00 AM IST (or on the first visit that day). For example, "🎆 Happy
   New Year 2027 to everyone around the world!" on 1 January, Christmas, Valentine's
-  Day, Women's Day, Earth Day, Workers' Day, Environment Day, Yoga Day, India's
-  Republic and Independence Days, Gandhi Jayanti, Halloween and Children's Day on
-  their dates, plus Easter, Mother's Day, Father's Day and Thanksgiving, worked out
-  each year. Moon-calendar festivals (Diwali, Holi, Eid al-Fitr, Eid al-Adha, Lunar
-  New Year, Durga Puja and Dussehra, Hanukkah) come from a checked date table for
-  2027 to 2030 in `static/app.js` (`MOON_FESTIVALS`); add new years there. On
-  2 March the family wishes Priyojit a happy birthday.
+  Day, Women's Day, Pi Day, World Health Day, Earth Day, World Book Day, Workers'
+  Day, Environment Day, Yoga Day, India's Republic and Independence Days, National
+  Youth Day, Netaji Jayanti, National Science Day, Teachers' Day, Engineers' Day,
+  the International Day of Peace, Gandhi Jayanti, World Teachers' Day, Halloween,
+  International Men's Day, Children's Day and Human Rights Day on their dates, plus
+  Easter, Mother's Day, Father's Day, Friendship Day, Programmers' Day (the 256th
+  day of the year) and Thanksgiving, worked out each year. Moon-calendar festivals
+  (Makar Sankranti and Pongal, Lunar New Year, Vasant Panchami and Saraswati Puja,
+  Maha Shivaratri, Holi, Eid al-Fitr, Ugadi and Gudi Padwa, Ram Navami, Mahavir
+  Jayanti, Eid al-Adha, Rath Yatra, Raksha Bandhan, Janmashtami, Ganesh Chaturthi,
+  Onam, Durga Puja and Dussehra, Diwali, Chhath Puja, Hanukkah) come from a checked
+  table of the dates observed in India (timeanddate.com) for 2027 to 2030 in
+  `static/app.js` (`MOON_FESTIVALS`); add new years there. Priyojit's family days
+  are in `FAMILY_DAYS`: the family wishes his father on 17 February, Priyojit
+  himself on 2 March, his mother on 26 March and his wife on 9 April, and wishes him
+  and his wife a happy wedding anniversary on 21 April.
 - **Cartoon agent:** a small animated person sits beside every message. The
   visitor asks; the assistant thinks (randomly: hand on chin, reading a book,
   pacing, or as Sherlock Holmes), gets an idea, talks, and smiles at the end. It is
